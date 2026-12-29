@@ -1,0 +1,283 @@
+package io.github.jd2005l.budgetcopilot.guide
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import io.github.jd2005l.budgetcopilot.BuildConfig
+import io.github.jd2005l.budgetcopilot.Nudges
+import io.github.jd2005l.budgetcopilot.Prefs
+import io.github.jd2005l.budgetcopilot.lock.Lock
+import io.github.jd2005l.budgetcopilot.lock.confirmItsYou
+import io.github.jd2005l.budgetcopilot.lock.phoneHasLock
+import io.github.jd2005l.budgetcopilot.ui.BlockCard
+import io.github.jd2005l.budgetcopilot.ui.Icons
+import io.github.jd2005l.budgetcopilot.ui.Look
+import io.github.jd2005l.budgetcopilot.ui.Paint
+import io.github.jd2005l.budgetcopilot.ui.QuietButton
+import io.github.jd2005l.budgetcopilot.ui.Type
+import io.github.jd2005l.budgetcopilot.update.GitHub
+import io.github.jd2005l.budgetcopilot.update.Updates
+
+const val WELCOME = "welcome"
+const val UPDATE = "update"
+
+@Composable
+private fun BigIcon(icon: ImageVector, paint: Paint) =
+    Icon(icon, contentDescription = null, tint = paint.on, modifier = Modifier.size(150.dp))
+
+/** A small made-up version of the home figure. */
+@Composable
+private fun FigurePicture() {
+    val c = Look.colors.cobalt
+    Column(Modifier.fillMaxWidth()) {
+        Text("You can spend", style = Type.lead, color = c.soft)
+        Text("$53", style = Type.figure.copy(fontSize = Type.say.fontSize * 3.6f, lineHeight = Type.say.fontSize * 3.7f), color = c.on)
+        Text("a day until payday", style = Type.lead, color = c.on)
+    }
+}
+
+@Composable
+private fun WhoPicture() {
+    val c = Look.colors.mint
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        for ((who, sees) in listOf("You" to true, "Whoever made this app" to false, "Advertisers" to false, "Anyone else" to false)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Icon(if (sees) Icons.check else Icons.close, if (sees) "Can see" else "Can't see", Modifier.size(30.dp), tint = c.on)
+                Text(who, style = Type.title, color = c.on)
+            }
+        }
+    }
+}
+
+/** What this app does, who can see what, and the lock. */
+fun welcomeGuide(prefs: Prefs, askForNudges: suspend () -> Boolean) = Guide(
+    WELCOME,
+    "the welcome",
+    listOf(
+        Step(
+            "number",
+            Block.COBALT,
+            { "One number tells you what's safe to spend." },
+            { "Bills, savings and what's on your Visa are already taken off." },
+            { FigurePicture() },
+            { "Next" },
+            help = Help("It shows what the app is for. There is nothing to do here.", "Press Next. You can come back to any of this from Settings."),
+        ),
+        Step(
+            "who",
+            Block.MINT,
+            { "Only you can see what's in here." },
+            { "It stays on this phone. Settings always shows who can see what." },
+            { WhoPicture() },
+            { "Next" },
+            help = Help(
+                "It says where your information is kept. The app has no account to sign up for and no company behind it.",
+                "Press Next. The full list is under Settings, Who can see my data.",
+            ),
+        ),
+        Step(
+            "lock",
+            Block.YELLOW,
+            { "Lock it with your fingerprint." },
+            { "Your face or your phone's PIN work too." },
+            { BigIcon(Icons.lock, Look.colors.yellow) },
+            { "Turn on the lock" },
+            act = { activity ->
+                when {
+                    !phoneHasLock(activity) -> {
+                        activity.startActivity(Intent(Settings.ACTION_BIOMETRIC_ENROLL))
+                        Done.Problem("Your phone has no lock of its own yet, so it is asking you to add one. Do that, come back here, and press the button again.")
+                    }
+                    confirmItsYou(activity, "Turn on the lock") -> {
+                        Lock.unlocked()
+                        prefs.lock = true
+                        Done.Next
+                    }
+                    else -> Done.Problem("That didn't go through, so the lock is still off. Try again, or press Not now.")
+                }
+            },
+            skip = "Not now",
+            notNeeded = { prefs.lock },
+            help = Help(
+                "With the lock on, the app asks for your fingerprint each time it opens. Your fingerprint stays with your phone. The app only hears yes or no.",
+                "Press Not now to skip it. You can turn it on later in Settings.",
+            ),
+        ),
+        Step(
+            "nudges",
+            Block.CORAL,
+            { "Get a quiet nudge when something needs you." },
+            { "Not often, and never at night." },
+            { BigIcon(Icons.bell, Look.colors.coral) },
+            { "Allow notifications" },
+            act = {
+                if (askForNudges()) Done.Next
+                else Done.Problem("Notifications are off. That's fine: press Not now to carry on without them.")
+            },
+            skip = "Not now",
+            notNeeded = { Nudges.allowed(it) },
+            help = Help(
+                "It lets the app send a short, quiet message, such as when an update is ready.",
+                "Press Not now to skip it. If your phone doesn't ask, it was turned down before, and that's fine too.",
+            ),
+        ),
+        Step(
+            "ready",
+            Block.COBALT,
+            { "Have a look around with made-up numbers." },
+            { "Nothing you press can break anything." },
+            { BigIcon(Icons.eye, Look.colors.cobalt) },
+            { "Look around" },
+            act = {
+                prefs.demo = true
+                prefs.welcomed = true
+                Done.Next
+            },
+            help = Help(
+                "The app fills itself with a made-up person's money, so you can see how it looks before adding your own.",
+                "Made-up numbers can be turned off in Settings at any time.",
+            ),
+        ),
+    ),
+)
+
+@Composable
+private fun ChangesPicture(updates: Updates, activity: Activity) {
+    val r = updates.ready ?: return
+    val c = Look.colors.mint
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        r.changes.forEach {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.check, null, Modifier.padding(top = 2.dp).size(22.dp), tint = c.on)
+                Text(it, style = Type.lead, color = c.on)
+            }
+        }
+        BlockCard(Paint(Look.colors.card, Look.colors.ink, Look.colors.quiet), Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Column {
+                QuietButton("See every change in the source", { openWeb(activity, GitHub.changesUrl(BuildConfig.VERSION_NAME, r.versionName)) }, Modifier.fillMaxWidth())
+                QuietButton("Ask my AI to review this update", { askMyAi(activity, r.versionName) }, Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+/** What changed, the phone's permission if it's missing, then install. */
+fun updateGuide(updates: Updates) = Guide(
+    UPDATE,
+    "the update",
+    listOf(
+        Step(
+            "changes",
+            Block.MINT,
+            { "Here's what's new in ${updates.ready?.versionName ?: "this version"}." },
+            { "Nothing is installed unless you say so." },
+            { ChangesPicture(updates, activityOf()) },
+            { "Continue" },
+            help = Help(
+                "You decide about every update. The list says what changed in plain words. You can also open the exact changes, or have your own AI read them and tell you what it thinks. An AI's answer is advice, and it can be wrong.",
+                "Press the X to leave this version alone. The one you have keeps working.",
+            ),
+        ),
+        Step(
+            "allow",
+            Block.YELLOW,
+            { "Switch on \"Allow from this source\"." },
+            { "Your phone asks this once. Turn on the one switch on the next screen, then come back. This guide carries on by itself." },
+            { SwitchPicture() },
+            { "Open the switch" },
+            act = { activity ->
+                updates.openInstallSetting(activity)
+                Done.Stay
+            },
+            doneWhen = { updates.mayInstall() },
+            notNeeded = { updates.mayInstall() },
+            help = Help(
+                "Android asks before any app may install an update. This lets BudgetCopilot update itself, and only itself: it refuses any file that isn't a newer BudgetCopilot signed with the same key.",
+                "If you see a list of apps instead, tap BudgetCopilot, then turn on the switch. Swipe back to return here.",
+            ),
+        ),
+        Step(
+            "install",
+            Block.COBALT,
+            { "Ready to install." },
+            { "It takes about a minute, then the app closes. Tap the notification, or the app's icon, to open it again." },
+            { InstallPicture(updates) },
+            { if (updates.progress != null) "Installing" else "Install" },
+            act = { updates.install() },
+            help = Help(
+                "The app downloads the new version from its public page, checks that it is the real one, and hands it to your phone to install. Everything you've set stays as it is.",
+                "If it stops, nothing has changed and the version you have still works. Try again when you have a good connection.",
+            ),
+        ),
+    ),
+)
+
+@Composable
+private fun activityOf(): Activity = androidx.activity.compose.LocalActivity.current!!
+
+/** The row to look for on Android's own screen. */
+@Composable
+private fun SwitchPicture() {
+    val card = Paint(Look.colors.card, Look.colors.ink, Look.colors.quiet)
+    BlockCard(card, Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Allow from this source", style = Type.strong, color = card.on, modifier = Modifier.weight(1f))
+            androidx.compose.material3.Switch(true, null)
+        }
+    }
+}
+
+@Composable
+private fun InstallPicture(updates: Updates) {
+    val c = Look.colors.cobalt
+    val p = updates.progress
+    if (p == null) BigIcon(Icons.down, c)
+    else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("${(p * 100).toInt()}%", style = Type.figure.copy(fontSize = Type.say.fontSize * 2.6f, lineHeight = Type.say.fontSize * 2.8f), color = c.on)
+        Text(if (p < 1f) "Downloading" else "Checking and installing", style = Type.lead, color = c.on)
+    }
+}
+
+fun openWeb(ctx: Context, address: String) {
+    try {
+        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
+    } catch (_: ActivityNotFoundException) {
+        // A phone with no browser at all: there is nothing to open it with.
+    }
+}
+
+/** Hands a ready-made question to whichever AI app is picked. It holds no personal information. */
+fun askMyAi(ctx: Context, newVersion: String) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, reviewQuestion(BuildConfig.VERSION_NAME, newVersion))
+    ctx.startActivity(Intent.createChooser(send, "Ask my AI"))
+}
+
+fun reviewQuestion(from: String, to: String) = """
+    I use BudgetCopilot, an open-source Android app that keeps my budget on my phone. It wants to update from version $from to $to. Please read the source changes here:
+    ${GitHub.changesUrl(from, to)}
+
+    Tell me in plain words:
+    1. What changed for me?
+    2. Does it change what happens to my data, or who can see it?
+    3. Does the app contact any new internet address?
+    4. Does it ask my phone for any new permission?
+    5. Is there anything you would want explained before installing it?
+
+    If you can't open the link or can't see all of the changes, say so instead of guessing.
+""".trimIndent()

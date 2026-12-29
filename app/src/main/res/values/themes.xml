@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="window">#F6F6F9</color>
+    <color name="icon_background">#2B3FD9</color>
+    <style name="Theme.BudgetCopilot" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window</item>
+    </style>
+</resources>

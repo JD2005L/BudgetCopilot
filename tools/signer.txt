@@ -1,0 +1,2 @@
+# SHA-256 of the certificate every published version is signed with.
+61d0cce9c51265d87dcd8345a6cb7458962966c6f05d8449bfd1d2919b93e351

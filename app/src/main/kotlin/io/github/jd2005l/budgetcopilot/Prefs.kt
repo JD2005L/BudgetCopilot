@@ -1,0 +1,52 @@
+package io.github.jd2005l.budgetcopilot
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+
+/**
+ * Settings and where each guide was left. Nothing about money and no secrets are ever kept here:
+ * this is a plain file inside the app's private storage.
+ */
+class Prefs(ctx: Context) {
+    private val file: SharedPreferences = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    private inner class Flag(private val key: String, default: Boolean) {
+        private var state by mutableStateOf(file.getBoolean(key, default))
+        operator fun getValue(owner: Any?, property: Any?) = state
+        operator fun setValue(owner: Any?, property: Any?, value: Boolean) {
+            state = value
+            file.edit { putBoolean(key, value) }
+        }
+    }
+
+    private inner class Text(private val key: String) {
+        private var state by mutableStateOf(file.getString(key, null))
+        operator fun getValue(owner: Any?, property: Any?) = state
+        operator fun setValue(owner: Any?, property: Any?, value: String?) {
+            state = value
+            file.edit { putString(key, value) }
+        }
+    }
+
+    /** Ask for a fingerprint, face or the phone's PIN before showing anything. */
+    var lock by Flag("lock", false)
+
+    /** Made-up numbers instead of real ones. */
+    var demo by Flag("demo", false)
+    var motion by Flag("motion", true)
+    var lookForUpdates by Flag("look_for_updates", true)
+    var welcomed by Flag("welcomed", false)
+
+    /** The guide that was left partway, as "guide/step". */
+    var openGuide by Text("open_guide")
+
+    /** See [io.github.jd2005l.budgetcopilot.update.LaterRule]. */
+    var updateLater by Text("update_later")
+
+    /** The newest version there was already a notification for. */
+    var updateNudged by Text("update_nudged")
+}

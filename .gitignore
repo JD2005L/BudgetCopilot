@@ -1,0 +1,16 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+captures/
+# Never in here: signing keys, or anything from a real bank account.
+*.jks
+*.keystore
+*.p12
+*.qfx
+*.ofx
+*.qbo
+!**/samples/**
+.claude/

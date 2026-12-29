@@ -1,0 +1,13 @@
+# Every internet address whose name may appear inside the app, and why. PRIVACY.md explains them.
+
+# Contacted:
+github.com                   updates, and the source changes behind each one
+
+# Never contacted. These are names and links inside Android's own building blocks:
+schemas.android.com          the name of a file format
+www.apache.org               a licence text
+android.googlesource.com     a note left by the compiler
+developer.android.com        a link in an error message for programmers
+goo.gle                      a link in an error message for programmers
+youtrack.jetbrains.com       a link in an error message for programmers
+scripts.sil.org              the typeface licence, inside the font file

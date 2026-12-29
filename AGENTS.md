@@ -1,0 +1,11 @@
+# Working on BudgetCopilot
+
+- This repository is public and its readers include people deciding whether to trust the app. Write for them.
+- Describe the design as simple, guided and low-effort. Never describe the people who use it. No names, health, family or other personal detail in code, comments, commits, issues, release notes or AI instructions.
+- Only made-up data. No real transaction, account number, shop, amount or bank alert, not even in a test. Files from a real bank never enter the repository.
+- The app never handles a bank password and never contacts a bank.
+- Any task longer than a tap uses the guide pattern (`guide/Guide.kt`): one sentence, one picture, one main button, a place that is kept. Never "go there, do this, come back": the guide opens the right screen and notices by itself when the step is done.
+- Wording: short sentences, everyday words, no blame. Estimates say "about". An error says what happened, that nothing is lost, and the one thing to do next.
+- Money is `Cents`, never a floating-point number, and is never rounded up. The arithmetic lives in `money/` with tests.
+- A new internet address or permission goes into `PRIVACY.md` and the lists in `tools/` in the same change, and onto the "Who can see my data" screen.
+- Check changes to a screen in light, dark and large text.

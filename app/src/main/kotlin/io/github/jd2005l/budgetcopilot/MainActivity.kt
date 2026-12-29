@@ -1,0 +1,320 @@
+package io.github.jd2005l.budgetcopilot
+
+import android.Manifest
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import java.time.LocalDate
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import io.github.jd2005l.budgetcopilot.guide.Guide
+import io.github.jd2005l.budgetcopilot.guide.GuidePlace
+import io.github.jd2005l.budgetcopilot.guide.UPDATE
+import io.github.jd2005l.budgetcopilot.guide.WELCOME
+import io.github.jd2005l.budgetcopilot.guide.openWeb
+import io.github.jd2005l.budgetcopilot.guide.updateGuide
+import io.github.jd2005l.budgetcopilot.guide.welcomeGuide
+import io.github.jd2005l.budgetcopilot.lock.Lock
+import io.github.jd2005l.budgetcopilot.lock.confirmItsYou
+import io.github.jd2005l.budgetcopilot.lock.phoneHasLock
+import io.github.jd2005l.budgetcopilot.ui.BigButton
+import io.github.jd2005l.budgetcopilot.ui.BillsScreen
+import io.github.jd2005l.budgetcopilot.ui.BudgetTheme
+import io.github.jd2005l.budgetcopilot.ui.GuideScreen
+import io.github.jd2005l.budgetcopilot.ui.HomeAction
+import io.github.jd2005l.budgetcopilot.ui.HomeScreen
+import io.github.jd2005l.budgetcopilot.ui.IconButton
+import io.github.jd2005l.budgetcopilot.ui.Icons
+import io.github.jd2005l.budgetcopilot.ui.LaterScreen
+import io.github.jd2005l.budgetcopilot.ui.Look
+import io.github.jd2005l.budgetcopilot.ui.ScreenTitle
+import io.github.jd2005l.budgetcopilot.ui.SettingsActions
+import io.github.jd2005l.budgetcopilot.ui.SettingsScreen
+import io.github.jd2005l.budgetcopilot.ui.Type
+import io.github.jd2005l.budgetcopilot.ui.WhoScreen
+import io.github.jd2005l.budgetcopilot.update.GitHub
+
+class MainActivity : ComponentActivity() {
+    private val app get() = application as App
+
+    /** Set by a notification; the screen takes it once. */
+    private var open by mutableStateOf<String?>(null)
+    private var nudgeAnswer: CompletableDeferred<Boolean>? = null
+    private val askNudges = registerForActivityResult(ActivityResultContracts.RequestPermission()) { nudgeAnswer?.complete(it) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (savedInstanceState == null) open = intent.getStringExtra(Nudges.EXTRA_OPEN)
+        setContent {
+            BudgetTheme(app.prefs.motion) {
+                Box(Modifier.fillMaxSize().background(Look.colors.ground)) {
+                    if (app.prefs.lock && !Lock.open) LockScreen() else Main()
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(Nudges.EXTRA_OPEN)?.let { open = it }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Lock.cameBack()
+        // With the lock on, the app's picture stays out of the recent apps list too.
+        setRecentsScreenshotEnabled(!app.prefs.lock)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) Lock.left()
+    }
+
+    private suspend fun askForNudges(): Boolean {
+        if (Nudges.allowed(this)) return true
+        val answer = CompletableDeferred<Boolean>().also { nudgeAnswer = it }
+        askNudges.launch(Manifest.permission.POST_NOTIFICATIONS)
+        return answer.await()
+    }
+
+    private fun guide(id: String): Guide? = when (id) {
+        WELCOME -> welcomeGuide(app.prefs, ::askForNudges)
+        UPDATE -> updateGuide(app.updates).takeIf { app.updates.ready != null }
+        else -> null
+    }
+
+    @Composable
+    private fun LockScreen() {
+        val scope = rememberCoroutineScope()
+        // White clock and battery on the blue, whatever the theme.
+        DisposableEffect(Unit) {
+            val bars = WindowCompat.getInsetsController(window, window.decorView)
+            val before = bars.isAppearanceLightStatusBars
+            bars.isAppearanceLightStatusBars = false
+            onDispose { bars.isAppearanceLightStatusBars = before }
+        }
+        fun ask() = scope.launch {
+            // The phone's own lock was removed since: there is nothing left to ask with.
+            if (!phoneHasLock(this@MainActivity) || confirmItsYou(this@MainActivity, "Open BudgetCopilot")) Lock.unlocked()
+        }
+        LifecycleResumeEffect(Unit) {
+            val asking = ask()
+            onPauseOrDispose { if (isFinishing) asking.cancel() }
+        }
+        Column(
+            Modifier.fillMaxSize().background(Look.colors.cobalt.fill).windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Icon(Icons.lock, null, Modifier.size(120.dp), tint = Look.colors.cobalt.on)
+                Text("BudgetCopilot is locked", style = Type.title, color = Look.colors.cobalt.on, modifier = Modifier.padding(top = 20.dp))
+            }
+            BigButton("Unlock", { ask() })
+        }
+    }
+
+    private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), GOALS("Goals"), ASK("Ask") }
+    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data") }
+
+    @Composable
+    private fun Main() {
+        val prefs = app.prefs
+        val updates = app.updates
+        val scope = rememberCoroutineScope()
+        var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+        var pages by rememberSaveable { mutableStateOf(listOf<Page>()) }
+        // First run opens the welcome; after that a guide only opens when it's asked for.
+        var running by rememberSaveable { mutableStateOf(if (!prefs.welcomed && prefs.openGuide == null) WELCOME else null) }
+        var today by remember { mutableStateOf(LocalDate.now()) }
+        var updateLine by remember { mutableStateOf<String?>(null) }
+
+        LifecycleResumeEffect(Unit) {
+            today = LocalDate.now()
+            scope.launch { updates.lookOnOpening() }
+            onPauseOrDispose { }
+        }
+        LaunchedEffect(open) {
+            if (open == Nudges.OPEN_UPDATE) {
+                if (updates.ready == null) updateLine = updates.look()
+                if (updates.ready != null) running = UPDATE else pages = listOf(Page.SETTINGS)
+            }
+            open = null
+        }
+
+        val now = remember(running, updates.ready) { running?.let(::guide) }
+        if (now != null) {
+            GuideScreen(
+                this,
+                now,
+                GuidePlace.read(prefs.openGuide)?.takeIf { it.guide == now.id }?.step,
+                onPlace = { prefs.openGuide = it?.save() },
+                onLeave = {
+                    running = null
+                    if (now.id == UPDATE) {
+                        // Leaving an update is an answer: not today.
+                        updates.later()
+                        prefs.openGuide = null
+                    }
+                },
+                onFinish = {
+                    running = null
+                    pages = emptyList()
+                    tab = Tab.HOME
+                },
+            )
+            return
+        }
+
+        val left = GuidePlace.read(prefs.openGuide)?.let { place -> guide(place.guide)?.let { it to place } }
+        val action = when {
+            left != null -> HomeAction("Pick up where you left off", "You were partway through ${left.first.name}.", "Go on") { running = left.first.id }
+            updates.remind(today) -> HomeAction("An update is ready", "See what's new, then decide.", "Look") { running = UPDATE }
+            prefs.demo -> HomeAction("These numbers are made up", "Look around. Nothing here is real.", "Clear") { prefs.demo = false }
+            else -> null
+        }
+
+        val page = pages.lastOrNull()
+        BackHandler(enabled = page != null || tab != Tab.HOME) {
+            if (page != null) pages = pages.dropLast(1) else tab = Tab.HOME
+        }
+        Box(Modifier.fillMaxSize()) {
+            androidx.compose.runtime.key(page, tab) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = if (page == null) 104.dp else 24.dp),
+                ) {
+                    if (page != null) {
+                        Row(Modifier.padding(bottom = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            IconButton(Icons.back, "Back", { pages = pages.dropLast(1) })
+                            ScreenTitle(page.title)
+                        }
+                    }
+                    when (page) {
+                        Page.SETTINGS -> SettingsScreen(
+                            prefs.lock, prefs.demo, prefs.motion, prefs.lookForUpdates,
+                            updateLine = when {
+                                updates.looking -> "Checking"
+                                updates.ready != null -> "Version ${updates.ready?.versionName} is ready. See what's new."
+                                else -> updateLine ?: "Check for an update now"
+                            },
+                            updateReady = updates.ready != null,
+                            SettingsActions(
+                                onLock = { on ->
+                                    scope.launch {
+                                        if (on && !phoneHasLock(this@MainActivity)) {
+                                            prefs.openGuide = GuidePlace(WELCOME, "lock").save()
+                                            running = WELCOME
+                                        } else if (confirmItsYou(this@MainActivity, if (on) "Turn on the lock" else "Turn off the lock")) {
+                                            Lock.unlocked()
+                                            prefs.lock = on
+                                            setRecentsScreenshotEnabled(!on)
+                                        }
+                                    }
+                                },
+                                onDemo = { prefs.demo = it },
+                                onMotion = { prefs.motion = it },
+                                onLookForUpdates = {
+                                    prefs.lookForUpdates = it
+                                    updates.scheduleDailyLook()
+                                },
+                                onLookNow = { if (!updates.looking) scope.launch { updateLine = updates.look() } },
+                                onUpdate = { running = UPDATE },
+                                onWho = { pages = pages + Page.WHO },
+                                onWelcome = {
+                                    prefs.openGuide = null
+                                    running = WELCOME
+                                },
+                                onSource = { openWeb(this@MainActivity, GitHub.REPOSITORY) },
+                            ),
+                        )
+                        Page.WHO -> WhoScreen(prefs.lock, prefs.demo, prefs.lookForUpdates)
+                        null -> when (tab) {
+                            Tab.HOME -> HomeScreen(prefs.demo, today, action, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true })
+                            Tab.BILLS -> BillsScreen(prefs.demo, today)
+                            Tab.GOALS -> LaterScreen("Goals", "Saving for something comes in a later version. The app will hold a little back each payday, so it never feels like a big step.")
+                            Tab.ASK -> LaterScreen("Ask", "Asking questions about your money, with your own ChatGPT, comes in a later version.")
+                        }
+                    }
+                }
+            }
+            if (page == null) Tabs(tab, { tab = it }, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+
+    @Composable
+    private fun Tabs(now: Tab, onPick: (Tab) -> Unit, modifier: Modifier) {
+        Row(
+            modifier.navigationBarsPadding().padding(start = 18.dp, end = 18.dp, bottom = 12.dp).fillMaxWidth()
+                .clip(RoundedCornerShape(26.dp)).background(Look.colors.card).padding(horizontal = 6.dp, vertical = 8.dp),
+        ) {
+            for (t in Tab.entries) {
+                val on = t == now
+                val tint = if (on) Look.colors.onChosen else Look.colors.quiet
+                Column(
+                    Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(18.dp))
+                        .background(if (on) Look.colors.chosen else Look.colors.card)
+                        .selectable(on, role = Role.Tab) { onPick(t) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        when (t) {
+                            Tab.HOME -> Icons.home
+                            Tab.BILLS -> Icons.bills
+                            Tab.GOALS -> Icons.goals
+                            Tab.ASK -> Icons.ask
+                        },
+                        contentDescription = null, tint = tint, modifier = Modifier.size(22.dp),
+                    )
+                    Text(t.label, style = Type.small, color = tint)
+                }
+            }
+        }
+    }
+}
