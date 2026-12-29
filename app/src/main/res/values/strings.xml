@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">BudgetCopilot</string>
+    <string name="bar_done">Done</string>
+    <string name="bar_stuck">Stuck?</string>
 </resources>

@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import io.github.jd2005l.budgetcopilot.BuildConfig
 import io.github.jd2005l.budgetcopilot.Nudges
 import io.github.jd2005l.budgetcopilot.Prefs
+import io.github.jd2005l.budgetcopilot.bank.PhoneSetting
 import io.github.jd2005l.budgetcopilot.lock.Lock
 import io.github.jd2005l.budgetcopilot.lock.confirmItsYou
 import io.github.jd2005l.budgetcopilot.lock.phoneHasLock
@@ -37,8 +39,11 @@ import io.github.jd2005l.budgetcopilot.update.Updates
 const val WELCOME = "welcome"
 const val UPDATE = "update"
 
+/** Android 17 shows two choices where older versions have one switch. */
+private val ALLOW_IS_A_CHOICE = Build.VERSION.SDK_INT >= 37
+
 @Composable
-private fun BigIcon(icon: ImageVector, paint: Paint) =
+internal fun BigIcon(icon: ImageVector, paint: Paint) =
     Icon(icon, contentDescription = null, tint = paint.on, modifier = Modifier.size(150.dp))
 
 /** A small made-up version of the home figure. */
@@ -197,19 +202,20 @@ fun updateGuide(updates: Updates) = Guide(
         Step(
             "allow",
             Block.YELLOW,
-            { "Switch on \"Allow from this source\"." },
-            { "Your phone asks this once. Turn on the one switch on the next screen, then come back. This guide carries on by itself." },
-            { SwitchPicture() },
-            { "Open the switch" },
+            { if (ALLOW_IS_A_CHOICE) "Tap \"Always allow\"." else "Switch on \"Allow from this source\"." },
+            { "Your phone asks this once. It's on the next screen, and this guide comes back by itself." },
+            { PhoneRow(if (ALLOW_IS_A_CHOICE) "Always allow" else "Allow from this source", if (ALLOW_IS_A_CHOICE) null else true) },
+            { "Open that screen" },
             act = { activity ->
                 updates.openInstallSetting(activity)
+                PhoneSetting.comeBackWhen(activity) { updates.mayInstall() }
                 Done.Stay
             },
             doneWhen = { updates.mayInstall() },
             notNeeded = { updates.mayInstall() },
             help = Help(
                 "Android asks before any app may install an update. This lets BudgetCopilot update itself, and only itself: it refuses any file that isn't a newer BudgetCopilot signed with the same key.",
-                "If you see a list of apps instead, tap BudgetCopilot, then turn on the switch. Swipe back to return here.",
+                "If you see a list of apps instead, tap BudgetCopilot first. Swipe back if you'd rather not.",
             ),
         ),
         Step(
@@ -230,18 +236,6 @@ fun updateGuide(updates: Updates) = Guide(
 
 @Composable
 private fun activityOf(): Activity = androidx.activity.compose.LocalActivity.current!!
-
-/** The row to look for on Android's own screen. */
-@Composable
-private fun SwitchPicture() {
-    val card = Paint(Look.colors.card, Look.colors.ink, Look.colors.quiet)
-    BlockCard(card, Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Allow from this source", style = Type.strong, color = card.on, modifier = Modifier.weight(1f))
-            androidx.compose.material3.Switch(true, null)
-        }
-    }
-}
 
 @Composable
 private fun InstallPicture(updates: Updates) {

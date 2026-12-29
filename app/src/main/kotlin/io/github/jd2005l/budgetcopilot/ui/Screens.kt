@@ -74,6 +74,7 @@ class SettingsActions(
     val onLookForUpdates: (Boolean) -> Unit,
     val onLookNow: () -> Unit,
     val onUpdate: () -> Unit,
+    val onBank: () -> Unit,
     val onWho: () -> Unit,
     val onWelcome: () -> Unit,
     val onSource: () -> Unit,
@@ -82,6 +83,7 @@ class SettingsActions(
 @Composable
 fun SettingsScreen(lock: Boolean, demo: Boolean, motion: Boolean, looks: Boolean, updateLine: String, updateReady: Boolean, a: SettingsActions) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Group { OpenRow("Your bank", "Fetch your transactions, step by step", a.onBank) }
         Group {
             SwitchRow("Fingerprint lock", "Ask it's you before showing anything", lock, a.onLock)
             OpenRow("Who can see my data", "Everyone, and exactly what they see", a.onWho)
@@ -103,15 +105,25 @@ private class Viewer(val who: String, val sees: String, val stop: String?)
 
 /** Built from what the app is doing right now, never fixed text about what it might do. */
 @Composable
-fun WhoScreen(lock: Boolean, demo: Boolean, looks: Boolean) {
+fun WhoScreen(lock: Boolean, looks: Boolean, bank: Boolean, alerts: Boolean) {
     val rows = listOf(
         Viewer(
             "Your phone",
-            if (demo) "Only made-up numbers and your settings. No real money is in the app."
-            else "Only your settings. No money is in the app yet.",
+            if (bank) "The transactions and alerts you brought in, scrambled so that only this phone can open them."
+            else "Only your settings. No real money is in the app yet.",
             if (lock) "The fingerprint lock is on." else "Turn on the fingerprint lock in Settings to keep others out.",
         ),
-        Viewer("Your bank", "Nothing about this app. The app never contacts your bank.", null),
+        Viewer("Your bank", "That you signed in with Chrome, as always. The app never contacts your bank and never sees your password.", null),
+        Viewer(
+            "Chrome",
+            "Your bank's pages, as always. When you tap the blue bar, Chrome also tells this app which page you're on. The app doesn't read it.",
+            null,
+        ),
+        Viewer(
+            "This app, reading alerts",
+            if (alerts) "Alerts from the Scotiabank app. Every other notification is dropped unread." else "No notifications. Reading alerts is off.",
+            if (alerts) "Turn it off in your phone's settings, under Notification access." else null,
+        ),
         Viewer(
             "GitHub, where updates come from",
             if (looks) "That some phone checked for an update, and its internet address." else "Nothing. Looking for updates is off.",

@@ -9,6 +9,12 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
+    <!-- The two apps this one may look for: Chrome, to show the bank's page, and the bank's own app, to open it. -->
+    <queries>
+        <package android:name="com.android.chrome" />
+        <package android:name="com.scotiabank.banking" />
+    </queries>
+
     <application
         android:name=".App"
         android:allowBackup="false"
@@ -29,6 +35,52 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Chrome's Open button and other apps' Share hand a downloaded file to this. -->
+        <activity
+            android:name=".bank.FileActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@style/Theme.BudgetCopilot.Over">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/vnd.intu.qfx" />
+                <data android:mimeType="application/vnd.intu.qbo" />
+                <data android:mimeType="application/x-ofx" />
+                <data android:mimeType="application/ofx" />
+                <data android:mimeType="application/x-qfx" />
+                <data android:mimeType="application/csv" />
+                <data android:mimeType="text/csv" />
+                <data android:mimeType="text/comma-separated-values" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="application/*" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".bank.StuckActivity"
+            android:exported="false"
+            android:theme="@style/Theme.BudgetCopilot" />
+        <receiver
+            android:name=".bank.BarReceiver"
+            android:exported="false" />
+        <!-- Only Android can connect to this, and only after someone turns it on in the phone's settings. -->
+        <service
+            android:name=".bank.BankAlerts"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <receiver
             android:name=".update.InstallReceiver"

@@ -27,3 +27,6 @@ fun Cents.asDollars(): String {
     val digits = String.format(Locale.CANADA, "%,d", Math.abs(dollars))
     return if (dollars < 0) "-$$digits" else "$$digits"
 }
+
+/** "$1,480.05", for a line that has to match what the bank shows. */
+fun Cents.asExact(): String = (if (value < 0) "-" else "") + String.format(Locale.CANADA, "$%,d.%02d", Math.abs(value / 100), Math.abs(value % 100))

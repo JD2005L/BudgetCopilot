@@ -21,6 +21,8 @@ android {
         targetSdk = 37
         versionCode = version.getProperty("versionCode").toInt()
         versionName = version.getProperty("versionName")
+        // For trying the bank guide against a pretend bank on a test phone. Always empty in a published build.
+        buildConfigField("String", "PRACTICE_BANK", "\"${providers.gradleProperty("practiceBank").getOrElse("")}\"")
     }
 
     // The real key exists only in the release workflow (.github/workflows/release.yml). Anywhere
@@ -67,6 +69,7 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
+    implementation("androidx.browser:browser:1.10.0")
     implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")

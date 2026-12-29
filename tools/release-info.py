@@ -56,7 +56,7 @@ def main():
         (out / "release.json").write_text(json.dumps(info, indent=2) + "\n")
         (out / "notes.md").write_text(
             "".join(f"- {c}\n" for c in info["changes"])
-            + f"\nNot ready to install yet: see the [README](https://github.com/JD2005L/BudgetCopilot#readme) for why.\n\n"
+            + "\n[How to install it](https://jd2005l.github.io/BudgetCopilot/), one step at a time. Google will warn that it doesn't know this app, and the guide explains why.\n\n"
             + f"Built from commit `{commit}`. SHA-256 of the APK: `{digest}`. "
             + "[How to check this app yourself](https://github.com/JD2005L/BudgetCopilot/blob/main/CHECK-IT-YOURSELF.md).\n"
         )

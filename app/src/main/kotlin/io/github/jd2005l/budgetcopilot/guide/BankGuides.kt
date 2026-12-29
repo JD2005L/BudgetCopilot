@@ -1,0 +1,291 @@
+package io.github.jd2005l.budgetcopilot.guide
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import io.github.jd2005l.budgetcopilot.bank.BANK_APP
+import io.github.jd2005l.budgetcopilot.bank.Money
+import io.github.jd2005l.budgetcopilot.bank.PhoneSetting
+import io.github.jd2005l.budgetcopilot.bank.Question
+import io.github.jd2005l.budgetcopilot.bank.Visit
+import io.github.jd2005l.budgetcopilot.ui.BlockCard
+import io.github.jd2005l.budgetcopilot.ui.Icons
+import io.github.jd2005l.budgetcopilot.ui.Look
+import io.github.jd2005l.budgetcopilot.ui.Paint
+import io.github.jd2005l.budgetcopilot.ui.Type
+
+const val BANK = "bank"
+const val ALERTS = "alerts"
+
+@Composable
+private fun card() = Paint(Look.colors.card, Look.colors.ink, Look.colors.quiet)
+
+/** Fetching transactions: the visit to the bank's site, then a few questions while it's fresh. */
+fun bankGuide(money: Money) = Guide(
+    BANK,
+    "fetching your transactions",
+    listOf(
+        Step(
+            "start",
+            Block.COBALT,
+            { "Let's fetch your transactions from Scotiabank." },
+            { "It takes about ten minutes this first time. Any dates are fine." },
+            { BigIcon(Icons.down, Look.colors.cobalt) },
+            { "Next" },
+            act = {
+                Visit.begin()
+                Done.Next
+            },
+            help = Help(
+                "Your bank can save a list of your transactions as a file. This guide helps you get that file, and the app reads it.",
+                "Press the X to stop. Nothing has started yet.",
+            ),
+        ),
+        Step(
+            "visit",
+            Block.YELLOW,
+            { "Follow the blue bar." },
+            { "Your bank opens in Chrome. The bar at the bottom says what to tap next. You sign in on the bank's own page, and this app never sees your password. If your phone asks which app opens a file, choose BudgetCopilot." },
+            { BarPicture() },
+            { if (Visit.step == null) "Open Scotiabank" else "Carry on at Scotiabank" },
+            act = { Visit.open(it) },
+            skip = "Skip this part",
+            doneWhen = { Visit.finished },
+            help = Help(
+                "The page is Scotiabank's, opened in Chrome. The app can't see it or tap anything on it. All it gets is a file, when you tap Open.",
+                "If you close Chrome partway, press the button again. It carries on at the same step.",
+            ),
+        ),
+        question(money, Question.PASSWORD, Block.MINT),
+        question(money, Question.CODE, Block.MINT),
+        question(money, Question.FOUND, Block.MINT),
+        question(money, Question.KINDS, Block.MINT),
+        question(money, Question.WORDS, Block.MINT),
+        Step(
+            "done",
+            Block.COBALT,
+            { "That's it. Let's see what came in." },
+            null,
+            { BigIcon(Icons.check, Look.colors.cobalt) },
+            { "Show me" },
+            help = Help("The next screen shows your balances and newest transactions, to compare with the bank.", "Press Show me."),
+        ),
+    ),
+)
+
+/** Letting the app read the bank app's purchase alerts. Each phone setting opens by itself and comes back by itself. */
+fun alertsGuide(money: Money) = Guide(
+    ALERTS,
+    "setting up bank alerts",
+    listOf(
+        Step(
+            "what",
+            Block.COBALT,
+            { "See purchases the moment they happen." },
+            { "The Scotiabank app can send an alert for each purchase. BudgetCopilot can read those alerts, and drops every other notification unread." },
+            { BigIcon(Icons.bell, Look.colors.cobalt) },
+            { "Next" },
+            help = Help(
+                "Downloads from the bank are a few days apart. Alerts fill the gap in between.",
+                "This is a choice. Press the X to leave it off, and downloads still work.",
+            ),
+        ),
+        Step(
+            "try",
+            Block.YELLOW,
+            { "Tap the switch. Your phone will say no." },
+            { "That's expected the first time, for an app from outside the Play Store. Tap Close, then swipe back to this guide." },
+            { PhoneRow("Allow notification access", false) },
+            { "Open the switch" },
+            act = {
+                PhoneSetting.sentTo("try")
+                PhoneSetting.openAlerts(it)
+                PhoneSetting.comeBackWhen(it) { PhoneSetting.alertsAllowed(it) }
+                Done.Stay
+            },
+            skip = "It said no",
+            doneWhen = { PhoneSetting.backFrom("try") || PhoneSetting.alertsAllowed(it) },
+            notNeeded = { PhoneSetting.alertsAllowed(it) },
+            help = Help(
+                "Android only offers the next step after it has said no once.",
+                "If the switch turns on straight away, even better. The guide skips ahead by itself.",
+            ),
+        ),
+        Step(
+            "unblock",
+            Block.CORAL,
+            { "Tap the three dots, then \"Allow restricted settings\"." },
+            { "The dots are at the top right. Your phone asks for your fingerprint or PIN. Then swipe back to this guide." },
+            { PhoneRow("Allow restricted settings", null) },
+            { "Open that page" },
+            act = {
+                PhoneSetting.sentTo("unblock")
+                PhoneSetting.openAppInfo(it)
+                Done.Stay
+            },
+            skip = "I did that",
+            doneWhen = { PhoneSetting.backFrom("unblock") || PhoneSetting.alertsAllowed(it) },
+            notNeeded = { PhoneSetting.alertsAllowed(it) },
+            help = Help(
+                "Android keeps this switch locked for apps that didn't come from the Play Store. This unlocks it for BudgetCopilot only.",
+                "If there are no three dots, swipe back twice and tap the switch once more. They only appear after your phone has said no.",
+            ),
+        ),
+        Step(
+            "allow",
+            Block.YELLOW,
+            { "Now turn the switch on, and tap Allow." },
+            { "Your phone lists everything such an app could do. This one reads the Scotiabank app's alerts and nothing else." },
+            { PhoneRow("Allow notification access", true) },
+            { "Open the switch" },
+            act = {
+                PhoneSetting.openAlerts(it)
+                PhoneSetting.comeBackWhen(it) { PhoneSetting.alertsAllowed(it) }
+                Done.Stay
+            },
+            doneWhen = { PhoneSetting.alertsAllowed(it) },
+            notNeeded = { PhoneSetting.alertsAllowed(it) },
+            help = Help(
+                "Android has one switch for all notifications, not one per app. The code that drops everything not from Scotiabank is short, and public.",
+                "If your phone says no again, swipe back twice and do the three dots step once more. You can turn the switch off at any time, on the same screen.",
+            ),
+        ),
+        Step(
+            "bank",
+            Block.MINT,
+            { "Turn on purchase alerts in the Scotiabank app." },
+            { "Look for Alerts or Notifications in its settings. Choose the lowest amount it offers, for your debit card and your credit card. Then come back here." },
+            { BigIcon(Icons.phone, Look.colors.mint) },
+            { "Open the Scotiabank app" },
+            act = { activity ->
+                val open = activity.packageManager.getLaunchIntentForPackage(BANK_APP)
+                if (open == null) Done.Problem("The Scotiabank app isn't on this phone. Install it from the Play Store first, or press Next to skip this.")
+                else {
+                    activity.startActivity(open)
+                    Done.Stay
+                }
+            },
+            skip = "Next",
+            help = Help(
+                "The alerts come from the bank's own app, so they are switched on there.",
+                "Every version of the bank's app puts this somewhere else. Try the menu, then Settings, then Alerts.",
+            ),
+        ),
+        question(money, Question.ALERTS, Block.MINT),
+        Step(
+            "wait",
+            Block.COBALT,
+            { "Now just use your card as usual." },
+            { "When the first alert comes, the app reads it and tells you." },
+            { BigIcon(Icons.check, Look.colors.cobalt) },
+            { "Done" },
+            help = Help("There is nothing to do until your next purchase.", "If an alert shows on your phone but not in the app, open Your bank and look at the results page."),
+        ),
+    ),
+)
+
+private fun question(money: Money, q: Question, block: Block) = Step(
+    q.name.lowercase(),
+    block,
+    { q.ask },
+    if (q.choices.isEmpty()) ({ "Leave out names and account numbers." }) else if (q.many) ({ "Tap all that were there." }) else null,
+    { Answer(q, money.data.check.answers[q.name].orEmpty()) { a -> money.change { it.copy(check = it.check.copy(answers = it.check.answers + (q.name to a))) } } },
+    { "Next" },
+    help = Help(
+        "Every bank's site is a little different. Your answers help the guide match yours. They stay on this phone unless you share them.",
+        "Not sure? Press Next and leave it empty.",
+    ),
+)
+
+@Composable
+private fun Answer(q: Question, now: String, onChange: (String) -> Unit) {
+    val c = card()
+    if (q.choices.isEmpty()) {
+        var words by remember { mutableStateOf(now) }
+        BasicTextField(
+            words,
+            {
+                words = it.take(400)
+                onChange(words)
+            },
+            Modifier.fillMaxWidth().heightIn(min = 160.dp).clip(RoundedCornerShape(22.dp)).background(c.fill).padding(18.dp).semantics { contentDescription = q.ask },
+            textStyle = Type.lead.copy(color = c.on),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(c.on),
+        )
+        return
+    }
+    val picked = now.split(", ").filter { it.isNotEmpty() }.toSet().let { p -> if (q.many) p else q.choices.filter { it == now }.toSet() }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        q.choices.forEach { choice ->
+            val on = choice in picked
+            val paint = if (on) Look.colors.dark else c
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(18.dp)).background(paint.fill)
+                    .toggleable(on, role = if (q.many) Role.Checkbox else Role.RadioButton) { yes ->
+                        onChange(if (q.many) q.choices.filter { it in if (yes) picked + choice else picked - choice }.joinToString(", ") else choice)
+                    }
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(choice, style = Type.strong, color = paint.on, modifier = Modifier.weight(1f))
+                if (on) Icon(Icons.check, null, Modifier.size(20.dp), tint = paint.on)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BarPicture() {
+    val c = Look.colors.cobalt
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        BlockCard(card(), Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Scotiabank", style = Type.name, color = Look.colors.ink)
+                Text("The bank's own page", style = Type.body, color = Look.colors.quiet)
+            }
+        }
+        BlockCard(c, Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Step 2 of 7", style = Type.small, color = c.soft)
+                    Text("Tap your chequing account", style = Type.strong, color = c.on)
+                }
+                Text("Done", style = Type.strong, color = Look.colors.coral.on, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Look.colors.coral.fill).padding(horizontal = 16.dp, vertical = 12.dp))
+            }
+        }
+    }
+}
+
+/** The one line to look for on Android's own screen. */
+@Composable
+fun PhoneRow(text: String, switch: Boolean?) {
+    val c = card()
+    BlockCard(c, Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(text, style = Type.strong, color = c.on, modifier = Modifier.weight(1f))
+            if (switch != null) androidx.compose.material3.Switch(switch, null) else Text("⋮", style = Type.say, color = c.on)
+        }
+    }
+}

@@ -8,7 +8,9 @@ BudgetCopilot keeps everything on your phone. There is no account, no server and
 | --- | --- | --- |
 | `github.com`, and `*.githubusercontent.com` where GitHub keeps release files | When you open the app (at most once an hour) and once a day, unless you turn off **Look for updates**. Again when you press **Install**. | That some phone asked for the newest version, and its internet address. Nothing about you or your money is sent. |
 
-That is the whole list. The app never contacts your bank. Buttons that open a web page do it in your own browser.
+That is the whole list. The app never contacts your bank.
+
+Some buttons open a web page in your browser instead. One of them is Scotiabank's own sign-in page, `www.scotiaonline.scotiabank.com`. It opens in Chrome with a small bar from this app underneath. You and Chrome are the ones talking to the bank: the app can't see the page, what you type or your password. When you tap the bar, Chrome also tells the app the address of the page you are on. The app doesn't read it (`BarReceiver` in [`Visit.kt`](app/src/main/kotlin/io/github/jd2005l/budgetcopilot/bank/Visit.kt)).
 
 The app refuses every other address when it looks for updates (`allowed` in [`GitHub.kt`](app/src/main/kotlin/io/github/jd2005l/budgetcopilot/update/GitHub.kt)), and a build fails if a new address turns up inside it ([`tools/check-apk.sh`](tools/check-apk.sh), [`tools/addresses.txt`](tools/addresses.txt)). Later versions will add Google, for an encrypted backup in your own Drive, and OpenAI, for questions you choose to ask. Each will be listed here first.
 
@@ -21,11 +23,20 @@ The app refuses every other address when it looks for updates (`allowed` in [`Gi
 | `USE_BIOMETRIC` | The fingerprint lock. Your phone does the checking and tells the app only yes or no. |
 | `REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION` | Installing an update of this app after you press **Install**. The second one stops Android asking the same question twice. Nothing is ever installed without that press. |
 | `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE` | Added by Android's scheduler, which runs the daily look for updates |
+| Notification access, only if you turn it on in your phone's settings | Reading purchase alerts from the Scotiabank app. Android has one switch for all notifications, so the first thing the code does is drop everything from any other app, unread (`BankAlerts` in [`Alerts.kt`](app/src/main/kotlin/io/github/jd2005l/budgetcopilot/bank/Alerts.kt)). An alert with no amount in it, such as a sign-in code, is kept only as its shape, with every number and name hidden. |
 | `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | Added by Android's libraries. It keeps other apps from sending messages to this one. |
+
+The app can also tell whether two other apps are on your phone, and no others: Chrome, and the Scotiabank app.
 
 ## What is kept on the phone
 
-Your settings and how far you got in a guide, in the app's private storage. This version holds no real money information. Android's own backup is switched off for the app, so none of it is copied to Google. Uninstalling removes it all.
+Your settings and how far you got in a guide, in the app's private storage.
+
+Your balances, transactions, bank alerts and the notes for the results page are in one encrypted file. Its key is made inside your phone and can't leave it. **Remove everything from my bank** in the app deletes it. The files you downloaded from the bank stay in your phone's Downloads folder until you delete them; the app only reads them.
+
+**The results page** describes how your bank's files and alerts are laid out, so that reading them can be fixed. Names, shops, amounts and account numbers are hidden before it is made. What you type in your own words is shown as you wrote it. You see all of it first, and it goes nowhere unless you press **Share it** and pick where.
+
+Android's own backup is switched off for the app, so none of it is copied to Google. Uninstalling removes it all.
 
 There is no advertising, tracking or crash reporting. The app keeps no record of amounts, shops or questions in the phone's log.
 

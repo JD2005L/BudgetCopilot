@@ -1,0 +1,6 @@
+A guide now takes you through downloading your transactions from Scotiabank, one step at a time.
+You sign in on the bank's own page in Chrome, and the app never sees your password.
+Your balances and transactions are kept on your phone, encrypted.
+If you choose, the app can read purchase alerts from the Scotiabank app as they arrive.
+A results page shows how your bank's files are laid out, with names, shops and amounts hidden, so problems can be fixed.
+The number that is safe to spend still uses made-up numbers. That comes next.

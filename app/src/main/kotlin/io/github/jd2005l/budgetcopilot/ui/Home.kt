@@ -47,7 +47,7 @@ class HomeAction(val title: String, val text: String, val button: String, val on
 fun LocalDate.weekday(): String = dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
 
 @Composable
-fun HomeScreen(demo: Boolean, today: LocalDate, action: HomeAction?, onSettings: () -> Unit, onStart: () -> Unit) {
+fun HomeScreen(demo: Boolean, today: LocalDate, action: HomeAction?, onSettings: () -> Unit, onLook: () -> Unit, hasBank: Boolean, onBank: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("BudgetCopilot", style = Type.name)
@@ -70,7 +70,7 @@ fun HomeScreen(demo: Boolean, today: LocalDate, action: HomeAction?, onSettings:
                 FactBlock(Icons.up, Demo.pay.asDollars(), "Payday", "${p.nextPayday.weekday()}. About this much.", Look.colors.mint, Modifier.weight(1f))
             }
         } else {
-            NothingYet(onStart)
+            NothingYet(onLook, hasBank, onBank)
         }
         action?.let { ActionCard(it.title, it.text, it.button, it.onClick) }
     }
@@ -132,13 +132,18 @@ fun FactBlock(icon: ImageVector, figure: String, name: String, text: String, pai
 }
 
 @Composable
-private fun NothingYet(onStart: () -> Unit) {
+private fun NothingYet(onLook: () -> Unit, hasBank: Boolean, onBank: () -> Unit) {
     val c = Look.colors.cobalt
     BlockCard(c, Modifier.fillMaxWidth(), corner = 32, padding = PaddingValues(24.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("This is where your number goes", style = Type.say, color = c.on)
-            Text("Adding your own bank transactions comes in a later version. Until then, you can look around with made-up numbers.", style = Type.body, color = c.soft)
-            BigButton("Look around", onStart, Modifier.padding(top = 8.dp))
+            Text(
+                if (hasBank) "Your transactions are in. Working out what's safe to spend comes in the next version."
+                else "It starts with your transactions. A guide takes you through it, one step at a time.",
+                style = Type.body, color = c.soft,
+            )
+            BigButton(if (hasBank) "See your bank" else "Fetch my transactions", onBank, Modifier.padding(top = 8.dp))
+            if (!hasBank) SmallButton("Look around with made-up numbers", onLook, Paint(c.fill, c.on, c.soft))
         }
     }
 }

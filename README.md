@@ -6,11 +6,11 @@ A simple, guided budgeting app for Android. It shows one number: what is safe to
 - **Private.** Everything stays on your phone. There is no server, no account and no tracking. See [PRIVACY.md](PRIVACY.md).
 - **Checkable.** Every line is here, every release is built from it in public, and you approve each update. See [How to check this app yourself](CHECK-IT-YOURSELF.md).
 
-**Not ready to install yet.** Google Play Protect stopped version 0.1.0 as an app it doesn't know and called it possibly harmful. Please don't install past that warning. How the app will be handed out is being settled first. It needs Android 13 or newer.
+**[Install it, one step at a time](https://jd2005l.github.io/BudgetCopilot/).** It needs Android 13 or newer. It isn't in the Play Store, so Google Play Protect will warn that it doesn't know this app. The guide shows that screen and explains it.
 
 ## Where it is now
 
-This is an early version. It has the look, the guides, the lock, updates and a practice mode with made-up numbers. It can't read real transactions yet. That comes next, from files you download from your own bank. It will never ask for your bank password.
+This is an early version. It can guide you through downloading your transactions from Scotiabank and read the files, and it can read purchase alerts from the Scotiabank app if you allow that. It will never ask for your bank password. The number itself still runs on made-up numbers; working it out from your own is next.
 
 ## For developers
 
@@ -21,7 +21,8 @@ tools/check-apk.sh app/build/outputs/apk/release/app-release.apk
 
 | Where | What |
 | --- | --- |
-| `money/` | The arithmetic, in plain Kotlin with no Android or network code |
+| `money/` | The arithmetic and the bank file reader, in plain Kotlin with no Android or network code |
+| `app/.../bank/` | The visit to the bank's site, the files it gives, alerts, and the encrypted store |
 | `app/.../guide/` | The guide pattern and each guide |
 | `app/.../update/` | Looking for, checking and installing updates |
 | `app/.../ui/` | The look ("Bold blocks") and the screens |

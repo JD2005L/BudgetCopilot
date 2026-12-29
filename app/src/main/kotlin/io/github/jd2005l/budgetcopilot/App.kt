@@ -1,6 +1,7 @@
 package io.github.jd2005l.budgetcopilot
 
 import android.app.Application
+import io.github.jd2005l.budgetcopilot.bank.Money
 import io.github.jd2005l.budgetcopilot.update.Updates
 
 class App : Application() {
@@ -8,6 +9,8 @@ class App : Application() {
         private set
     lateinit var updates: Updates
         private set
+
+    val money by lazy { Money(this) }
 
     override fun onCreate() {
         super.onCreate()

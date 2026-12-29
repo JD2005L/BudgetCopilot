@@ -1,17 +1,11 @@
-# Workflow lint: checks every GitHub Actions workflow file whenever a PR changes one.
-# A workflow file GitHub can't parse fails every run with zero jobs, so the deploy
-# silently stops (VillasAtCavanaghRavinePublic #16, 2026-11-25: one misplaced line,
-# merged with no checks, broke the deploy for eight hours). This makes that a red
-# check on the PR instead.
-# Fleet copy: JD2005L/PVICIRunner sweep/templates/. The runner sweep adds it to
-# repos that have workflows; /newproject adds it to new repos.
+# Checks every workflow file whenever a pull request changes one. A file GitHub can't
+# parse runs nothing at all and reports no failed job, so this turns it into a red check.
 name: Workflow lint
 
 on:
   pull_request:
     paths:
       - '.github/workflows/**'
-      - '.github/actionlint.yaml'
   workflow_dispatch:
 
 permissions:

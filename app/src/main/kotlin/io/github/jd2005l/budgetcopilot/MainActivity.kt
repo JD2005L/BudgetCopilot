@@ -1,6 +1,7 @@
 package io.github.jd2005l.budgetcopilot
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -20,6 +21,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -48,16 +51,24 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
+import io.github.jd2005l.budgetcopilot.bank.FileActivity
+import io.github.jd2005l.budgetcopilot.bank.PhoneSetting
+import io.github.jd2005l.budgetcopilot.guide.ALERTS
+import io.github.jd2005l.budgetcopilot.guide.BANK
 import io.github.jd2005l.budgetcopilot.guide.Guide
 import io.github.jd2005l.budgetcopilot.guide.GuidePlace
 import io.github.jd2005l.budgetcopilot.guide.UPDATE
 import io.github.jd2005l.budgetcopilot.guide.WELCOME
+import io.github.jd2005l.budgetcopilot.guide.alertsGuide
+import io.github.jd2005l.budgetcopilot.guide.bankGuide
 import io.github.jd2005l.budgetcopilot.guide.openWeb
 import io.github.jd2005l.budgetcopilot.guide.updateGuide
 import io.github.jd2005l.budgetcopilot.guide.welcomeGuide
 import io.github.jd2005l.budgetcopilot.lock.Lock
 import io.github.jd2005l.budgetcopilot.lock.confirmItsYou
 import io.github.jd2005l.budgetcopilot.lock.phoneHasLock
+import io.github.jd2005l.budgetcopilot.ui.BankActions
+import io.github.jd2005l.budgetcopilot.ui.BankScreen
 import io.github.jd2005l.budgetcopilot.ui.BigButton
 import io.github.jd2005l.budgetcopilot.ui.BillsScreen
 import io.github.jd2005l.budgetcopilot.ui.BudgetTheme
@@ -68,6 +79,7 @@ import io.github.jd2005l.budgetcopilot.ui.IconButton
 import io.github.jd2005l.budgetcopilot.ui.Icons
 import io.github.jd2005l.budgetcopilot.ui.LaterScreen
 import io.github.jd2005l.budgetcopilot.ui.Look
+import io.github.jd2005l.budgetcopilot.ui.ResultsScreen
 import io.github.jd2005l.budgetcopilot.ui.ScreenTitle
 import io.github.jd2005l.budgetcopilot.ui.SettingsActions
 import io.github.jd2005l.budgetcopilot.ui.SettingsScreen
@@ -80,6 +92,9 @@ class MainActivity : ComponentActivity() {
 
     /** Set by a notification; the screen takes it once. */
     private var open by mutableStateOf<String?>(null)
+
+    /** The guide on screen. Kept outside the screens, so that unlocking comes back to it. */
+    private var running by mutableStateOf<String?>(null)
     private var nudgeAnswer: CompletableDeferred<Boolean>? = null
     private val askNudges = registerForActivityResult(ActivityResultContracts.RequestPermission()) { nudgeAnswer?.complete(it) }
 
@@ -87,6 +102,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) open = intent.getStringExtra(Nudges.EXTRA_OPEN)
+        // First run opens the welcome; after that a guide only opens when it's asked for.
+        running = if (savedInstanceState != null) savedInstanceState.getString(RUNNING)
+            else if (!app.prefs.welcomed && app.prefs.openGuide == null) WELCOME else null
         setContent {
             BudgetTheme(app.prefs.motion) {
                 Box(Modifier.fillMaxSize().background(Look.colors.ground)) {
@@ -101,8 +119,14 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra(Nudges.EXTRA_OPEN)?.let { open = it }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(RUNNING, running)
+    }
+
     override fun onStart() {
         super.onStart()
+        PhoneSetting.stopWatching()
         Lock.cameBack()
         // With the lock on, the app's picture stays out of the recent apps list too.
         setRecentsScreenshotEnabled(!app.prefs.lock)
@@ -123,8 +147,17 @@ class MainActivity : ComponentActivity() {
     private fun guide(id: String): Guide? = when (id) {
         WELCOME -> welcomeGuide(app.prefs, ::askForNudges)
         UPDATE -> updateGuide(app.updates).takeIf { app.updates.ready != null }
+        BANK -> bankGuide(app.money)
+        ALERTS -> alertsGuide(app.money)
         else -> null
     }
+
+    private fun share(text: String) =
+        startActivity(
+            Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share the results")
+                // This app takes files from other apps' Share, and would otherwise be on its own list.
+                .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(this, FileActivity::class.java))),
+        )
 
     @Composable
     private fun LockScreen() {
@@ -157,7 +190,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), GOALS("Goals"), ASK("Ask") }
-    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data") }
+    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check") }
 
     @Composable
     private fun Main() {
@@ -166,13 +199,19 @@ class MainActivity : ComponentActivity() {
         val scope = rememberCoroutineScope()
         var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
         var pages by rememberSaveable { mutableStateOf(listOf<Page>()) }
-        // First run opens the welcome; after that a guide only opens when it's asked for.
-        var running by rememberSaveable { mutableStateOf(if (!prefs.welcomed && prefs.openGuide == null) WELCOME else null) }
+        val money = app.money
+        // Going through a guide again starts it from the top.
+        fun start(id: String) {
+            prefs.openGuide = null
+            running = id
+        }
+        var alertsOn by remember { mutableStateOf(PhoneSetting.alertsAllowed(this)) }
         var today by remember { mutableStateOf(LocalDate.now()) }
         var updateLine by remember { mutableStateOf<String?>(null) }
 
         LifecycleResumeEffect(Unit) {
             today = LocalDate.now()
+            alertsOn = PhoneSetting.alertsAllowed(this@MainActivity)
             scope.launch { updates.lookOnOpening() }
             onPauseOrDispose { }
         }
@@ -181,6 +220,7 @@ class MainActivity : ComponentActivity() {
                 if (updates.ready == null) updateLine = updates.look()
                 if (updates.ready != null) running = UPDATE else pages = listOf(Page.SETTINGS)
             }
+            if (open == Nudges.OPEN_BANK) pages = listOf(Page.BANK)
             open = null
         }
 
@@ -201,7 +241,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onFinish = {
                     running = null
-                    pages = emptyList()
+                    pages = if (now.id == BANK || now.id == ALERTS) listOf(Page.BANK) else emptyList()
                     tab = Tab.HOME
                 },
             )
@@ -225,8 +265,9 @@ class MainActivity : ComponentActivity() {
                 Column(
                     Modifier
                         .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
                         .verticalScroll(rememberScrollState())
-                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
                         .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = if (page == null) 104.dp else 24.dp),
                 ) {
                     if (page != null) {
@@ -265,17 +306,22 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onLookNow = { if (!updates.looking) scope.launch { updateLine = updates.look() } },
                                 onUpdate = { running = UPDATE },
+                                onBank = { pages = pages + Page.BANK },
                                 onWho = { pages = pages + Page.WHO },
                                 onWelcome = {
-                                    prefs.openGuide = null
-                                    running = WELCOME
+                                    start(WELCOME)
                                 },
                                 onSource = { openWeb(this@MainActivity, GitHub.REPOSITORY) },
                             ),
                         )
-                        Page.WHO -> WhoScreen(prefs.lock, prefs.demo, prefs.lookForUpdates)
+                        Page.WHO -> WhoScreen(prefs.lock, prefs.lookForUpdates, !money.data.isEmpty, alertsOn)
+                        Page.BANK -> BankScreen(
+                            money.data, alertsOn,
+                            BankActions({ start(BANK) }, { start(ALERTS) }, { pages = pages + Page.RESULTS }, { money.forget() }),
+                        )
+                        Page.RESULTS -> ResultsScreen(money.data, ::share)
                         null -> when (tab) {
-                            Tab.HOME -> HomeScreen(prefs.demo, today, action, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true })
+                            Tab.HOME -> HomeScreen(prefs.demo, today, action, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true }, money.data.accounts.isNotEmpty()) { if (money.data.accounts.isEmpty()) start(BANK) else pages = listOf(Page.BANK) }
                             Tab.BILLS -> BillsScreen(prefs.demo, today)
                             Tab.GOALS -> LaterScreen("Goals", "Saving for something comes in a later version. The app will hold a little back each payday, so it never feels like a big step.")
                             Tab.ASK -> LaterScreen("Ask", "Asking questions about your money, with your own ChatGPT, comes in a later version.")
@@ -316,5 +362,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private companion object {
+        const val RUNNING = "running"
     }
 }

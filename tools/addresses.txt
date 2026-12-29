@@ -3,6 +3,9 @@
 # Contacted:
 github.com                   updates, and the source changes behind each one
 
+# Opened in Chrome when someone presses the button, never contacted by the app itself:
+www.scotiaonline.scotiabank.com   the bank's own sign-in page
+
 # Never contacted. These are names and links inside Android's own building blocks:
 schemas.android.com          the name of a file format
 www.apache.org               a licence text

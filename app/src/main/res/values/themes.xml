@@ -5,4 +5,9 @@
     <style name="Theme.BudgetCopilot" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/window</item>
     </style>
+    <!-- See-through, for a file that is dealt with in a moment while the bank's page stays in view. -->
+    <style name="Theme.BudgetCopilot.Over">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
 </resources>

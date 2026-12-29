@@ -49,4 +49,10 @@ class Prefs(ctx: Context) {
 
     /** The newest version there was already a notification for. */
     var updateNudged by Text("update_nudged")
+
+    /** Where the trip through the bank's site is, and since when. See [io.github.jd2005l.budgetcopilot.bank.Visit]. */
+    var visitStep by Text("visit_step")
+    var visitAt: Long
+        get() = file.getLong("visit_at", 0)
+        set(value) = file.edit { putLong("visit_at", value) }
 }
