@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install BudgetCopilot</title>
+<meta name="description" content="Put BudgetCopilot on an Android phone, one step at a time, with a picture of each screen.">
+<style>
+@font-face { font-family: Outfit; src: url(outfit.ttf); font-weight: 100 900; font-display: swap; }
+:root { --ground: #f6f6f9; --ink: #15151f; --quiet: #4a4a5c; --card: #fff; --link: #2233b8; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root { --ground: #0e0e1a; --ink: #f4f4fa; --quiet: #b9b9cc; --card: #1c1c2e; --link: #dce1ff; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 400 1.125rem/1.5 Outfit, system-ui, sans-serif; }
+main { max-width: 34rem; margin: 0 auto; padding: 1rem 1rem 4rem; }
+h1, h2, h3 { line-height: 1.12; letter-spacing: -.02em; margin: 0; text-wrap: balance; }
+h1 { font-size: 2.6rem; font-weight: 800; }
+h2 { font-size: 2rem; font-weight: 750; margin: 3.5rem .4rem 1.2rem; }
+h3 { font-size: 1.5rem; font-weight: 700; }
+p { margin: .6rem 0 0; }
+a { color: var(--link); font-weight: 600; text-underline-offset: .18em; }
+a:focus-visible, summary:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; border-radius: 6px; }
+.top { background: #2b3fd9; color: #fff; border-radius: 32px; padding: 2rem 1.6rem 1.6rem; }
+.top p { color: #e3e7ff; }
+.get { display: block; margin-top: 1.5rem; padding: 1.1rem; border-radius: 22px; background: #ff8a73; color: #2a0e09; text-align: center; text-decoration: none; font-weight: 700; font-size: 1.25rem; }
+.top .get:focus-visible { outline-color: #fff; }
+ol { list-style: none; margin: 0; padding: 0; counter-reset: n; }
+.step { counter-increment: n; border-radius: 28px; padding: 1.4rem 1.4rem 1.6rem; margin-top: 1rem; color: #15151f; }
+ol .step h3::before { content: counter(n) ". "; }
+.yellow { background: #ffd84a; } .mint { background: #9be8c2; } .coral { background: #ff8a73; color: #2a0e09; } .plain { background: var(--card); color: var(--ink); }
+.step img { display: block; width: 100%; height: auto; margin-top: 1.1rem; border-radius: 18px; }
+.note { padding: 0 .4rem; color: var(--quiet); }
+.scan { display: none; }
+code { font-size: .8em; overflow-wrap: anywhere; }
+@media (min-width: 48rem) { .scan { display: flex; gap: 1.4rem; align-items: center; margin-top: 1rem; background: var(--card); border-radius: 28px; padding: 1.4rem; } .scan img { width: 8rem; border-radius: 12px; } .scan p { margin: 0; } }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <h1>Put BudgetCopilot on your phone</h1>
+    <p>It takes about two minutes. Open this page in Chrome on the phone, press the button, and follow the pictures.</p>
+    <a class="get" href="https://github.com/JD2005L/BudgetCopilot/releases/latest/download/BudgetCopilot.apk">Download BudgetCopilot</a>
+  </header>
+  <div class="scan"><img src="pictures/qr.png" alt="A code that opens this page" width="296" height="296"><p>Reading this on a computer? Point the phone's camera at this code to open the page there.</p></div>
+  <p class="note">It needs Android 13 or newer. BudgetCopilot isn't in the Play Store, so your phone checks with you a few extra times. Only carry on if you got this page from someone you know.</p>
+
+  <h2>What you will see</h2>
+  <ol>
+    <li class="step yellow"><h3>Tap Download anyway</h3><p>Chrome says this about app files from outside the Play Store.</p><img src="pictures/1-download-anyway.webp" alt="Chrome's message: File might be harmful, with the buttons Cancel and Download anyway" width="900" height="442"></li>
+    <li class="step mint"><h3>Tap Open</h3><p>It shows at the top for a few seconds. If it's gone, tap Chrome's menu at the top right, then Downloads, then BudgetCopilot.apk.</p><img src="pictures/2-open.webp" alt="Chrome's message: File downloaded, with the button Open" width="900" height="300"></li>
+    <li class="step yellow"><h3>Tap Only this time</h3><p>This lets Chrome install this one app, and nothing after it.</p><img src="pictures/3-only-this-time.webp" alt="Android asks: Allow Chrome to install apps? The first button is Only this time" loading="lazy" width="900" height="948"></li>
+    <li class="step mint"><h3>Tap Install</h3><p>When it's done, tap Open. The app takes it from there.</p><img src="pictures/4-install.webp" alt="Android asks: Install this app? BudgetCopilot, with the buttons Cancel and Install" loading="lazy" width="900" height="567"></li>
+  </ol>
+
+  <h2>If Google stops you</h2>
+  <p class="note">Google Play Protect checks apps from outside the Play Store. It may not know this one yet, because few people have it. You may see one of these, or neither.</p>
+  <div class="step plain"><h3>"App scan recommended"</h3><p>Tap Scan app. Google looks it over, which takes under a minute. Then tap Install.</p><img src="pictures/5-scan.webp" alt="Google Play Protect: App scan recommended, with the button Scan app" loading="lazy" width="900" height="1154"></div>
+  <div class="step plain"><h3>"Harmful app blocked"</h3>
+    <p>Google showed this for early versions of BudgetCopilot. It is a guess about an app it hasn't seen before, and it is also what a truly harmful app would show. So check first, then decide:</p>
+    <p>Did you download it with the button on this page? Then it came straight from the public project. You can also <a href="https://github.com/JD2005L/BudgetCopilot/blob/main/CHECK-IT-YOURSELF.md">have your own AI check it</a>. If you aren't sure, tap Got it. Nothing is installed.</p>
+    <img src="pictures/7-blocked.webp" alt="Google Play Protect: Harmful app blocked. This app may be harmful. More details, and the button Got it" loading="lazy" width="900" height="1070">
+    <p>To go on, tap More details, then the words Install anyway. Your phone may ask for your PIN.</p>
+    <img src="pictures/8-details.webp" alt="The same message with its details open. The words Install anyway are above the button Got it" loading="lazy" width="900" height="1070">
+    <p>Leave Play Protect switched on. It looks after everything else on your phone.</p>
+  </div>
+
+  <h2>After that</h2>
+  <p class="note">New versions arrive inside the app. It shows what changed and installs nothing until you say so.</p>
+  <p class="note"><a href="https://github.com/JD2005L/BudgetCopilot">Every line of the app is public</a>. So is <a href="https://github.com/JD2005L/BudgetCopilot/blob/main/PRIVACY.md">what it can see and what it keeps</a>.</p>
+</main>
+</body>
+</html>
