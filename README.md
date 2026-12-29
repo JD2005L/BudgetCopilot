@@ -6,7 +6,7 @@ A simple, guided budgeting app for Android. It shows one number: what is safe to
 - **Private.** Everything stays on your phone. There is no server, no account and no tracking. See [PRIVACY.md](PRIVACY.md).
 - **Checkable.** Every line is here, every release is built from it in public, and you approve each update. See [How to check this app yourself](CHECK-IT-YOURSELF.md).
 
-**[Install it](https://jd2005l.github.io/BudgetCopilot/)** (Android 13 or newer)
+**Not ready to install yet.** Google Play Protect stopped version 0.1.0 as an app it doesn't know and called it possibly harmful. Please don't install past that warning. How the app will be handed out is being settled first. It needs Android 13 or newer.
 
 ## Where it is now
 

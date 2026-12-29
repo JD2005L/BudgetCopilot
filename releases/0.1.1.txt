@@ -1,0 +1,2 @@
+Anyone can now rebuild the app from its source and get exactly the same files.
+Nothing changes in how it looks or what it can see.

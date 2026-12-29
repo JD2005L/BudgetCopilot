@@ -14,3 +14,4 @@ captures/
 *.qbo
 !**/samples/**
 .claude/
+__pycache__/

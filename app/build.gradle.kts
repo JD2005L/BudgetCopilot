@@ -38,6 +38,8 @@ android {
         release {
             signingConfig = signingConfigs.getByName(if (keystore != null) "published" else "debug")
             isMinifyEnabled = true
+            // It records the folder's git state, so a rebuild from a download would differ. release.json names the commit.
+            vcsInfo.include = false
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
