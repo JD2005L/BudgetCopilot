@@ -1,6 +1,7 @@
 package io.github.jd2005l.budgetcopilot.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,8 +63,7 @@ fun HomeScreen(demo: Boolean, today: LocalDate, action: HomeAction?, bank: BankC
             Spacer(Modifier.weight(1f))
             IconButton(Icons.settings, "Settings", onSettings)
         }
-        // On top of the made-up numbers: getting real ones in is the thing to do next.
-        if (demo && !bank.has) ImportCard(bank)
+        if (demo || bank.has) BankLine(bank)
         if (demo) {
             val p = Demo.position(today)
             Hero(safeToSpend(p, today), p.nextPayday)
@@ -73,7 +74,6 @@ fun HomeScreen(demo: Boolean, today: LocalDate, action: HomeAction?, bank: BankC
         } else {
             NothingYet(onLook, bank)
         }
-        if (demo && bank.has) ImportCard(bank)
         action?.let { ActionCard(it.title, it.text, it.button, it.onClick) }
     }
 }
@@ -138,30 +138,19 @@ class BankCard(val has: Boolean, val started: Boolean, val newest: String?, val 
     val button get() = if (started) "Carry on with Scotiabank" else if (has) "Get newer transactions" else "Import from Scotiabank"
 }
 
+/** One slim line, because it stays: always in the same place, never in the way of the number. */
 @Composable
-private fun ImportCard(b: BankCard) {
+private fun BankLine(b: BankCard) {
     val c = Look.colors.dark
-    BlockCard(c, Modifier.fillMaxWidth(), corner = 32, padding = PaddingValues(20.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                when {
-                    b.started -> "Your import is partway"
-                    b.has -> "Your Scotiabank transactions are in"
-                    else -> "Bring in your own transactions"
-                },
-                style = Type.name, color = c.on,
-            )
-            Text(
-                when {
-                    b.started -> "It carries on where you stopped."
-                    b.has -> b.newest ?: "Tap below for newer ones."
-                    else -> "A guide does it with you, one tap at a time."
-                },
-                style = Type.body, color = c.soft,
-            )
-            BigButton(b.button, b.onImport, Modifier.padding(top = 8.dp))
-            if (b.has) SmallButton("See your transactions", b.onSee, Paint(c.fill, c.on, c.soft))
-        }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(18.dp)).background(c.fill)
+            .clickable(role = Role.Button, onClick = b.onImport).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(Icons.down, null, Modifier.size(18.dp), tint = Look.colors.press.fill)
+        Text(b.button, style = Type.strong, color = c.on, modifier = Modifier.weight(1f))
+        Icon(Icons.next, null, Modifier.size(18.dp), tint = c.soft)
     }
 }
 
@@ -179,9 +168,9 @@ private fun NothingYet(onLook: () -> Unit, b: BankCard) {
                 },
                 style = Type.body, color = c.soft,
             )
-            BigButton(b.button, b.onImport, Modifier.padding(top = 8.dp))
-            if (b.has) SmallButton("See your transactions", b.onSee, Paint(c.fill, c.on, c.soft))
-            else SmallButton("Look around with made-up numbers", onLook, Paint(c.fill, c.on, c.soft))
+            if (b.has) BigButton("See your transactions", b.onSee, Modifier.padding(top = 8.dp))
+            else BigButton(b.button, b.onImport, Modifier.padding(top = 8.dp))
+            if (!b.has) SmallButton("Look around with made-up numbers", onLook, Paint(c.fill, c.on, c.soft))
         }
     }
 }

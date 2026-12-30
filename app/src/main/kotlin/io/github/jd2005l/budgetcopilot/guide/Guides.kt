@@ -172,7 +172,7 @@ fun welcomeGuide(prefs: Prefs, askForNudges: suspend () -> Boolean) = Guide(
             onSkip = { prefs.demo = true },
             help = Help(
                 "The app works from the list of transactions your bank keeps. You sign in on the bank's own page, and this app never sees your password.",
-                "Press Look around first. The import button stays at the top of the home screen.",
+                "Press Look around first. Import from Scotiabank stays near the top of the home screen.",
             ),
         ),
     ),
