@@ -6,10 +6,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.jd2005l.budgetcopilot.Sealed
 import io.github.jd2005l.budgetcopilot.money.Cents
+import io.github.jd2005l.budgetcopilot.money.Choice
 import io.github.jd2005l.budgetcopilot.money.Entry
 import io.github.jd2005l.budgetcopilot.money.Kind
 import io.github.jd2005l.budgetcopilot.money.Statement
+import io.github.jd2005l.budgetcopilot.money.Outlook
+import io.github.jd2005l.budgetcopilot.money.Pot
+import io.github.jd2005l.budgetcopilot.money.Regular
+import io.github.jd2005l.budgetcopilot.money.Rhythm
 import io.github.jd2005l.budgetcopilot.money.merge
+import io.github.jd2005l.budgetcopilot.money.outlook
+import io.github.jd2005l.budgetcopilot.money.regulars
 import java.time.LocalDate
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -28,7 +35,19 @@ data class Account(
     val name: String = "",
     /** The last four digits of its number, once a file has said so. */
     val ending: String? = null,
+    /** The day a file for it was last brought in: everything before that is known. */
+    val checked: Long? = null,
+    /** For a card that isn't paid off each month: what was owed when that was said, or less since. */
+    val carried: Long? = null,
 )
+
+/** What someone has said about pay or a bill, by its key (see [keyOf][io.github.jd2005l.budgetcopilot.money.keyOf]). */
+@Serializable
+data class Said(val off: Boolean = false, val rhythm: Rhythm? = null, val name: String? = null)
+
+/** The choices behind the daily amount. */
+@Serializable
+data class Plan(val ready: Boolean = false, val cushion: Long = 100_00, val said: Map<String, Said> = emptyMap())
 
 @Serializable
 data class Alert(val at: Long, val title: String, val text: String)
@@ -44,6 +63,7 @@ data class MoneyData(
     @SerialName("all_accounts") val accounts: List<Account> = emptyList(),
     val alerts: List<Alert> = emptyList(),
     val check: Check = Check(),
+    val plan: Plan = Plan(),
 ) {
     val isEmpty get() = this == MoneyData()
     val hasEntries get() = accounts.any { it.entries.isNotEmpty() }
@@ -88,8 +108,8 @@ fun alreadyIn(data: MoneyData, asked: String?, s: Statement): Account? {
     return data.accounts.filter { it.id != asked }.find { shared(it) * 2 > s.entries.size }
 }
 
-/** [data] with a statement added to an account, and how many of its entries were new. */
-fun add(data: MoneyData, id: String, s: Statement): Pair<MoneyData, Int> {
+/** [data] with a statement added to an account, and how many of its entries were new. [today] when it was only just downloaded. */
+fun add(data: MoneyData, id: String, s: Statement, today: LocalDate? = null): Pair<MoneyData, Int> {
     val old = data.account(id) ?: return data to 0
     val have = old.entries.map(SavedEntry::open)
     val all = merge(have, s.entries)
@@ -98,14 +118,54 @@ fun add(data: MoneyData, id: String, s: Statement): Pair<MoneyData, Int> {
     // A file without a balance still moves the one that is known, by what has come in since.
     fun since(list: List<Entry>) = old.balanceDay?.let { d -> list.filter { it.date.toEpochDay() >= d }.sumOf { it.amount.value } } ?: 0
     val moved = if (old.kind.owed && (old.balance ?: 0) > 0) since(have) - since(all) else since(all) - since(have)
+    val balance = if (newer) s.balance?.value else old.balance?.plus(moved)
     val account = old.copy(
         entries = all.map { it.saved() },
-        balance = if (newer) s.balance?.value else old.balance?.plus(moved),
+        balance = balance,
         balanceDay = if (newer) on else old.balanceDay,
         ending = old.ending ?: s.ending,
+        checked = today?.toEpochDay() ?: old.checked,
+        carried = old.carried?.let { minOf(it, Math.abs(balance ?: it)) },
     )
     return data.copy(accounts = data.accounts.map { if (it.id == id) account else it }) to maxOf(0, all.size - have.size)
 }
+
+/** The accounts the daily amount is made of. One whose balance nobody knows is in there too, because it would change it. */
+fun MoneyData.pots(): List<Pot> = accounts.map { a ->
+    Pot(
+        a.entries.map { it.open() },
+        a.balance?.let(::Cents),
+        LocalDate.ofEpochDay(maxOf(a.balanceDay ?: 0, a.entries.maxOfOrNull { it.day } ?: 0, a.checked ?: 0)),
+        a.kind,
+        a.carried?.let(::Cents),
+    )
+}
+
+/** Accounts that have to have a balance before there can be a number. */
+fun MoneyData.unknown(): List<Account> = accounts.filter { (it.kind == Kind.CHEQUING || it.kind == Kind.CARD) && it.balance == null }
+
+/** What the screens show: everything regular that was found, what is left after someone's corrections, and the number. */
+class Figures(val found: List<Regular>, val outlook: Outlook?)
+
+fun MoneyData.figures(today: LocalDate): Figures {
+    val pots = pots()
+    val found = regulars(pots, plan.said.mapValues { Choice(rhythm = it.value.rhythm) })
+        .map { r -> r.copy(name = plan.said[r.key]?.name ?: tidy(r.name)) }
+    return Figures(found, outlook(pots, found.filter { plan.said[it.key]?.off != true }, Cents(plan.cushion), today))
+}
+
+/** A name without the reference numbers a bank puts in it, and without its capitals. */
+fun tidy(name: String): String {
+    val words = name.replace(Regex("\\S*\\d{3,}\\S*"), " ").trim().ifEmpty { name }.split(Regex("\\s+"))
+    return if (name.any { it.isLowerCase() }) words.joinToString(" ")
+    else words.joinToString(" ") { it.lowercase().replaceFirstChar(Char::uppercase) }
+}
+
+fun MoneyData.say(key: String, how: (Said) -> Said) = copy(plan = plan.copy(said = plan.said + (key to how(plan.said[key] ?: Said()))))
+
+/** A balance someone read off the bank's page. */
+fun MoneyData.balanceIs(id: String, cents: Long, today: LocalDate) =
+    copy(accounts = accounts.map { if (it.id == id) it.copy(balance = cents, balanceDay = today.toEpochDay()) else it })
 
 /** Everything about money, in one encrypted file. If it can't be opened, the bank still has all of it. */
 class Money(ctx: Context) {

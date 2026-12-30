@@ -23,12 +23,17 @@ import io.github.jd2005l.budgetcopilot.money.asDollars
 private val dayAndMonth = DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.ENGLISH)
 
 @Composable
-fun BillsScreen(demo: Boolean, today: LocalDate, bank: BankCard) {
+fun BillsScreen(demo: Boolean, today: LocalDate, bank: BankCard, onNumber: () -> Unit, real: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         ScreenTitle("Bills")
         if (!demo) {
-            Text("Your bills will show up here by themselves in a later version, worked out from your transactions.", style = Type.body, color = Look.colors.quiet)
-            if (!bank.has) BigButton(bank.button, bank.onImport)
+            if (!bank.has) {
+                Text("Your regular bills show up here by themselves, found in your transactions.", style = Type.body, color = Look.colors.quiet)
+                BigButton(bank.button, bank.onImport)
+            } else {
+                real()
+                Group { OpenRow("Go through the questions again", "Pay, bills, cards and what stays untouched", onNumber) }
+            }
             return
         }
         val bills = Demo.bills(today)

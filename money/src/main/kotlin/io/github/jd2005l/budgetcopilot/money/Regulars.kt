@@ -1,0 +1,183 @@
+package io.github.jd2005l.budgetcopilot.money
+
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit.DAYS
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.roundToLong
+
+/** How often something comes back. */
+enum class Rhythm(val label: String, internal val days: Int, internal val slack: Int) {
+    WEEKLY("Every week", 7, 2),
+    TWO_WEEKS("Every two weeks", 14, 2),
+    TWICE_A_MONTH("Twice a month", 15, 4),
+    MONTHLY("Every month", 30, 6),
+}
+
+/** An account the way the sums need it. */
+class Pot(
+    val entries: List<Entry>,
+    /** Null when nobody knows yet. */
+    val balance: Cents?,
+    /** Everything up to this day is known. */
+    val knownTo: LocalDate,
+    val kind: Kind = Kind.CHEQUING,
+    /** For a card that isn't paid off each month: what was already owed. Only what goes above it counts. Null: all of it does. */
+    val carried: Cents? = null,
+)
+
+/** Pay or a bill that comes back, and what is expected of it next time. Amounts are without a sign. */
+data class Regular(
+    val key: String,
+    val name: String,
+    val income: Boolean,
+    val rhythm: Rhythm,
+    /** Every time it has come in, oldest first. */
+    val seen: List<Entry>,
+    val knownTo: LocalDate,
+) {
+    val estimate: Cents = guess(seen.map { it.amount.size() }, income)
+
+    /** False for a bill that has been the same every time. */
+    val varies: Boolean = seen.takeLast(LOOK_BACK).map { it.amount }.distinct().size > 1
+
+    /** What was expected of the last one before it came. Null when there was nothing to go on. */
+    val lastGuess: Cents? = if (seen.size < 2) null else guess(seen.dropLast(1).map { it.amount.size() }, income)
+}
+
+/** One that hasn't come in yet. */
+data class Expected(val regular: Regular, val day: LocalDate) {
+    val amount get() = regular.estimate
+}
+
+/** What someone has said about one: not regular after all, or how often it really comes. */
+class Choice(val off: Boolean = false, val rhythm: Rhythm? = null)
+
+private const val LOOK_BACK = 6
+private const val GRACE = 5L
+private const val LEAST_PAY = 5_000L
+
+private fun Cents.size() = Cents(abs(value))
+
+/** The same payer or shop reads the same each time once dates and reference numbers are gone. */
+fun keyOf(e: Entry): String = (if (e.amount > Cents.ZERO) "+" else "-") + e.name.lowercase().replace(Regex("[^\\p{L}]+"), " ").trim()
+
+/**
+ * Pay is guessed low and a bill high, from the last few, so that a surprise is more often a good one.
+ * Whole dollars: a guess shouldn't look exact.
+ */
+internal fun guess(amounts: List<Cents>, income: Boolean): Cents {
+    val a = amounts.takeLast(LOOK_BACK).map { it.value }.sorted()
+    return if (income) Cents(a[(a.size - 1) / 4] / 100 * 100)
+    else Cents((a[ceil((a.size - 1) * 0.75).toInt()] + 99) / 100 * 100)
+}
+
+/** Money moved between someone's own accounts, or paid to a card whose whole balance is counted already. */
+private fun moves(pots: List<Pot>): Set<Entry> {
+    val out = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Entry, Boolean>())
+    for (from in pots) for (to in pots) if (from !== to) {
+        val waiting = to.entries.filter { it.amount > Cents.ZERO }.toMutableList()
+        for (e in from.entries) if (e.amount < Cents.ZERO) {
+            val other = waiting.find { it.amount.value == -e.amount.value && abs(DAYS.between(it.date, e.date)) <= 5 } ?: continue
+            waiting -= other
+            out += other
+            if (to.kind == Kind.CHEQUING || (to.kind == Kind.CARD && to.carried == null)) out += e
+        }
+    }
+    return out
+}
+
+private val TO_A_CARD = Regex("visa|mastercard|master card|credit card", RegexOption.IGNORE_CASE)
+private val WITH_A_CARD = Regex("debit|purchase|point of sale", RegexOption.IGNORE_CASE)
+
+/**
+ * What could be pay or a bill, by its key, for each account. Only chequing and cards: that is where
+ * they are paid from. A payment to a card isn't one while everything on that card is counted.
+ */
+fun candidates(pots: List<Pot>): List<Pair<Pot, Map<String, List<Entry>>>> {
+    val moved = moves(pots)
+    val cardsCounted = pots.any { it.kind == Kind.CARD && it.carried == null }
+    return pots.filter { it.kind == Kind.CHEQUING || it.kind == Kind.CARD }.map { pot ->
+        pot to pot.entries
+            .filter { it !in moved && it.amount != Cents.ZERO }
+            .filter { it.amount < Cents.ZERO || pot.kind == Kind.CHEQUING }
+            .filterNot { cardsCounted && pot.kind == Kind.CHEQUING && it.amount < Cents.ZERO && TO_A_CARD in it.name && WITH_A_CARD !in it.name }
+            .groupBy(::keyOf)
+    }
+}
+
+/** Pay and bills that come back, found from what has happened. */
+fun regulars(pots: List<Pot>, choices: Map<String, Choice> = emptyMap()): List<Regular> =
+    candidates(pots).flatMap { (pot, byKey) ->
+        byKey.mapNotNull { (key, list) ->
+                val choice = choices[key]
+                val seen = list.groupBy { it.date }.map { (_, same) -> same.first().copy(amount = same.map { it.amount }.total()) }.sortedBy { it.date }
+                val income = key[0] == '+'
+                val rhythm = choice?.rhythm ?: rhythmOf(seen, income) ?: return@mapNotNull null
+                Regular(key, seen.last().name, income, rhythm, seen, pot.knownTo)
+                    // One that stopped coming is let go, later if someone said themselves how often it comes.
+                .takeIf { choice?.off != true && pot.knownTo <= seen.last().date.plusDays(maxOf(rhythm.days * 2L + GRACE, if (choice?.rhythm != null) 75 else 0)) }
+            }
+    }.sortedBy { it.next() }
+
+/** The rhythm the dates keep, or null if they keep none or the amounts are too far apart to be a bill. */
+internal fun rhythmOf(seen: List<Entry>, income: Boolean): Rhythm? {
+    if (seen.size < 2) return null
+    val gaps = seen.zipWithNext { a, b -> DAYS.between(a.date, b.date).toInt() }.takeLast(8)
+    val sizes = seen.takeLast(LOOK_BACK).map { it.amount.size().value }.sorted()
+    val middle = sizes[sizes.size / 2]
+    val spread = (sizes.last() - sizes.first()).toDouble() / middle
+    if (income && middle < LEAST_PAY) return null
+    // One that didn't come leaves a gap twice as long, which still keeps the rhythm.
+    fun keeps(r: Rhythm) = gaps.count { g -> abs(g - r.days) <= r.slack || (gaps.size > 2 && abs(g - 2 * r.days) <= r.slack) } >= gaps.size * 0.75
+    val typical = gaps.sorted()[gaps.size / 2]
+    val rhythm = when {
+        typical <= 9 -> Rhythm.WEEKLY
+        // Every two weeks keeps to a weekday; twice a month doesn't.
+        typical <= 19 -> if (gaps.all { it % 7 == 0 } || seen.map { it.date.dayOfWeek }.groupingBy { it }.eachCount().values.max() > seen.size * 0.7) Rhythm.TWO_WEEKS else Rhythm.TWICE_A_MONTH
+        else -> Rhythm.MONTHLY
+    }
+    if (!keeps(rhythm)) return null
+    if (income) return rhythm
+    val most = when {
+        seen.size == 2 -> 0.15
+        rhythm == Rhythm.MONTHLY -> 0.8
+        else -> 0.3
+    }
+    // Two of a kind a week apart is a habit, not a bill.
+    return rhythm.takeIf { spread <= most && (seen.size > 2 || rhythm == Rhythm.MONTHLY) }
+}
+
+/** Every day it could come after the last time, without end. */
+private fun Regular.days(): Sequence<LocalDate> {
+    val last = seen.last().date
+    return when (rhythm) {
+        Rhythm.WEEKLY, Rhythm.TWO_WEEKS -> {
+            // Moved for a holiday, it goes back to its usual weekday.
+            val (weekday, times) = seen.takeLast(LOOK_BACK).groupingBy { it.date.dayOfWeek }.eachCount().maxBy { it.value }
+            val from = if (times * 2 > minOf(seen.size, LOOK_BACK)) (-3L..3L).map(last::plusDays).first { it.dayOfWeek == weekday } else last
+            generateSequence(1L) { it + 1 }.map { from.plusDays(it * rhythm.days) }
+        }
+        Rhythm.TWICE_A_MONTH -> {
+            val before = seen.dropLast(1).lastOrNull()?.date?.takeIf { DAYS.between(it, last) in 9..21 } ?: last.minusDays(15)
+            generateSequence(1L) { it + 1 }.flatMap { sequenceOf(before.plusMonths(it), last.plusMonths(it)) }.filter { it > last }
+        }
+        Rhythm.MONTHLY -> {
+            // One that came a few days early or late goes back to its usual day.
+            val usual = seen.takeLast(3).map { it.date.dayOfMonth }.sorted().let { it[it.size / 2] }
+            fun on(month: LocalDate) = month.withDayOfMonth(minOf(usual, month.lengthOfMonth()))
+            val aim = last.plusMonths(1)
+            val first = listOf(aim.minusMonths(1), aim, aim.plusMonths(1)).map { on(it.withDayOfMonth(1)) }.filter { it > last }.minBy { abs(DAYS.between(it, aim)) }
+            generateSequence(0L) { it + 1 }.map { on(first.withDayOfMonth(1).plusMonths(it)) }
+        }
+    }
+}
+
+/** The ones still to come, through [until]. One that is a few days late is still waited for; after that it is let go. */
+fun Regular.expected(until: LocalDate): List<Expected> =
+    days().dropWhile { it.plusDays(GRACE) <= knownTo }.takeWhile { it <= until }.map { Expected(this, it) }.toList()
+
+fun Regular.next(): LocalDate = days().first { it.plusDays(GRACE) > knownTo }
+
+/** Whole dollars, for a sentence that starts with "about". */
+fun Cents.nearestDollars(): String = Cents((value / 100.0).roundToLong() * 100).asDollars()

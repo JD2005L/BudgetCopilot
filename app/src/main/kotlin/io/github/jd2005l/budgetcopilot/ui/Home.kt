@@ -37,7 +37,8 @@ import java.time.format.TextStyle
 import java.util.Locale
 import io.github.jd2005l.budgetcopilot.demo.Demo
 import io.github.jd2005l.budgetcopilot.money.Bill
-import io.github.jd2005l.budgetcopilot.money.SafeToSpend
+import io.github.jd2005l.budgetcopilot.money.Cents
+import io.github.jd2005l.budgetcopilot.money.Outlook
 import io.github.jd2005l.budgetcopilot.money.asDollars
 import io.github.jd2005l.budgetcopilot.money.billsBeforePayday
 import io.github.jd2005l.budgetcopilot.money.safeToSpend
@@ -48,7 +49,7 @@ class HomeAction(val title: String, val text: String, val button: String, val on
 fun LocalDate.weekday(): String = dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
 
 @Composable
-fun HomeScreen(demo: Boolean, today: LocalDate, action: HomeAction?, bank: BankCard, onSettings: () -> Unit, onLook: () -> Unit) {
+fun HomeScreen(demo: Boolean, today: LocalDate, action: HomeAction?, bank: BankCard, number: Outlook?, onNumber: () -> Unit, onRegular: (String) -> Unit, onSettings: () -> Unit, onLook: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("BudgetCopilot", style = Type.name)
@@ -66,28 +67,30 @@ fun HomeScreen(demo: Boolean, today: LocalDate, action: HomeAction?, bank: BankC
         if (demo || bank.has) BankLine(bank)
         if (demo) {
             val p = Demo.position(today)
-            Hero(safeToSpend(p, today), p.nextPayday)
+            safeToSpend(p, today).let { Hero(it.perDay, it.total, "until payday on ${p.nextPayday.weekday()}", "On track") }
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 billsBeforePayday(p.bills, today, p.nextPayday).firstOrNull()?.let { BillBlock(it, Modifier.weight(1f)) }
                 FactBlock(Icons.up, Demo.pay.asDollars(), "Payday", "${p.nextPayday.weekday()}. About this much.", Look.colors.income, Modifier.weight(1f))
             }
+        } else if (number != null) {
+            RealNumber(number, today, onRegular)
         } else {
-            NothingYet(onLook, bank)
+            NothingYet(onLook, bank, onNumber)
         }
         action?.let { ActionCard(it.title, it.text, it.button, it.onClick) }
     }
 }
 
 @Composable
-fun Hero(s: SafeToSpend, payday: LocalDate) {
+fun Hero(perDay: Cents, total: Cents, until: String, state: String) {
     val c = Look.colors.main
-    val spoken = "You can spend ${s.perDay.asDollars()} a day until payday on ${payday.weekday()}. ${s.total.asDollars()} safe to spend in total. On track."
+    val spoken = "You can spend ${perDay.asDollars()} a day $until. ${total.asDollars()} safe to spend in total. $state."
     BlockCard(c, Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = spoken }, corner = 32, padding = PaddingValues(24.dp, 24.dp, 24.dp, 20.dp)) {
         Column(Modifier.clearAndSetSemantics { }) {
             Text("You can spend", style = Type.strong, color = c.soft)
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BasicText(
-                    s.perDay.asDollars(),
+                    perDay.asDollars(),
                     Modifier.weight(1f, fill = false),
                     style = Type.figure.copy(color = c.on, letterSpacing = (-4).sp, fontWeight = FontWeight(800)),
                     maxLines = 1,
@@ -96,11 +99,11 @@ fun Hero(s: SafeToSpend, payday: LocalDate) {
                 )
                 Text("a day", style = Type.lead, color = c.on, modifier = Modifier.padding(bottom = 22.dp))
             }
-            Text("until payday on ${payday.weekday()}", style = Type.lead, color = c.on)
+            Text(until, style = Type.lead, color = c.on)
             Box(Modifier.padding(top = 18.dp, bottom = 16.dp).fillMaxWidth().height(1.dp).background(c.on.copy(alpha = 0.35f)))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text(s.total.asDollars(), style = Type.total, color = c.on)
+                    Text(total.asDollars(), style = Type.total, color = c.on)
                     Text("safe to spend in total", style = Type.small, color = c.soft)
                 }
                 Row(
@@ -108,8 +111,8 @@ fun Hero(s: SafeToSpend, payday: LocalDate) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.check, null, Modifier.size(18.dp), tint = c.fill)
-                    Text("On track", style = Type.strong, color = c.fill)
+                    if (state == "On track") Icon(Icons.check, null, Modifier.size(18.dp), tint = c.fill)
+                    Text(state, style = Type.strong, color = c.fill)
                 }
             }
         }
@@ -134,7 +137,7 @@ fun FactBlock(icon: ImageVector, figure: String, name: String, text: String, pai
 }
 
 /** Scotiabank on the home screen: what is in, and the way to get it in. */
-class BankCard(val has: Boolean, val started: Boolean, val newest: String?, val onImport: () -> Unit, val onSee: () -> Unit) {
+class BankCard(val has: Boolean, val started: Boolean, val onImport: () -> Unit) {
     val button get() = if (started) "Carry on with Scotiabank" else if (has) "Get newer transactions" else "Import from Scotiabank"
 }
 
@@ -155,20 +158,20 @@ private fun BankLine(b: BankCard) {
 }
 
 @Composable
-private fun NothingYet(onLook: () -> Unit, b: BankCard) {
+private fun NothingYet(onLook: () -> Unit, b: BankCard, onNumber: () -> Unit) {
     val c = Look.colors.main
     BlockCard(c, Modifier.fillMaxWidth(), corner = 32, padding = PaddingValues(24.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(if (b.has) "Your Scotiabank transactions are in" else "Start with your Scotiabank transactions", style = Type.say, color = c.on)
+            Text(if (b.has) "Next, your number" else "Start with your Scotiabank transactions", style = Type.say, color = c.on)
             Text(
                 when {
-                    b.has -> listOfNotNull(b.newest, "Working out what's safe to spend comes in a later version.").joinToString(" ")
+                    b.has -> "Your transactions are in. A few questions, about a minute, and you'll see what's safe to spend each day."
                     b.started -> "Your import is partway. It carries on where you stopped."
                     else -> "A guide does it with you, one tap at a time. After that, your number goes here."
                 },
                 style = Type.body, color = c.soft,
             )
-            if (b.has) BigButton("See your transactions", b.onSee, Modifier.padding(top = 8.dp))
+            if (b.has) BigButton("Work out my number", onNumber, Modifier.padding(top = 8.dp))
             else BigButton(b.button, b.onImport, Modifier.padding(top = 8.dp))
             if (!b.has) SmallButton("Look around with made-up numbers", onLook, Paint(c.fill, c.on, c.soft))
         }

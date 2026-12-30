@@ -63,7 +63,14 @@ import io.github.jd2005l.budgetcopilot.ai.ChatGpt
 import io.github.jd2005l.budgetcopilot.ai.Fix
 import io.github.jd2005l.budgetcopilot.ai.demoFacts
 import io.github.jd2005l.budgetcopilot.ai.moneyFacts
+import io.github.jd2005l.budgetcopilot.bank.figures
+import io.github.jd2005l.budgetcopilot.bank.unknown
 import io.github.jd2005l.budgetcopilot.guide.CHATGPT
+import io.github.jd2005l.budgetcopilot.guide.NUMBER
+import io.github.jd2005l.budgetcopilot.guide.numberGuide
+import io.github.jd2005l.budgetcopilot.ui.MissingScreen
+import io.github.jd2005l.budgetcopilot.ui.RealBills
+import io.github.jd2005l.budgetcopilot.ui.RegularScreen
 import io.github.jd2005l.budgetcopilot.guide.UPDATE
 import io.github.jd2005l.budgetcopilot.guide.chatGptGuide
 import io.github.jd2005l.budgetcopilot.ui.AccountsScreen
@@ -178,6 +185,7 @@ class MainActivity : ComponentActivity() {
         }.takeIf { app.updates.ready != null }
         BANK -> bankGuide(app.money)
         ALERTS -> alertsGuide(app.money)
+        NUMBER -> numberGuide(app.money)
         CHATGPT -> chatGptGuide(app.chatGpt)
         else -> null
     }
@@ -220,7 +228,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), GOALS("Goals"), ASK("Ask") }
-    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts") }
+    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Something missing") }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
@@ -230,6 +238,7 @@ class MainActivity : ComponentActivity() {
         val scope = rememberCoroutineScope()
         var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
         var pages by rememberSaveable { mutableStateOf(listOf<Page>()) }
+        var regular by rememberSaveable { mutableStateOf("") }
         val money = app.money
         // Going through a guide again starts it from the top.
         fun start(id: String) {
@@ -287,16 +296,19 @@ class MainActivity : ComponentActivity() {
                         prefs.welcomed = true
                         if (!prefs.demo && !money.data.hasEntries) start(BANK)
                     }
-                    pages = if (now.id == BANK || now.id == ALERTS) listOf(Page.BANK) else emptyList()
+                    // The number is what the transactions were for.
+                    if (now.id == BANK && money.data.hasEntries && (!money.data.plan.ready || money.data.unknown().isNotEmpty())) start(NUMBER)
+                    pages = if (now.id == ALERTS) listOf(Page.BANK) else emptyList()
                     tab = Tab.HOME
                 },
             )
             return
         }
 
+        val figures = remember(money.data, today) { money.data.figures(today) }
         val left = GuidePlace.read(prefs.openGuide)?.let { place -> guide(place.guide)?.let { it to place } }
         val action = when {
-            left != null && left.first.id != BANK -> HomeAction("Pick up where you left off", "You were partway through ${left.first.name}.", "Go on") { running = left.first.id }
+            left != null && left.first.id != BANK && (left.first.id != NUMBER || figures.outlook != null) -> HomeAction("Pick up where you left off", "You were partway through ${left.first.name}.", "Go on") { running = left.first.id }
             updates.remind(today) -> HomeAction("An update is ready", "See what's new, then decide.", "Look") { running = UPDATE }
             prefs.demo -> HomeAction("These numbers are made up", "Look around. Nothing here is real.", "Clear") { prefs.demo = false }
             else -> null
@@ -306,11 +318,12 @@ class MainActivity : ComponentActivity() {
         val bank = BankCard(
             has = money.data.hasEntries,
             started = importing,
-            newest = money.data.accounts.flatMap { it.entries }.maxOfOrNull { it.day }
-                ?.let { "The newest is from ${LocalDate.ofEpochDay(it).format(DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH))}." },
             onImport = { if (importing) running = BANK else start(BANK) },
-            onSee = { pages = listOf(Page.BANK) },
         )
+        fun openRegular(key: String) {
+            regular = key
+            pages = pages + Page.REGULAR
+        }
         val page = pages.lastOrNull()
         BackHandler(enabled = page != null || tab != Tab.HOME) {
             if (page != null) pages = pages.dropLast(1) else tab = Tab.HOME
@@ -406,11 +419,15 @@ class MainActivity : ComponentActivity() {
                             ),
                         )
                         Page.ACCOUNTS -> AccountsScreen(money)
+                        Page.REGULAR -> RegularScreen(money, regular, figures, today) { pages = pages.dropLast(1) }
+                        Page.MISSING -> MissingScreen(money, figures, ::openRegular)
                         Page.COLOURS -> ColoursScreen(Colours.of(prefs.colours)) { prefs.colours = it.name }
                         Page.RESULTS -> ResultsScreen(money.data, ::share)
                         null -> when (tab) {
-                            Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true })
-                            Tab.BILLS -> BillsScreen(prefs.demo, today, bank)
+                            Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, figures.outlook?.takeIf { money.data.plan.ready && money.data.hasEntries }, { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }, ::openRegular, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true })
+                            Tab.BILLS -> BillsScreen(prefs.demo, today, bank, { start(NUMBER) }) {
+                                RealBills(figures, { money.data.plan.said[it.key]?.off == true }, today, ::openRegular) { pages = listOf(Page.MISSING) }
+                            }
                             Tab.GOALS -> LaterScreen("Goals", "Saving for something comes in a later version. The app will hold a little back each payday, so it never feels like a big step.")
                             Tab.ASK -> AskFirst { start(CHATGPT) }
                         }

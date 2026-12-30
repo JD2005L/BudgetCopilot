@@ -1,0 +1,8 @@
+Your number is real now: what you can spend each day until payday, worked out from your own transactions.
+The app finds your regular pay and bills by itself, even when the amounts change. It expects a little less pay and slightly bigger bills than usual.
+When the real amount comes in, it takes the place of the estimate. Home tells you what was different, and your number already counts it.
+A big bill after payday is saved for ahead of time, so it isn't a surprise.
+Bills shows everything it found. You can correct, rename, leave out or add one there.
+If you connected ChatGPT, your number and these estimates are sent along with a question.
+Fixed: the app could close when one guide led straight into another.
+No phone permissions or internet addresses were added.

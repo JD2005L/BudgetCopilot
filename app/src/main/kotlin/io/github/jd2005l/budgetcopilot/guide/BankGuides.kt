@@ -105,11 +105,11 @@ fun bankGuide(money: Money) = Guide(
         Step(
             "done",
             Block.MAIN,
-            { "That's it. Let's see what came in." },
+            { "That's it. Your transactions are in." },
             null,
             { BigIcon(Icons.check, Look.colors.main) },
-            { "Show me" },
-            help = Help("The next screen shows your balances and newest transactions, to compare with the bank.", "Press Show me."),
+            { "Next" },
+            help = Help("Next comes your number, worked out from these.", "Press Next. You can see every transaction under Settings, Your Scotiabank transactions."),
         ),
     ),
 )

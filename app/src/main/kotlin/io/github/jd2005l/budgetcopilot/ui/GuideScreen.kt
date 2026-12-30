@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +61,12 @@ import io.github.jd2005l.budgetcopilot.guide.startAt
  */
 @Composable
 fun GuideScreen(activity: Activity, guide: Guide, kept: String?, onPlace: (GuidePlace?) -> Unit, onLeave: () -> Unit, onFinish: () -> Unit) {
+    // One guide can start another, which must not inherit the step it was on.
+    key(guide) { Steps(activity, guide, kept, onPlace, onLeave, onFinish) }
+}
+
+@Composable
+private fun Steps(activity: Activity, guide: Guide, kept: String?, onPlace: (GuidePlace?) -> Unit, onLeave: () -> Unit, onFinish: () -> Unit) {
     val steps = remember(guide) { guide.steps.filter { it.id == kept || it.notNeeded?.invoke(activity) != true } }
     var at by remember(guide) { mutableIntStateOf(startAt(steps.map { it.id }, kept)) }
     var problem by remember { mutableStateOf<String?>(null) }

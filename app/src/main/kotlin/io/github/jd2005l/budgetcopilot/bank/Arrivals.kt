@@ -42,6 +42,7 @@ import io.github.jd2005l.budgetcopilot.ui.Look
 import io.github.jd2005l.budgetcopilot.ui.QuietButton
 import io.github.jd2005l.budgetcopilot.ui.Type
 import java.io.IOException
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -74,14 +75,14 @@ private fun take(ctx: Context, uri: Uri, type: String?, asked: Kind?): Arrived {
 private class Outcome(val added: Int, val into: List<String>)
 
 /** Files each statement under its account, making a place for one the app hasn't met. */
-private fun put(file: BankFile, asked: String?): Outcome {
+private fun put(file: BankFile, asked: String?, today: LocalDate? = null): Outcome {
     var added = 0
     val into = mutableListOf<String>()
     App.instance.money.change { before ->
         file.statements.fold(before) { data, s ->
             val ready = if (place(data, asked, s) != null) data else data.withSpace(s.kind ?: Kind.OTHER)
             val id = place(ready, asked, s) ?: return@fold data
-            add(ready, id, s).also {
+            add(ready, id, s, today).also {
                 added += it.second
                 into += it.first.account(id)!!.name
             }.first
@@ -105,7 +106,7 @@ private suspend fun duringVisit(ctx: Context, step: VisitStep, uri: Uri, type: S
             Arrived(null, "That file couldn't be opened. Download it again.", "couldn't be opened: ${e.javaClass.simpleName}")
         }
         val twice = a.file?.statements?.firstNotNullOfOrNull { alreadyIn(money.data, asked?.id, it) }
-        val out = if (twice == null) a.file?.let { put(it, asked?.id) } else null
+        val out = if (twice == null) a.file?.let { put(it, asked?.id, LocalDate.now()) } else null
         money.change { it.copy(check = it.check.copy(files = it.check.files + "${step.key}: ${a.about}\nnew entries: ${out?.added ?: if (twice != null) "none, the same list as ${twice.id}" else "none"}")) }
         when {
             twice != null -> "That was ${twice.name} again. Open ${asked?.name ?: "the next account"} first." to TWICE
