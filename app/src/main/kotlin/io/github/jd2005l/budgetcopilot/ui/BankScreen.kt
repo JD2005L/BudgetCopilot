@@ -40,11 +40,11 @@ class BankActions(val onFetch: () -> Unit, val onAlerts: () -> Unit, val onResul
 fun BankScreen(data: MoneyData, alertsOn: Boolean, a: BankActions) {
     var sure by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        data.accounts[Kind.CHEQUING]?.let { AccountCard("Chequing", it, Look.colors.mint) }
-        data.accounts[Kind.CARD]?.let { AccountCard("Credit card", it, Look.colors.yellow) }
+        data.accounts[Kind.CHEQUING]?.let { AccountCard("Chequing", it, Look.colors.income) }
+        data.accounts[Kind.CARD]?.let { AccountCard("Credit card", it, Look.colors.bill) }
         if (data.alerts.isNotEmpty()) AlertsCard(data.alerts)
         Group {
-            OpenRow(if (data.accounts.isEmpty()) "Fetch my transactions" else "Fetch newer transactions", "Step by step, on the bank's own page", a.onFetch)
+            OpenRow(if (data.accounts.isEmpty()) "Import from Scotiabank" else "Get newer transactions", "Step by step, on the bank's own page", a.onFetch)
             OpenRow("Bank alerts", if (alertsOn) "On. Purchases show up here on their own." else "See purchases the moment they happen", a.onAlerts)
         }
         if (!data.isEmpty) Group {
@@ -87,7 +87,7 @@ private fun AccountCard(title: String, a: Account, paint: Paint) {
 
 @Composable
 private fun AlertsCard(alerts: List<Alert>) {
-    val paint = Look.colors.coral
+    val paint = Look.colors.press
     BlockCard(paint, Modifier.fillMaxWidth(), corner = 32) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Alerts read", style = Type.name, color = paint.on, modifier = Modifier.semantics { heading() })

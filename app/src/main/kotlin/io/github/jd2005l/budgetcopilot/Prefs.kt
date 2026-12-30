@@ -41,6 +41,9 @@ class Prefs(ctx: Context) {
     var lookForUpdates by Flag("look_for_updates", true)
     var welcomed by Flag("welcomed", false)
 
+    /** The chosen set of colours, by name. See [io.github.jd2005l.budgetcopilot.ui.Colours]. */
+    var colours by Text("colours")
+
     /** The guide that was left partway, as "guide/step". */
     var openGuide by Text("open_guide")
 

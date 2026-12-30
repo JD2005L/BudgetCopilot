@@ -101,20 +101,24 @@ fun GuideScreen(activity: Activity, guide: Guide, kept: String?, onPlace: (Guide
             label = "step",
         ) { i ->
             val step = steps[i]
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            val picture = @Composable {
                 Box(
                     Modifier.fillMaxWidth().heightIn(min = 350.dp).clip(RoundedCornerShape(32.dp)).background(step.block.paint().fill).padding(22.dp),
                     contentAlignment = Alignment.Center,
                 ) { step.picture() }
+            }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                if (!step.wordsFirst) picture()
                 Column(Modifier.padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(step.say(), style = Type.say, modifier = Modifier.semantics { heading() })
                     step.more?.let { Text(it(), style = Type.body, color = Look.colors.quiet) }
                     problem?.let {
-                        BlockCard(Look.colors.yellow, Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
-                            Text(it, style = Type.body, color = Look.colors.yellow.on)
+                        BlockCard(Look.colors.bill, Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+                            Text(it, style = Type.body, color = Look.colors.bill.on)
                         }
                     }
                 }
+                if (step.wordsFirst) picture()
             }
         }
         val step = steps[at]
@@ -141,7 +145,12 @@ fun GuideScreen(activity: Activity, guide: Guide, kept: String?, onPlace: (Guide
             )
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 QuietButton("Help with this step", { help = true })
-                step.skip?.let { QuietButton(it, { if (!working) next() }) }
+                step.skip?.let { QuietButton(it, {
+                    if (!working) {
+                        step.onSkip()
+                        next()
+                    }
+                }) }
             }
         }
     }
@@ -156,7 +165,7 @@ private fun StepLine(at: Int, of: Int, modifier: Modifier) {
             repeat(of) {
                 Box(
                     Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp))
-                        .background(if (it <= at) Look.colors.cobalt.fill else Look.colors.line),
+                        .background(if (it <= at) Look.colors.main.fill else Look.colors.line),
                 )
             }
         }

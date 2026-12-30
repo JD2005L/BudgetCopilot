@@ -27,17 +27,21 @@ class Step(
     val act: suspend (Activity) -> Done = { Done.Next },
     /** A quiet way past the step, for anything that is a choice. */
     val skip: String? = null,
+    val onSkip: () -> Unit = {},
     /** Checked whenever she comes back to the app: a true moves on without asking "did it work?". */
     val doneWhen: ((Activity) -> Boolean)? = null,
     /** True when the guide is opened means the step isn't needed at all and isn't counted. */
     val notNeeded: ((Activity) -> Boolean)? = null,
+    /** For a picture taller than the screen: the words go above it. */
+    val wordsFirst: Boolean = false,
     val help: Help,
 )
 
 /** "Help with this step". */
 class Help(val whatFor: String, val ifStuck: String)
 
-enum class Block { COBALT, YELLOW, MINT, CORAL }
+/** What a block is for. The colour set decides what it looks like. */
+enum class Block { MAIN, BILL, IN, PRESS }
 
 sealed interface Done {
     data object Next : Done

@@ -1,0 +1,4 @@
+Importing from Scotiabank now has its own button at the top of the home screen, even while made-up numbers are showing.
+You can choose between five sets of colors in Settings: Bold, Peony, Lagoon, Orchard and Pebble.
+The welcome guide now helps you pick your colors and then offers to start the import.
+Nothing about your data, the app's internet addresses or its permissions has changed.

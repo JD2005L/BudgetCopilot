@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import io.github.jd2005l.budgetcopilot.bank.FileActivity
@@ -68,10 +70,13 @@ import io.github.jd2005l.budgetcopilot.lock.Lock
 import io.github.jd2005l.budgetcopilot.lock.confirmItsYou
 import io.github.jd2005l.budgetcopilot.lock.phoneHasLock
 import io.github.jd2005l.budgetcopilot.ui.BankActions
+import io.github.jd2005l.budgetcopilot.ui.BankCard
 import io.github.jd2005l.budgetcopilot.ui.BankScreen
 import io.github.jd2005l.budgetcopilot.ui.BigButton
 import io.github.jd2005l.budgetcopilot.ui.BillsScreen
 import io.github.jd2005l.budgetcopilot.ui.BudgetTheme
+import io.github.jd2005l.budgetcopilot.ui.Colours
+import io.github.jd2005l.budgetcopilot.ui.ColoursScreen
 import io.github.jd2005l.budgetcopilot.ui.GuideScreen
 import io.github.jd2005l.budgetcopilot.ui.HomeAction
 import io.github.jd2005l.budgetcopilot.ui.HomeScreen
@@ -162,7 +167,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun LockScreen() {
         val scope = rememberCoroutineScope()
-        // White clock and battery on the blue, whatever the theme.
+        // White clock and battery on the block, whatever the theme.
         DisposableEffect(Unit) {
             val bars = WindowCompat.getInsetsController(window, window.decorView)
             val before = bars.isAppearanceLightStatusBars
@@ -178,19 +183,19 @@ class MainActivity : ComponentActivity() {
             onPauseOrDispose { if (isFinishing) asking.cancel() }
         }
         Column(
-            Modifier.fillMaxSize().background(Look.colors.cobalt.fill).windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp),
+            Modifier.fillMaxSize().background(Look.colors.main.fill).windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Icon(Icons.lock, null, Modifier.size(120.dp), tint = Look.colors.cobalt.on)
-                Text("BudgetCopilot is locked", style = Type.title, color = Look.colors.cobalt.on, modifier = Modifier.padding(top = 20.dp))
+                Icon(Icons.lock, null, Modifier.size(120.dp), tint = Look.colors.main.on)
+                Text("BudgetCopilot is locked", style = Type.title, color = Look.colors.main.on, modifier = Modifier.padding(top = 20.dp))
             }
             BigButton("Unlock", { ask() })
         }
     }
 
     private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), GOALS("Goals"), ASK("Ask") }
-    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check") }
+    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors") }
 
     @Composable
     private fun Main() {
@@ -241,6 +246,10 @@ class MainActivity : ComponentActivity() {
                 },
                 onFinish = {
                     running = null
+                    if (now.id == WELCOME) {
+                        prefs.welcomed = true
+                        if (!prefs.demo && money.data.accounts.isEmpty()) start(BANK)
+                    }
                     pages = if (now.id == BANK || now.id == ALERTS) listOf(Page.BANK) else emptyList()
                     tab = Tab.HOME
                 },
@@ -250,12 +259,21 @@ class MainActivity : ComponentActivity() {
 
         val left = GuidePlace.read(prefs.openGuide)?.let { place -> guide(place.guide)?.let { it to place } }
         val action = when {
-            left != null -> HomeAction("Pick up where you left off", "You were partway through ${left.first.name}.", "Go on") { running = left.first.id }
+            left != null && left.first.id != BANK -> HomeAction("Pick up where you left off", "You were partway through ${left.first.name}.", "Go on") { running = left.first.id }
             updates.remind(today) -> HomeAction("An update is ready", "See what's new, then decide.", "Look") { running = UPDATE }
             prefs.demo -> HomeAction("These numbers are made up", "Look around. Nothing here is real.", "Clear") { prefs.demo = false }
             else -> null
         }
 
+        val importing = left?.first?.id == BANK
+        val bank = BankCard(
+            has = money.data.accounts.isNotEmpty(),
+            started = importing,
+            newest = money.data.accounts.values.flatMap { it.entries }.maxOfOrNull { it.day }
+                ?.let { "The newest is from ${LocalDate.ofEpochDay(it).format(DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH))}." },
+            onImport = { if (importing) running = BANK else start(BANK) },
+            onSee = { pages = listOf(Page.BANK) },
+        )
         val page = pages.lastOrNull()
         BackHandler(enabled = page != null || tab != Tab.HOME) {
             if (page != null) pages = pages.dropLast(1) else tab = Tab.HOME
@@ -278,7 +296,7 @@ class MainActivity : ComponentActivity() {
                     }
                     when (page) {
                         Page.SETTINGS -> SettingsScreen(
-                            prefs.lock, prefs.demo, prefs.motion, prefs.lookForUpdates,
+                            prefs.lock, prefs.demo, prefs.motion, prefs.lookForUpdates, money.data.accounts.isNotEmpty(), Colours.of(prefs.colours),
                             updateLine = when {
                                 updates.looking -> "Checking"
                                 updates.ready != null -> "Version ${updates.ready?.versionName} is ready. See what's new."
@@ -307,6 +325,7 @@ class MainActivity : ComponentActivity() {
                                 onLookNow = { if (!updates.looking) scope.launch { updateLine = updates.look() } },
                                 onUpdate = { running = UPDATE },
                                 onBank = { pages = pages + Page.BANK },
+                                onColours = { pages = pages + Page.COLOURS },
                                 onWho = { pages = pages + Page.WHO },
                                 onWelcome = {
                                     start(WELCOME)
@@ -319,10 +338,11 @@ class MainActivity : ComponentActivity() {
                             money.data, alertsOn,
                             BankActions({ start(BANK) }, { start(ALERTS) }, { pages = pages + Page.RESULTS }, { money.forget() }),
                         )
+                        Page.COLOURS -> ColoursScreen(Colours.of(prefs.colours)) { prefs.colours = it.name }
                         Page.RESULTS -> ResultsScreen(money.data, ::share)
                         null -> when (tab) {
-                            Tab.HOME -> HomeScreen(prefs.demo, today, action, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true }, money.data.accounts.isNotEmpty()) { if (money.data.accounts.isEmpty()) start(BANK) else pages = listOf(Page.BANK) }
-                            Tab.BILLS -> BillsScreen(prefs.demo, today)
+                            Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true })
+                            Tab.BILLS -> BillsScreen(prefs.demo, today, bank)
                             Tab.GOALS -> LaterScreen("Goals", "Saving for something comes in a later version. The app will hold a little back each payday, so it never feels like a big step.")
                             Tab.ASK -> LaterScreen("Ask", "Asking questions about your money, with your own ChatGPT, comes in a later version.")
                         }

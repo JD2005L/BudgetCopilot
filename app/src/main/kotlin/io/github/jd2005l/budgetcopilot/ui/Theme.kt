@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import io.github.jd2005l.budgetcopilot.App
 import io.github.jd2005l.budgetcopilot.R
 import io.github.jd2005l.budgetcopilot.guide.Block
 
@@ -29,8 +30,9 @@ import io.github.jd2005l.budgetcopilot.guide.Block
 data class Paint(val fill: Color, val on: Color, val soft: Color)
 
 /**
- * Bold blocks. Big flat blocks of colour, one per idea. Cobalt is always the money that can be
- * spent, yellow a bill, mint money coming in, and coral the one thing to press.
+ * Bold blocks. Big flat blocks of colour, one per idea. [main] is always the money that can be
+ * spent, [bill] a bill, [income] money coming in, and [press] the one thing to press. The colours
+ * themselves come from the chosen [Colours].
  */
 @Immutable
 data class Palette(
@@ -41,46 +43,83 @@ data class Palette(
     val line: Color,
     val chosen: Color,
     val onChosen: Color,
-    val cobalt: Paint,
-    val yellow: Paint,
-    val mint: Paint,
-    val coral: Paint,
+    val main: Paint,
+    val bill: Paint,
+    val income: Paint,
+    val press: Paint,
     val dark: Paint,
 )
 
-private val Yellow = Paint(Color(0xFFFFD84A), Color(0xFF15151F), Color(0xFF3D3210))
-private val Mint = Paint(Color(0xFF9BE8C2), Color(0xFF15151F), Color(0xFF123B29))
-private val Coral = Paint(Color(0xFFFF8A73), Color(0xFF2A0E09), Color(0xFF4A1B12))
+private fun paint(fill: Long, on: Long, soft: Long) = Paint(Color(fill), Color(on), Color(soft))
 
-val Day = Palette(
-    ground = Color(0xFFF6F6F9),
-    ink = Color(0xFF15151F),
-    quiet = Color(0xFF4A4A5C),
-    card = Color.White,
-    line = Color(0xFFDDDDE6),
-    chosen = Color(0xFFE6E9FF),
-    onChosen = Color(0xFF2233B8),
-    cobalt = Paint(Color(0xFF2B3FD9), Color.White, Color(0xFFE3E7FF)),
-    yellow = Yellow,
-    mint = Mint,
-    coral = Coral,
-    dark = Paint(Color(0xFF15151F), Color.White, Color(0xFFC9C9D6)),
-)
+/** One set to choose from. Every pair of text and block is checked for contrast in ColoursTest. */
+@Immutable
+enum class Colours(val label: String, val day: Palette, val night: Palette, val about: String) {
+    BOLD(
+        "Bold", "Cobalt, yellow, mint and coral",
+        main = paint(0xFF2B3FD9, 0xFFFFFFFF, 0xFFE3E7FF), mainNight = 0xFF3447E0,
+        bill = paint(0xFFFFD84A, 0xFF15151F, 0xFF3D3210),
+        income = paint(0xFF9BE8C2, 0xFF15151F, 0xFF123B29),
+        press = paint(0xFFFF8A73, 0xFF2A0E09, 0xFF4A1B12),
+        light = Ground(0xFFF6F6F9, 0xFF15151F, 0xFF4A4A5C, 0xFFDDDDE6, 0xFFE6E9FF, 0xFF2233B8),
+        deep = Ground(0xFF0E0E1A, 0xFFF4F4FA, 0xFFB9B9CC, 0xFF34344A, 0xFF2B3478, 0xFFDCE1FF, 0xFF1C1C2E, 0xFF29293F),
+    ),
+    PEONY(
+        "Peony", "Raspberry, blush, lilac and peach",
+        main = paint(0xFFB3246B, 0xFFFFFFFF, 0xFFFFE3EF), mainNight = 0xFFB3246B,
+        bill = paint(0xFFFFD2BD, 0xFF33121F, 0xFF5A2A2A),
+        income = paint(0xFFDCCBFA, 0xFF2A1438, 0xFF46305C),
+        press = paint(0xFFFF9FC0, 0xFF3A0A20, 0xFF5A1735),
+        light = Ground(0xFFFFF5F8, 0xFF2E1020, 0xFF6B4557, 0xFFF1D9E3, 0xFFFFDFEB, 0xFF9A1B59),
+        deep = Ground(0xFF1A0D14, 0xFFFCF1F6, 0xFFD6B5C5, 0xFF4B2F3D, 0xFF6B2347, 0xFFFFDCEA, 0xFF2B1822, 0xFF3D2230),
+    ),
+    LAGOON(
+        "Lagoon", "Deep teal, sand, aqua and apricot",
+        main = paint(0xFF0B6470, 0xFFFFFFFF, 0xFFD5F3F5), mainNight = 0xFF0F6D7A,
+        bill = paint(0xFFF6DF9E, 0xFF1D2422, 0xFF4A3D14),
+        income = paint(0xFFA6E6E1, 0xFF0C2B2D, 0xFF134145),
+        press = paint(0xFFFFAE85, 0xFF33160A, 0xFF52260F),
+        light = Ground(0xFFF2F8F8, 0xFF0F2326, 0xFF3F5A5E, 0xFFD3E2E3, 0xFFD3EFF1, 0xFF0A5560),
+        deep = Ground(0xFF091719, 0xFFEEF8F8, 0xFFA9C4C7, 0xFF2A4347, 0xFF134E57, 0xFFD2F3F6, 0xFF14272A, 0xFF1F383C),
+    ),
+    ORCHARD(
+        "Orchard", "Leaf green, honey, sage and apple",
+        main = paint(0xFF22633B, 0xFFFFFFFF, 0xFFDDF3E2), mainNight = 0xFF276F43,
+        bill = paint(0xFFFFCB5C, 0xFF22200F, 0xFF483708),
+        income = paint(0xFFC6E3A9, 0xFF1A2A12, 0xFF2D4620),
+        press = paint(0xFFFF9488, 0xFF330D0A, 0xFF531A14),
+        light = Ground(0xFFF5F8F2, 0xFF16231A, 0xFF48594C, 0xFFDAE3D7, 0xFFDDF0DF, 0xFF1C5431),
+        deep = Ground(0xFF0D1610, 0xFFF1F8F1, 0xFFB2C6B5, 0xFF2F4235, 0xFF1F5233, 0xFFD9F5E0, 0xFF19261D, 0xFF25382B),
+    ),
+    PEBBLE(
+        "Pebble", "Slate, stone and soft blue, the quietest set",
+        main = paint(0xFF44546A, 0xFFFFFFFF, 0xFFE6ECF4), mainNight = 0xFF4B5D75,
+        bill = paint(0xFFE4DCCB, 0xFF23211C, 0xFF4B4537),
+        income = paint(0xFFCBDCD6, 0xFF1B2623, 0xFF36483F),
+        press = paint(0xFFB9CDE8, 0xFF13202F, 0xFF2A3D54),
+        light = Ground(0xFFF5F5F4, 0xFF20242A, 0xFF50565F, 0xFFDEDFE0, 0xFFE1E7EF, 0xFF37475C),
+        deep = Ground(0xFF121417, 0xFFF1F3F5, 0xFFB7BDC5, 0xFF383D44, 0xFF3A485A, 0xFFE2EAF4, 0xFF1E2126, 0xFF2B3037),
+    ),
+    ;
 
-val Night = Palette(
-    ground = Color(0xFF0E0E1A),
-    ink = Color(0xFFF4F4FA),
-    quiet = Color(0xFFB9B9CC),
-    card = Color(0xFF1C1C2E),
-    line = Color(0xFF34344A),
-    chosen = Color(0xFF2B3478),
-    onChosen = Color(0xFFDCE1FF),
-    cobalt = Paint(Color(0xFF3447E0), Color.White, Color(0xFFE3E7FF)),
-    yellow = Yellow,
-    mint = Mint,
-    coral = Coral,
-    dark = Paint(Color(0xFF29293F), Color.White, Color(0xFFC9C9D6)),
-)
+    constructor(label: String, about: String, main: Paint, mainNight: Long, bill: Paint, income: Paint, press: Paint, light: Ground, deep: Ground) :
+        this(label, light.palette(main, bill, income, press), deep.palette(main.copy(fill = Color(mainNight)), bill, income, press), about)
+
+    companion object {
+        fun of(saved: String?) = entries.find { it.name == saved } ?: BOLD
+    }
+}
+
+/** What the blocks lie on. */
+class Ground(
+    private val ground: Long, private val ink: Long, private val quiet: Long, private val line: Long, private val chosen: Long, private val onChosen: Long,
+    private val card: Long = 0xFFFFFFFF, private val dark: Long = ink,
+) {
+    internal fun palette(main: Paint, bill: Paint, income: Paint, press: Paint) = Palette(
+        Color(ground), Color(ink), Color(quiet), Color(card), Color(line), Color(chosen), Color(onChosen),
+        main, bill, income, press, Paint(Color(dark), Color.White, Color(0xFFD3CFD8)),
+    )
+}
 
 @OptIn(ExperimentalTextApi::class)
 val Outfit = FontFamily(
@@ -110,7 +149,7 @@ object Type {
     val total = of(26, 30, 800, figures = true)
 }
 
-private val LocalPalette = staticCompositionLocalOf { Day }
+private val LocalPalette = staticCompositionLocalOf { Colours.BOLD.day }
 private val LocalMotion = staticCompositionLocalOf { true }
 
 object Look {
@@ -127,21 +166,21 @@ object Look {
 @Composable
 @ReadOnlyComposable
 fun Block.paint(): Paint = when (this) {
-    Block.COBALT -> Look.colors.cobalt
-    Block.YELLOW -> Look.colors.yellow
-    Block.MINT -> Look.colors.mint
-    Block.CORAL -> Look.colors.coral
+    Block.MAIN -> Look.colors.main
+    Block.BILL -> Look.colors.bill
+    Block.IN -> Look.colors.income
+    Block.PRESS -> Look.colors.press
 }
 
 @Composable
-fun BudgetTheme(motion: Boolean, night: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val palette = if (night) Night else Day
+fun BudgetTheme(motion: Boolean, colours: Colours = Colours.of(App.instance.prefs.colours), night: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    val palette = if (night) colours.night else colours.day
     val phoneMotion = Settings.Global.getFloat(LocalContext.current.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
     val scheme = if (night) darkColorScheme() else lightColorScheme()
     MaterialTheme(
         colorScheme = scheme.copy(
-            primary = palette.cobalt.fill,
-            onPrimary = palette.cobalt.on,
+            primary = palette.main.fill,
+            onPrimary = palette.main.on,
             background = palette.ground,
             onBackground = palette.ink,
             surface = palette.ground,

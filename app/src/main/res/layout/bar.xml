@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The guide bar under the bank's page. Chrome draws it, so it can only use plain views, and there is room for little. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/bar"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="#2B3FD9"

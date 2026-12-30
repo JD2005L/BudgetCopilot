@@ -22,19 +22,20 @@ import io.github.jd2005l.budgetcopilot.money.asDollars
 private val dayAndMonth = DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.ENGLISH)
 
 @Composable
-fun BillsScreen(demo: Boolean, today: LocalDate) {
+fun BillsScreen(demo: Boolean, today: LocalDate, bank: BankCard) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         ScreenTitle("Bills")
         if (!demo) {
-            Text("Your bills show up here by themselves once the app can read your transactions.", style = Type.body, color = Look.colors.quiet)
+            Text("Your bills will show up here by themselves in a later version, worked out from your transactions.", style = Type.body, color = Look.colors.quiet)
+            if (!bank.has) BigButton(bank.button, bank.onImport)
             return
         }
         val bills = Demo.bills(today)
         val payday = Demo.position(today).nextPayday
         val (soon, later) = bills.partition { it.due < payday }
         soon.forEach {
-            BlockCard(Look.colors.yellow, Modifier.fillMaxWidth(), padding = PaddingValues(20.dp)) {
-                BillLine(it.name, "${it.due.format(dayAndMonth)}. Set aside.", it.amount.asDollars(), Look.colors.yellow)
+            BlockCard(Look.colors.bill, Modifier.fillMaxWidth(), padding = PaddingValues(20.dp)) {
+                BillLine(it.name, "${it.due.format(dayAndMonth)}. Set aside.", it.amount.asDollars(), Look.colors.bill)
             }
         }
         Text("After payday", style = Type.name, modifier = Modifier.padding(top = 4.dp))
@@ -61,8 +62,8 @@ private fun BillLine(name: String, day: String, amount: String, paint: Paint, mo
 fun LaterScreen(title: String, text: String) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ScreenTitle(title)
-        BlockCard(Look.colors.mint, Modifier.fillMaxWidth(), corner = 32, padding = PaddingValues(24.dp)) {
-            Text(text, style = Type.lead, color = Look.colors.mint.on)
+        BlockCard(Look.colors.income, Modifier.fillMaxWidth(), corner = 32, padding = PaddingValues(24.dp)) {
+            Text(text, style = Type.lead, color = Look.colors.income.on)
         }
     }
 }
@@ -76,20 +77,22 @@ class SettingsActions(
     val onUpdate: () -> Unit,
     val onBank: () -> Unit,
     val onWho: () -> Unit,
+    val onColours: () -> Unit,
     val onWelcome: () -> Unit,
     val onSource: () -> Unit,
 )
 
 @Composable
-fun SettingsScreen(lock: Boolean, demo: Boolean, motion: Boolean, looks: Boolean, updateLine: String, updateReady: Boolean, a: SettingsActions) {
+fun SettingsScreen(lock: Boolean, demo: Boolean, motion: Boolean, looks: Boolean, hasBank: Boolean, colours: Colours, updateLine: String, updateReady: Boolean, a: SettingsActions) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Group { OpenRow("Your bank", "Fetch your transactions, step by step", a.onBank) }
+        Group { OpenRow(if (hasBank) "Your Scotiabank transactions" else "Import from Scotiabank", if (hasBank) "See them, or get newer ones" else "Bring in your transactions, step by step", a.onBank) }
         Group {
             SwitchRow("Fingerprint lock", "Ask it's you before showing anything", lock, a.onLock)
             OpenRow("Who can see my data", "Everyone, and exactly what they see", a.onWho)
         }
         Group {
             SwitchRow("Made-up numbers", "Look around without real money showing", demo, a.onDemo)
+            OpenRow("Colors", colours.label, a.onColours)
             SwitchRow("Movement", "Screens slide when they change", motion, a.onMotion)
             OpenRow("Welcome guide", "Go through it again", a.onWelcome)
         }
@@ -116,7 +119,7 @@ fun WhoScreen(lock: Boolean, looks: Boolean, bank: Boolean, alerts: Boolean) {
         Viewer("Your bank", "That you signed in with Chrome, as always. The app never contacts your bank and never sees your password.", null),
         Viewer(
             "Chrome",
-            "Your bank's pages, as always. When you tap the blue bar, Chrome also tells this app which page you're on. The app doesn't read it.",
+            "Your bank's pages, as always. When you tap this app's bar under them, Chrome also tells this app which page you're on. The app doesn't read it.",
             null,
         ),
         Viewer(

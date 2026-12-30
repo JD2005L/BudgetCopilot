@@ -23,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -47,7 +46,7 @@ class HomeAction(val title: String, val text: String, val button: String, val on
 fun LocalDate.weekday(): String = dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
 
 @Composable
-fun HomeScreen(demo: Boolean, today: LocalDate, action: HomeAction?, onSettings: () -> Unit, onLook: () -> Unit, hasBank: Boolean, onBank: () -> Unit) {
+fun HomeScreen(demo: Boolean, today: LocalDate, action: HomeAction?, bank: BankCard, onSettings: () -> Unit, onLook: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("BudgetCopilot", style = Type.name)
@@ -62,23 +61,26 @@ fun HomeScreen(demo: Boolean, today: LocalDate, action: HomeAction?, onSettings:
             Spacer(Modifier.weight(1f))
             IconButton(Icons.settings, "Settings", onSettings)
         }
+        // On top of the made-up numbers: getting real ones in is the thing to do next.
+        if (demo && !bank.has) ImportCard(bank)
         if (demo) {
             val p = Demo.position(today)
             Hero(safeToSpend(p, today), p.nextPayday)
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 billsBeforePayday(p.bills, today, p.nextPayday).firstOrNull()?.let { BillBlock(it, Modifier.weight(1f)) }
-                FactBlock(Icons.up, Demo.pay.asDollars(), "Payday", "${p.nextPayday.weekday()}. About this much.", Look.colors.mint, Modifier.weight(1f))
+                FactBlock(Icons.up, Demo.pay.asDollars(), "Payday", "${p.nextPayday.weekday()}. About this much.", Look.colors.income, Modifier.weight(1f))
             }
         } else {
-            NothingYet(onLook, hasBank, onBank)
+            NothingYet(onLook, bank)
         }
+        if (demo && bank.has) ImportCard(bank)
         action?.let { ActionCard(it.title, it.text, it.button, it.onClick) }
     }
 }
 
 @Composable
 fun Hero(s: SafeToSpend, payday: LocalDate) {
-    val c = Look.colors.cobalt
+    val c = Look.colors.main
     val spoken = "You can spend ${s.perDay.asDollars()} a day until payday on ${payday.weekday()}. ${s.total.asDollars()} safe to spend in total. On track."
     BlockCard(c, Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = spoken }, corner = 32, padding = PaddingValues(24.dp, 24.dp, 24.dp, 20.dp)) {
         Column(Modifier.clearAndSetSemantics { }) {
@@ -95,19 +97,19 @@ fun Hero(s: SafeToSpend, payday: LocalDate) {
                 Text("a day", style = Type.lead, color = c.on, modifier = Modifier.padding(bottom = 22.dp))
             }
             Text("until payday on ${payday.weekday()}", style = Type.lead, color = c.on)
-            Box(Modifier.padding(top = 18.dp, bottom = 16.dp).fillMaxWidth().height(1.dp).background(Color(0xFF6E7CF0)))
+            Box(Modifier.padding(top = 18.dp, bottom = 16.dp).fillMaxWidth().height(1.dp).background(c.on.copy(alpha = 0.35f)))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(s.total.asDollars(), style = Type.total, color = c.on)
                     Text("safe to spend in total", style = Type.small, color = c.soft)
                 }
                 Row(
-                    Modifier.clip(RoundedCornerShape(20.dp)).background(Color.White).padding(start = 12.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
+                    Modifier.clip(RoundedCornerShape(20.dp)).background(c.on).padding(start = 12.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.check, null, Modifier.size(18.dp), tint = Color(0xFF2233B8))
-                    Text("On track", style = Type.strong, color = Color(0xFF2233B8))
+                    Icon(Icons.check, null, Modifier.size(18.dp), tint = c.fill)
+                    Text("On track", style = Type.strong, color = c.fill)
                 }
             }
         }
@@ -116,7 +118,7 @@ fun Hero(s: SafeToSpend, payday: LocalDate) {
 
 @Composable
 private fun BillBlock(b: Bill, modifier: Modifier) =
-    FactBlock(Icons.phone, b.amount.asDollars(), b.name, "${b.due.weekday()}. Set aside.", Look.colors.yellow, modifier)
+    FactBlock(Icons.phone, b.amount.asDollars(), b.name, "${b.due.weekday()}. Set aside.", Look.colors.bill, modifier)
 
 @Composable
 fun FactBlock(icon: ImageVector, figure: String, name: String, text: String, paint: Paint, modifier: Modifier = Modifier) {
@@ -131,19 +133,55 @@ fun FactBlock(icon: ImageVector, figure: String, name: String, text: String, pai
     }
 }
 
+/** Scotiabank on the home screen: what is in, and the way to get it in. */
+class BankCard(val has: Boolean, val started: Boolean, val newest: String?, val onImport: () -> Unit, val onSee: () -> Unit) {
+    val button get() = if (started) "Carry on with Scotiabank" else if (has) "Get newer transactions" else "Import from Scotiabank"
+}
+
 @Composable
-private fun NothingYet(onLook: () -> Unit, hasBank: Boolean, onBank: () -> Unit) {
-    val c = Look.colors.cobalt
-    BlockCard(c, Modifier.fillMaxWidth(), corner = 32, padding = PaddingValues(24.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("This is where your number goes", style = Type.say, color = c.on)
+private fun ImportCard(b: BankCard) {
+    val c = Look.colors.dark
+    BlockCard(c, Modifier.fillMaxWidth(), corner = 32, padding = PaddingValues(20.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                if (hasBank) "Your transactions are in. Working out what's safe to spend comes in the next version."
-                else "It starts with your transactions. A guide takes you through it, one step at a time.",
+                when {
+                    b.started -> "Your import is partway"
+                    b.has -> "Your Scotiabank transactions are in"
+                    else -> "Bring in your own transactions"
+                },
+                style = Type.name, color = c.on,
+            )
+            Text(
+                when {
+                    b.started -> "It carries on where you stopped."
+                    b.has -> b.newest ?: "Tap below for newer ones."
+                    else -> "A guide does it with you, one tap at a time."
+                },
                 style = Type.body, color = c.soft,
             )
-            BigButton(if (hasBank) "See your bank" else "Fetch my transactions", onBank, Modifier.padding(top = 8.dp))
-            if (!hasBank) SmallButton("Look around with made-up numbers", onLook, Paint(c.fill, c.on, c.soft))
+            BigButton(b.button, b.onImport, Modifier.padding(top = 8.dp))
+            if (b.has) SmallButton("See your transactions", b.onSee, Paint(c.fill, c.on, c.soft))
+        }
+    }
+}
+
+@Composable
+private fun NothingYet(onLook: () -> Unit, b: BankCard) {
+    val c = Look.colors.main
+    BlockCard(c, Modifier.fillMaxWidth(), corner = 32, padding = PaddingValues(24.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(if (b.has) "Your Scotiabank transactions are in" else "Start with your Scotiabank transactions", style = Type.say, color = c.on)
+            Text(
+                when {
+                    b.has -> listOfNotNull(b.newest, "Working out what's safe to spend comes in a later version.").joinToString(" ")
+                    b.started -> "Your import is partway. It carries on where you stopped."
+                    else -> "A guide does it with you, one tap at a time. After that, your number goes here."
+                },
+                style = Type.body, color = c.soft,
+            )
+            BigButton(b.button, b.onImport, Modifier.padding(top = 8.dp))
+            if (b.has) SmallButton("See your transactions", b.onSee, Paint(c.fill, c.on, c.soft))
+            else SmallButton("Look around with made-up numbers", onLook, Paint(c.fill, c.on, c.soft))
         }
     }
 }

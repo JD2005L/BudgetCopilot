@@ -9,6 +9,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.compose.ui.graphics.toArgb
+import io.github.jd2005l.budgetcopilot.ui.Colours
 import java.time.Duration
 import java.time.LocalDateTime
 
@@ -66,7 +68,7 @@ object Nudges {
         )
         val note = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_note)
-            .setColor(0xFF2B3FD9.toInt())
+            .setColor(Colours.of(App.instance.prefs.colours).day.main.fill.toArgb())
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(tap)

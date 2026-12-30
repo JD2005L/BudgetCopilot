@@ -49,10 +49,10 @@ fun bankGuide(money: Money) = Guide(
     listOf(
         Step(
             "start",
-            Block.COBALT,
+            Block.MAIN,
             { "Let's fetch your transactions from Scotiabank." },
             { "It takes about ten minutes this first time. Any dates are fine." },
-            { BigIcon(Icons.down, Look.colors.cobalt) },
+            { BigIcon(Icons.down, Look.colors.main) },
             { "Next" },
             act = {
                 Visit.begin()
@@ -65,8 +65,8 @@ fun bankGuide(money: Money) = Guide(
         ),
         Step(
             "visit",
-            Block.YELLOW,
-            { "Follow the blue bar." },
+            Block.BILL,
+            { "Follow the bar at the bottom." },
             { "Your bank opens in Chrome. The bar at the bottom says what to tap next. You sign in on the bank's own page, and this app never sees your password. If your phone asks which app opens a file, choose BudgetCopilot." },
             { BarPicture() },
             { if (Visit.step == null) "Open Scotiabank" else "Carry on at Scotiabank" },
@@ -78,17 +78,17 @@ fun bankGuide(money: Money) = Guide(
                 "If you close Chrome partway, press the button again. It carries on at the same step.",
             ),
         ),
-        question(money, Question.PASSWORD, Block.MINT),
-        question(money, Question.CODE, Block.MINT),
-        question(money, Question.FOUND, Block.MINT),
-        question(money, Question.KINDS, Block.MINT),
-        question(money, Question.WORDS, Block.MINT),
+        question(money, Question.PASSWORD, Block.IN),
+        question(money, Question.CODE, Block.IN),
+        question(money, Question.FOUND, Block.IN),
+        question(money, Question.KINDS, Block.IN),
+        question(money, Question.WORDS, Block.IN),
         Step(
             "done",
-            Block.COBALT,
+            Block.MAIN,
             { "That's it. Let's see what came in." },
             null,
-            { BigIcon(Icons.check, Look.colors.cobalt) },
+            { BigIcon(Icons.check, Look.colors.main) },
             { "Show me" },
             help = Help("The next screen shows your balances and newest transactions, to compare with the bank.", "Press Show me."),
         ),
@@ -102,10 +102,10 @@ fun alertsGuide(money: Money) = Guide(
     listOf(
         Step(
             "what",
-            Block.COBALT,
+            Block.MAIN,
             { "See purchases the moment they happen." },
             { "The Scotiabank app can send an alert for each purchase. BudgetCopilot can read those alerts, and drops every other notification unread." },
-            { BigIcon(Icons.bell, Look.colors.cobalt) },
+            { BigIcon(Icons.bell, Look.colors.main) },
             { "Next" },
             help = Help(
                 "Downloads from the bank are a few days apart. Alerts fill the gap in between.",
@@ -114,7 +114,7 @@ fun alertsGuide(money: Money) = Guide(
         ),
         Step(
             "try",
-            Block.YELLOW,
+            Block.BILL,
             { "Tap the switch. Your phone will say no." },
             { "That's expected the first time, for an app from outside the Play Store. Tap Close, then swipe back to this guide." },
             { PhoneRow("Allow notification access", false) },
@@ -135,7 +135,7 @@ fun alertsGuide(money: Money) = Guide(
         ),
         Step(
             "unblock",
-            Block.CORAL,
+            Block.PRESS,
             { "Tap the three dots, then \"Allow restricted settings\"." },
             { "The dots are at the top right. Your phone asks for your fingerprint or PIN. Then swipe back to this guide." },
             { PhoneRow("Allow restricted settings", null) },
@@ -155,7 +155,7 @@ fun alertsGuide(money: Money) = Guide(
         ),
         Step(
             "allow",
-            Block.YELLOW,
+            Block.BILL,
             { "Now turn the switch on, and tap Allow." },
             { "Your phone lists everything such an app could do. This one reads the Scotiabank app's alerts and nothing else." },
             { PhoneRow("Allow notification access", true) },
@@ -174,10 +174,10 @@ fun alertsGuide(money: Money) = Guide(
         ),
         Step(
             "bank",
-            Block.MINT,
+            Block.IN,
             { "Turn on purchase alerts in the Scotiabank app." },
             { "Look for Alerts or Notifications in its settings. Choose the lowest amount it offers, for your debit card and your credit card. Then come back here." },
-            { BigIcon(Icons.phone, Look.colors.mint) },
+            { BigIcon(Icons.phone, Look.colors.income) },
             { "Open the Scotiabank app" },
             act = { activity ->
                 val open = activity.packageManager.getLaunchIntentForPackage(BANK_APP)
@@ -193,13 +193,13 @@ fun alertsGuide(money: Money) = Guide(
                 "Every version of the bank's app puts this somewhere else. Try the menu, then Settings, then Alerts.",
             ),
         ),
-        question(money, Question.ALERTS, Block.MINT),
+        question(money, Question.ALERTS, Block.IN),
         Step(
             "wait",
-            Block.COBALT,
+            Block.MAIN,
             { "Now just use your card as usual." },
             { "When the first alert comes, the app reads it and tells you." },
-            { BigIcon(Icons.check, Look.colors.cobalt) },
+            { BigIcon(Icons.check, Look.colors.main) },
             { "Done" },
             help = Help("There is nothing to do until your next purchase.", "If an alert shows on your phone but not in the app, open Your bank and look at the results page."),
         ),
@@ -258,7 +258,7 @@ private fun Answer(q: Question, now: String, onChange: (String) -> Unit) {
 
 @Composable
 private fun BarPicture() {
-    val c = Look.colors.cobalt
+    val c = Look.colors.main
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         BlockCard(card(), Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -272,7 +272,7 @@ private fun BarPicture() {
                     Text("Step 2 of 7", style = Type.small, color = c.soft)
                     Text("Tap your chequing account", style = Type.strong, color = c.on)
                 }
-                Text("Done", style = Type.strong, color = Look.colors.coral.on, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Look.colors.coral.fill).padding(horizontal = 16.dp, vertical = 12.dp))
+                Text("Done", style = Type.strong, color = Look.colors.press.on, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Look.colors.press.fill).padding(horizontal = 16.dp, vertical = 12.dp))
             }
         }
     }

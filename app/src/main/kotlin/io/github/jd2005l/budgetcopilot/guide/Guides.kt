@@ -28,6 +28,8 @@ import io.github.jd2005l.budgetcopilot.lock.Lock
 import io.github.jd2005l.budgetcopilot.lock.confirmItsYou
 import io.github.jd2005l.budgetcopilot.lock.phoneHasLock
 import io.github.jd2005l.budgetcopilot.ui.BlockCard
+import io.github.jd2005l.budgetcopilot.ui.ColourChoices
+import io.github.jd2005l.budgetcopilot.ui.Colours
 import io.github.jd2005l.budgetcopilot.ui.Icons
 import io.github.jd2005l.budgetcopilot.ui.Look
 import io.github.jd2005l.budgetcopilot.ui.Paint
@@ -49,7 +51,7 @@ internal fun BigIcon(icon: ImageVector, paint: Paint) =
 /** A small made-up version of the home figure. */
 @Composable
 private fun FigurePicture() {
-    val c = Look.colors.cobalt
+    val c = Look.colors.main
     Column(Modifier.fillMaxWidth()) {
         Text("You can spend", style = Type.lead, color = c.soft)
         Text("$53", style = Type.figure.copy(fontSize = Type.say.fontSize * 3.6f, lineHeight = Type.say.fontSize * 3.7f), color = c.on)
@@ -59,7 +61,7 @@ private fun FigurePicture() {
 
 @Composable
 private fun WhoPicture() {
-    val c = Look.colors.mint
+    val c = Look.colors.income
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         for ((who, sees) in listOf("You" to true, "Whoever made this app" to false, "Advertisers" to false, "Anyone else" to false)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -77,7 +79,7 @@ fun welcomeGuide(prefs: Prefs, askForNudges: suspend () -> Boolean) = Guide(
     listOf(
         Step(
             "number",
-            Block.COBALT,
+            Block.MAIN,
             { "One number tells you what's safe to spend." },
             { "Bills, savings and what's on your Visa are already taken off." },
             { FigurePicture() },
@@ -86,7 +88,7 @@ fun welcomeGuide(prefs: Prefs, askForNudges: suspend () -> Boolean) = Guide(
         ),
         Step(
             "who",
-            Block.MINT,
+            Block.IN,
             { "Only you can see what's in here." },
             { "It stays on this phone. Settings always shows who can see what." },
             { WhoPicture() },
@@ -98,10 +100,10 @@ fun welcomeGuide(prefs: Prefs, askForNudges: suspend () -> Boolean) = Guide(
         ),
         Step(
             "lock",
-            Block.YELLOW,
+            Block.BILL,
             { "Lock it with your fingerprint." },
             { "Your face or your phone's PIN work too." },
-            { BigIcon(Icons.lock, Look.colors.yellow) },
+            { BigIcon(Icons.lock, Look.colors.bill) },
             { "Turn on the lock" },
             act = { activity ->
                 when {
@@ -126,10 +128,10 @@ fun welcomeGuide(prefs: Prefs, askForNudges: suspend () -> Boolean) = Guide(
         ),
         Step(
             "nudges",
-            Block.CORAL,
+            Block.PRESS,
             { "Get a quiet nudge when something needs you." },
             { "Not often, and never at night." },
-            { BigIcon(Icons.bell, Look.colors.coral) },
+            { BigIcon(Icons.bell, Look.colors.press) },
             { "Allow notifications" },
             act = {
                 if (askForNudges()) Done.Next
@@ -143,20 +145,34 @@ fun welcomeGuide(prefs: Prefs, askForNudges: suspend () -> Boolean) = Guide(
             ),
         ),
         Step(
+            "colours",
+            Block.IN,
+            { "Pick your colors." },
+            { "Tap a set to put it on. You can change it later in Settings." },
+            { ColourChoices(Colours.of(prefs.colours)) { prefs.colours = it.name } },
+            { "Next" },
+            wordsFirst = true,
+            help = Help(
+                "It only changes how the app looks. Each color keeps its meaning: one for what you can spend, one for bills, one for money coming in and one for buttons.",
+                "Press Next to keep the set that has the thick border.",
+            ),
+        ),
+        Step(
             "ready",
-            Block.COBALT,
-            { "Have a look around with made-up numbers." },
-            { "Nothing you press can break anything." },
-            { BigIcon(Icons.eye, Look.colors.cobalt) },
-            { "Look around" },
+            Block.MAIN,
+            { "Now bring in your Scotiabank transactions." },
+            { "A guide does it with you. Or look around with made-up numbers first." },
+            { BigIcon(Icons.down, Look.colors.main) },
+            { "Import from Scotiabank" },
             act = {
-                prefs.demo = true
-                prefs.welcomed = true
+                prefs.demo = false
                 Done.Next
             },
+            skip = "Look around first",
+            onSkip = { prefs.demo = true },
             help = Help(
-                "The app fills itself with a made-up person's money, so you can see how it looks before adding your own.",
-                "Made-up numbers can be turned off in Settings at any time.",
+                "The app works from the list of transactions your bank keeps. You sign in on the bank's own page, and this app never sees your password.",
+                "Press Look around first. The import button stays at the top of the home screen.",
             ),
         ),
     ),
@@ -165,7 +181,7 @@ fun welcomeGuide(prefs: Prefs, askForNudges: suspend () -> Boolean) = Guide(
 @Composable
 private fun ChangesPicture(updates: Updates, activity: Activity) {
     val r = updates.ready ?: return
-    val c = Look.colors.mint
+    val c = Look.colors.income
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         r.changes.forEach {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -189,7 +205,7 @@ fun updateGuide(updates: Updates) = Guide(
     listOf(
         Step(
             "changes",
-            Block.MINT,
+            Block.IN,
             { "Here's what's new in ${updates.ready?.versionName ?: "this version"}." },
             { "Nothing is installed unless you say so." },
             { ChangesPicture(updates, activityOf()) },
@@ -201,7 +217,7 @@ fun updateGuide(updates: Updates) = Guide(
         ),
         Step(
             "allow",
-            Block.YELLOW,
+            Block.BILL,
             { if (ALLOW_IS_A_CHOICE) "Tap \"Always allow\"." else "Switch on \"Allow from this source\"." },
             { "Your phone asks this once. It's on the next screen, and this guide comes back by itself." },
             { PhoneRow(if (ALLOW_IS_A_CHOICE) "Always allow" else "Allow from this source", if (ALLOW_IS_A_CHOICE) null else true) },
@@ -220,7 +236,7 @@ fun updateGuide(updates: Updates) = Guide(
         ),
         Step(
             "install",
-            Block.COBALT,
+            Block.MAIN,
             { "Ready to install." },
             { "It takes about a minute, then the app closes. Tap the notification, or the app's icon, to open it again." },
             { InstallPicture(updates) },
@@ -239,7 +255,7 @@ private fun activityOf(): Activity = androidx.activity.compose.LocalActivity.cur
 
 @Composable
 private fun InstallPicture(updates: Updates) {
-    val c = Look.colors.cobalt
+    val c = Look.colors.main
     val p = updates.progress
     if (p == null) BigIcon(Icons.down, c)
     else Column(horizontalAlignment = Alignment.CenterHorizontally) {

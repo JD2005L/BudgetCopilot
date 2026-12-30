@@ -6,10 +6,12 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.net.Uri
 import android.view.View
 import android.widget.RemoteViews
 import androidx.browser.customtabs.CustomTabColorSchemeParams
+import androidx.compose.ui.graphics.toArgb
 import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.browser.customtabs.CustomTabsServiceConnection
@@ -21,6 +23,7 @@ import io.github.jd2005l.budgetcopilot.R
 import io.github.jd2005l.budgetcopilot.guide.Done
 import io.github.jd2005l.budgetcopilot.money.Format
 import io.github.jd2005l.budgetcopilot.money.Kind
+import io.github.jd2005l.budgetcopilot.ui.Colours
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
@@ -76,9 +79,9 @@ object Visit {
     suspend fun open(activity: Activity): Done {
         if (step == null) go(VisitStep.entries.first())
         connect(activity) ?: return Done.Problem("This part needs Chrome, and it isn't answering. Open Chrome once, then try again.")
-        val blue = CustomTabColorSchemeParams.Builder().setToolbarColor(0xFF2B3FD9.toInt()).build()
+        val colours = CustomTabColorSchemeParams.Builder().setToolbarColor(palette(activity).main.fill.toArgb()).build()
         CustomTabsIntent.Builder(session)
-            .setDefaultColorSchemeParams(blue)
+            .setDefaultColorSchemeParams(colours)
             .setShowTitle(true)
             .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
             .setSecondaryToolbarViews(bar(activity), BUTTONS, taps(activity))
@@ -125,10 +128,21 @@ object Visit {
         Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
     )
 
+    private fun palette(ctx: Context) = Colours.of(app.prefs.colours).let {
+        if (ctx.resources.configuration.isNightModeActive) it.night else it.day
+    }
+
     private fun bar(ctx: Context) = RemoteViews(ctx.packageName, R.layout.bar).apply {
         val s = step ?: VisitStep.entries.first()
         setTextViewText(R.id.count, "$said Step ${s.ordinal + 1} of ${VisitStep.entries.size}".trim())
         setTextViewText(R.id.say, s.say)
+        val c = palette(ctx)
+        setInt(R.id.bar, "setBackgroundColor", c.main.fill.toArgb())
+        setTextColor(R.id.count, c.main.soft.toArgb())
+        setTextColor(R.id.say, c.main.on.toArgb())
+        setTextColor(R.id.stuck, c.main.on.toArgb())
+        setTextColor(R.id.done, c.press.on.toArgb())
+        setColorStateList(R.id.done, "setBackgroundTintList", ColorStateList.valueOf(c.press.fill.toArgb()))
         // A file moves the bar on by itself, so those steps have nothing to press.
         setViewVisibility(R.id.done, if (s.wants == null) View.VISIBLE else View.GONE)
     }

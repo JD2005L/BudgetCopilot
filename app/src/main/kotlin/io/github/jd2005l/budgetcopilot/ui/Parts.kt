@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
 
 /** The one main thing to press on a screen. */
 @Composable
-fun BigButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, paint: Paint = Look.colors.coral) {
+fun BigButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, paint: Paint = Look.colors.press) {
     Box(
         modifier
             .fillMaxWidth()
@@ -49,7 +49,7 @@ fun BigButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
 }
 
 @Composable
-fun SmallButton(label: String, onClick: () -> Unit, paint: Paint = Look.colors.coral) {
+fun SmallButton(label: String, onClick: () -> Unit, paint: Paint = Look.colors.press) {
     Box(
         Modifier
             .heightIn(min = 48.dp)
@@ -138,7 +138,7 @@ fun SwitchRow(title: String, text: String?, on: Boolean, onChange: (Boolean) -> 
             on,
             onCheckedChange = null,
             colors = SwitchDefaults.colors(
-                checkedTrackColor = Look.colors.cobalt.fill,
+                checkedTrackColor = Look.colors.main.fill,
                 checkedThumbColor = Color.White,
                 uncheckedTrackColor = Look.colors.ground,
                 uncheckedThumbColor = Look.colors.quiet,
