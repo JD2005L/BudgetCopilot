@@ -59,7 +59,20 @@ import io.github.jd2005l.budgetcopilot.guide.ALERTS
 import io.github.jd2005l.budgetcopilot.guide.BANK
 import io.github.jd2005l.budgetcopilot.guide.Guide
 import io.github.jd2005l.budgetcopilot.guide.GuidePlace
+import io.github.jd2005l.budgetcopilot.ai.ChatGpt
+import io.github.jd2005l.budgetcopilot.ai.Fix
+import io.github.jd2005l.budgetcopilot.ai.demoFacts
+import io.github.jd2005l.budgetcopilot.ai.moneyFacts
+import io.github.jd2005l.budgetcopilot.guide.CHATGPT
 import io.github.jd2005l.budgetcopilot.guide.UPDATE
+import io.github.jd2005l.budgetcopilot.guide.chatGptGuide
+import io.github.jd2005l.budgetcopilot.ui.AskActions
+import io.github.jd2005l.budgetcopilot.ui.AskFirst
+import io.github.jd2005l.budgetcopilot.ui.AskScreen
+import io.github.jd2005l.budgetcopilot.ui.ChatGptActions
+import io.github.jd2005l.budgetcopilot.ui.ChatGptScreen
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.isImeVisible
 import io.github.jd2005l.budgetcopilot.guide.WELCOME
 import io.github.jd2005l.budgetcopilot.guide.alertsGuide
 import io.github.jd2005l.budgetcopilot.guide.bankGuide
@@ -100,6 +113,8 @@ class MainActivity : ComponentActivity() {
 
     /** The guide on screen. Kept outside the screens, so that unlocking comes back to it. */
     private var running by mutableStateOf<String?>(null)
+    /** The guide to go back to once ChatGPT is connected, if that is where it was asked for. */
+    private var afterChatGpt: String? = null
     private var nudgeAnswer: CompletableDeferred<Boolean>? = null
     private val askNudges = registerForActivityResult(ActivityResultContracts.RequestPermission()) { nudgeAnswer?.complete(it) }
 
@@ -137,6 +152,11 @@ class MainActivity : ComponentActivity() {
         setRecentsScreenshotEnabled(!app.prefs.lock)
     }
 
+    override fun onResume() {
+        super.onResume()
+        app.chatGpt.cameBack()
+    }
+
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) Lock.left()
@@ -151,9 +171,13 @@ class MainActivity : ComponentActivity() {
 
     private fun guide(id: String): Guide? = when (id) {
         WELCOME -> welcomeGuide(app.prefs, ::askForNudges)
-        UPDATE -> updateGuide(app.updates).takeIf { app.updates.ready != null }
+        UPDATE -> updateGuide(app.updates, app.reviews, app.chatGpt) {
+            afterChatGpt = UPDATE
+            running = CHATGPT
+        }.takeIf { app.updates.ready != null }
         BANK -> bankGuide(app.money)
         ALERTS -> alertsGuide(app.money)
+        CHATGPT -> chatGptGuide(app.chatGpt)
         else -> null
     }
 
@@ -195,8 +219,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), GOALS("Goals"), ASK("Ask") }
-    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors") }
+    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT") }
 
+    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun Main() {
         val prefs = app.prefs
@@ -229,6 +254,7 @@ class MainActivity : ComponentActivity() {
             open = null
         }
 
+        fun figures() = if (prefs.demo) demoFacts(LocalDate.now()) else moneyFacts(money.data, LocalDate.now())
         val now = remember(running, updates.ready) { running?.let(::guide) }
         if (now != null) {
             GuideScreen(
@@ -238,6 +264,7 @@ class MainActivity : ComponentActivity() {
                 onPlace = { prefs.openGuide = it?.save() },
                 onLeave = {
                     running = null
+                    afterChatGpt = null
                     if (now.id == UPDATE) {
                         // Leaving an update is an answer: not today.
                         updates.later()
@@ -246,6 +273,15 @@ class MainActivity : ComponentActivity() {
                 },
                 onFinish = {
                     running = null
+                    if (now.id == CHATGPT) {
+                        pages = emptyList()
+                        tab = Tab.ASK
+                        // The question that was waiting for this goes out now.
+                        if (app.chat.problem?.fix == Fix.SIGN_IN) app.chat.again(prefs.demo, ::figures)
+                        afterChatGpt?.let { start(it) }
+                        afterChatGpt = null
+                        return@GuideScreen
+                    }
                     if (now.id == WELCOME) {
                         prefs.welcomed = true
                         if (!prefs.demo && money.data.accounts.isEmpty()) start(BANK)
@@ -279,7 +315,22 @@ class MainActivity : ComponentActivity() {
             if (page != null) pages = pages.dropLast(1) else tab = Tab.HOME
         }
         Box(Modifier.fillMaxSize()) {
-            androidx.compose.runtime.key(page, tab) {
+            val asking = page == null && tab == Tab.ASK && (app.chatGpt.signedIn || app.chat.problem?.fix == Fix.SIGN_IN)
+            val typing = WindowInsets.isImeVisible
+            if (asking) AskScreen(
+                app.chat, prefs.demo, money.data.accounts.isNotEmpty(),
+                AskActions(
+                    onImport = bank.onImport,
+                    onSignIn = {
+                        // Everything before that page has been read already.
+                        prefs.openGuide = GuidePlace(CHATGPT, "signin").save()
+                        running = CHATGPT
+                    },
+                    onUsage = { openWeb(this@MainActivity, ChatGpt.USAGE) },
+                    facts = ::figures,
+                ),
+                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = if (typing) 4.dp else 92.dp),
+            ) else androidx.compose.runtime.key(page, tab) {
                 Column(
                     Modifier
                         .fillMaxSize()
@@ -296,7 +347,7 @@ class MainActivity : ComponentActivity() {
                     }
                     when (page) {
                         Page.SETTINGS -> SettingsScreen(
-                            prefs.lock, prefs.demo, prefs.motion, prefs.lookForUpdates, money.data.accounts.isNotEmpty(), Colours.of(prefs.colours),
+                            prefs.lock, prefs.demo, prefs.motion, prefs.lookForUpdates, money.data.accounts.isNotEmpty(), Colours.of(prefs.colours), app.chatGpt.saved,
                             updateLine = when {
                                 updates.looking -> "Checking"
                                 updates.ready != null -> "Version ${updates.ready?.versionName} is ready. See what's new."
@@ -325,6 +376,7 @@ class MainActivity : ComponentActivity() {
                                 onLookNow = { if (!updates.looking) scope.launch { updateLine = updates.look() } },
                                 onUpdate = { running = UPDATE },
                                 onBank = { pages = pages + Page.BANK },
+                                onChatGpt = { pages = pages + Page.CHATGPT },
                                 onColours = { pages = pages + Page.COLOURS },
                                 onWho = { pages = pages + Page.WHO },
                                 onWelcome = {
@@ -333,10 +385,24 @@ class MainActivity : ComponentActivity() {
                                 onSource = { openWeb(this@MainActivity, GitHub.REPOSITORY) },
                             ),
                         )
-                        Page.WHO -> WhoScreen(prefs.lock, prefs.lookForUpdates, !money.data.isEmpty, alertsOn)
+                        Page.WHO -> WhoScreen(prefs.lock, prefs.lookForUpdates, !money.data.isEmpty, alertsOn, app.chatGpt.signedIn, app.chat.talk.lines.isNotEmpty())
                         Page.BANK -> BankScreen(
                             money.data, alertsOn,
                             BankActions({ start(BANK) }, { start(ALERTS) }, { pages = pages + Page.RESULTS }, { money.forget() }),
+                        )
+                        Page.CHATGPT -> ChatGptScreen(
+                            app.chatGpt.saved, app.chat.talk.lines.isNotEmpty(),
+                            ChatGptActions(
+                                onSignIn = { start(CHATGPT) },
+                                onUsage = { openWeb(this@MainActivity, ChatGpt.USAGE) },
+                                onData = { openWeb(this@MainActivity, ChatGpt.DATA) },
+                                onSignOut = { app.chatGpt.signOut() },
+                                onOther = {
+                                    app.chatGpt.forgetAccount()
+                                    start(CHATGPT)
+                                },
+                                onForgetChat = { app.chat.forget() },
+                            ),
                         )
                         Page.COLOURS -> ColoursScreen(Colours.of(prefs.colours)) { prefs.colours = it.name }
                         Page.RESULTS -> ResultsScreen(money.data, ::share)
@@ -344,12 +410,12 @@ class MainActivity : ComponentActivity() {
                             Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true })
                             Tab.BILLS -> BillsScreen(prefs.demo, today, bank)
                             Tab.GOALS -> LaterScreen("Goals", "Saving for something comes in a later version. The app will hold a little back each payday, so it never feels like a big step.")
-                            Tab.ASK -> LaterScreen("Ask", "Asking questions about your money, with your own ChatGPT, comes in a later version.")
+                            Tab.ASK -> AskFirst { start(CHATGPT) }
                         }
                     }
                 }
             }
-            if (page == null) Tabs(tab, { tab = it }, Modifier.align(Alignment.BottomCenter))
+            if (page == null && !(asking && typing)) Tabs(tab, { tab = it }, Modifier.align(Alignment.BottomCenter))
         }
     }
 

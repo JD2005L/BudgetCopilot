@@ -150,7 +150,7 @@ object Visit {
     private fun taps(ctx: Context) =
         PendingIntent.getBroadcast(ctx, 0, Intent(ctx, BarReceiver::class.java), PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    private suspend fun connect(ctx: Context): CustomTabsSession? {
+    internal suspend fun connect(ctx: Context): CustomTabsSession? {
         session?.let { return it }
         val answer = CompletableDeferred<CustomTabsSession?>()
         val connection = object : CustomTabsServiceConnection() {

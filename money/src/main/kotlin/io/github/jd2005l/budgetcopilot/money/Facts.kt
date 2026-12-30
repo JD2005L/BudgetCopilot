@@ -1,0 +1,51 @@
+package io.github.jd2005l.budgetcopilot.money
+
+import java.time.LocalDate
+import java.time.YearMonth
+
+/** One account, as it is told to someone's AI. */
+class AccountFacts(val name: String, val balance: Cents?, val balanceOn: LocalDate?, val entries: List<Entry>)
+
+private const val DAYS = 120L
+private const val MOST = 500
+
+/** A run of four or more digits could be part of an account, card or reference number. */
+fun withoutNumbers(text: String): String = text.replace(Regex("\\d[\\d -]{2,}\\d"), "#").replace(Regex("\\s+"), " ").trim()
+
+/**
+ * What a question about money is answered from. The sums are done here, so the AI has only to read
+ * them. Transfers between accounts and card payments show up in both, and it is told so.
+ */
+fun facts(accounts: List<AccountFacts>, today: LocalDate): String = buildString {
+    appendLine("Today is $today. Amounts are in Canadian dollars. A minus sign is money going out.")
+    if (accounts.all { it.entries.isEmpty() }) {
+        appendLine("There are no transactions in the app yet.")
+        return@buildString
+    }
+    appendLine("A payment from chequing to the credit card, or between accounts, is not spending: it shows up in both accounts.")
+    val since = today.minusDays(DAYS)
+    for (a in accounts) {
+        val recent = a.entries.filter { it.date >= since }.sortedByDescending { it.date }
+        appendLine()
+        appendLine("## ${a.name}")
+        a.balance?.let { appendLine("Balance: ${it.asExact()}" + (a.balanceOn?.let { d -> " on $d" } ?: "")) }
+        if (recent.isEmpty()) {
+            appendLine("No transactions in the last $DAYS days.")
+            continue
+        }
+        appendLine("Transactions from ${recent.last().date} to ${recent.first().date}. Anything outside those dates isn't known.")
+        appendLine("By month:")
+        recent.groupBy { YearMonth.from(it.date) }.forEach { (month, list) ->
+            val (into, out) = list.partition { it.amount > Cents.ZERO }
+            appendLine("$month: in ${into.map { it.amount }.total().asExact()}, out ${out.map { it.amount }.total().asExact()}")
+        }
+        appendLine("Most money out, by name:")
+        recent.filter { it.amount < Cents.ZERO }.groupBy { withoutNumbers(it.name).lowercase() }.values
+            .map { list -> withoutNumbers(list.first().name) to list }
+            .sortedBy { (_, list) -> list.map { it.amount }.total() }.take(25)
+            .forEach { (name, list) -> appendLine("$name: ${list.map { it.amount }.total().asExact()} in ${list.size}") }
+        appendLine("Each one, newest first:")
+        recent.take(MOST).forEach { appendLine("${it.date} ${it.amount.asExact()} ${withoutNumbers(it.name)}" + if (it.pending) " (pending)" else "") }
+        if (recent.size > MOST) appendLine("${recent.size - MOST} older ones are left out of this list, but are in the sums.")
+    }
+}

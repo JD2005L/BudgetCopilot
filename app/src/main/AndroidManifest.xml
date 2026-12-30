@@ -23,7 +23,7 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.BudgetCopilot"
-        android:usesCleartextTraffic="false">
+        android:usesCleartextTraffic="${cleartext}">
 
         <activity
             android:name=".MainActivity"
@@ -69,6 +69,10 @@
             android:name=".bank.StuckActivity"
             android:exported="false"
             android:theme="@style/Theme.BudgetCopilot" />
+        <!-- Empty: Chrome connects to it while the ChatGPT sign-in page is open, so that Android doesn't pause the app. -->
+        <service
+            android:name=".ai.KeepAlive"
+            android:exported="true" />
         <receiver
             android:name=".bank.BarReceiver"
             android:exported="false" />

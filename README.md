@@ -3,14 +3,14 @@
 A simple, guided budgeting app for Android. It shows one number: what is safe to spend each day until payday, with bills, savings and the credit card already taken off.
 
 - **Low effort.** One idea per screen, one button to press, and every longer task is a guide that keeps your place.
-- **Private.** Everything stays on your phone. There is no server, no account and no tracking. See [PRIVACY.md](PRIVACY.md).
+- **Private.** Everything stays on your phone unless you connect your own ChatGPT to ask questions. There is no server, no account and no tracking. See [PRIVACY.md](PRIVACY.md).
 - **Checkable.** Every line is here, every release is built from it in public, and you approve each update. See [How to check this app yourself](CHECK-IT-YOURSELF.md).
 
 **[Install it, one step at a time](https://jd2005l.github.io/BudgetCopilot/).** It needs Android 13 or newer. It isn't in the Play Store, so Google Play Protect will warn that it doesn't know this app. The guide shows that screen and explains it.
 
 ## Where it is now
 
-This is an early version. It can guide you through downloading your transactions from Scotiabank and read the files, and it can read purchase alerts from the Scotiabank app if you allow that. It will never ask for your bank password. The number itself still runs on made-up numbers; working it out from your own is next.
+This is an early version. It can guide you through downloading your transactions from Scotiabank and read the files, and it can read purchase alerts from the Scotiabank app if you allow that. You can connect your own ChatGPT plan to ask about your money, and to have it read each update before you install it. It will never ask for your bank password. The number itself still runs on made-up numbers; working it out from your own is next.
 
 ## For developers
 
@@ -19,10 +19,13 @@ This is an early version. It can guide you through downloading your transactions
 tools/check-apk.sh app/build/outputs/apk/release/app-release.apk
 ```
 
+`-PpracticeBank=http://localhost:PORT/` and `-PpracticeAi=http://localhost:PORT` point a test build at a pretend bank and a pretend OpenAI. `check-apk.sh` refuses such a build.
+
 | Where | What |
 | --- | --- |
 | `money/` | The arithmetic and the bank file reader, in plain Kotlin with no Android or network code |
 | `app/.../bank/` | The visit to the bank's site, the files it gives, alerts, and the encrypted store |
+| `app/.../ai/` | Signing in to someone's own ChatGPT, the chat, and the check of each update |
 | `app/.../guide/` | The guide pattern and each guide |
 | `app/.../update/` | Looking for, checking and installing updates |
 | `app/.../ui/` | The look ("Bold blocks") and the screens |

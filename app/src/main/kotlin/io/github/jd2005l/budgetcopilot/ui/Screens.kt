@@ -16,6 +16,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import io.github.jd2005l.budgetcopilot.BuildConfig
+import io.github.jd2005l.budgetcopilot.ai.SignIn
 import io.github.jd2005l.budgetcopilot.demo.Demo
 import io.github.jd2005l.budgetcopilot.money.asDollars
 
@@ -78,14 +79,17 @@ class SettingsActions(
     val onBank: () -> Unit,
     val onWho: () -> Unit,
     val onColours: () -> Unit,
+    val onChatGpt: () -> Unit,
     val onWelcome: () -> Unit,
     val onSource: () -> Unit,
 )
 
 @Composable
-fun SettingsScreen(lock: Boolean, demo: Boolean, motion: Boolean, looks: Boolean, hasBank: Boolean, colours: Colours, updateLine: String, updateReady: Boolean, a: SettingsActions) {
+fun SettingsScreen(lock: Boolean, demo: Boolean, motion: Boolean, looks: Boolean, hasBank: Boolean, colours: Colours, chatGpt: SignIn, updateLine: String, updateReady: Boolean, a: SettingsActions) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Group { OpenRow(if (hasBank) "Your Scotiabank transactions" else "Import from Scotiabank", if (hasBank) "See them, or get newer ones" else "Bring in your transactions, step by step", a.onBank) }
+        Group { OpenRow(if (hasBank) "Your Scotiabank transactions" else "Import from Scotiabank", if (hasBank) "See them, or get newer ones" else "Bring in your transactions, step by step", a.onBank)
+            OpenRow("ChatGPT", if (chatGpt.refresh != null) "Connected" + (chatGpt.email?.let { ": $it" } ?: "") else "Ask about your money, with your own plan", a.onChatGpt)
+        }
         Group {
             SwitchRow("Fingerprint lock", "Ask it's you before showing anything", lock, a.onLock)
             OpenRow("Who can see my data", "Everyone, and exactly what they see", a.onWho)
@@ -108,11 +112,11 @@ private class Viewer(val who: String, val sees: String, val stop: String?)
 
 /** Built from what the app is doing right now, never fixed text about what it might do. */
 @Composable
-fun WhoScreen(lock: Boolean, looks: Boolean, bank: Boolean, alerts: Boolean) {
+fun WhoScreen(lock: Boolean, looks: Boolean, bank: Boolean, alerts: Boolean, chatGpt: Boolean, chat: Boolean) {
     val rows = listOf(
         Viewer(
             "Your phone",
-            if (bank) "The transactions and alerts you brought in, scrambled so that only this phone can open them."
+            if (bank) "The transactions and alerts you brought in, scrambled so that only this phone can open them." + if (chat) " Your chat is kept the same way." else ""
             else "Only your settings. No real money is in the app yet.",
             if (lock) "The fingerprint lock is on." else "Turn on the fingerprint lock in Settings to keep others out.",
         ),
@@ -131,6 +135,12 @@ fun WhoScreen(lock: Boolean, looks: Boolean, bank: Boolean, alerts: Boolean) {
             "GitHub, where updates come from",
             if (looks) "That some phone checked for an update, and its internet address." else "Nothing. Looking for updates is off.",
             if (looks) "Turn off Look for updates in Settings." else null,
+        ),
+        Viewer(
+            "OpenAI, which runs ChatGPT",
+            if (chatGpt) "Each question you send, with your balances and the last four months of transactions, but no account numbers. Before an update, the app's public source. It also knows which ChatGPT account it is."
+            else "Nothing. ChatGPT isn't connected.",
+            if (chatGpt) "Sign out in Settings, under ChatGPT." else null,
         ),
         Viewer("The person who made this app", "Nothing.", null),
         Viewer("Anyone else", "Nothing. There are no ads, no tracking and no company in between.", null),

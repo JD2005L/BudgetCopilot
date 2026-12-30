@@ -16,6 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import io.github.jd2005l.budgetcopilot.ui.plain
+import io.github.jd2005l.budgetcopilot.ui.SmallButton
+import io.github.jd2005l.budgetcopilot.ai.Reviews
+import io.github.jd2005l.budgetcopilot.ai.ChatGpt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -179,8 +184,10 @@ fun welcomeGuide(prefs: Prefs, askForNudges: suspend () -> Boolean) = Guide(
 )
 
 @Composable
-private fun ChangesPicture(updates: Updates, activity: Activity) {
+private fun ChangesPicture(updates: Updates, activity: Activity, onConnect: (() -> Unit)?, onSeen: () -> Unit) {
     val r = updates.ready ?: return
+    // ChatGPT starts reading now, so that its answer is there by the next step.
+    LaunchedEffect(r.versionName) { onSeen() }
     val c = Look.colors.income
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         r.changes.forEach {
@@ -192,14 +199,31 @@ private fun ChangesPicture(updates: Updates, activity: Activity) {
         BlockCard(Paint(Look.colors.card, Look.colors.ink, Look.colors.quiet), Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Column {
                 QuietButton("See every change in the source", { openWeb(activity, GitHub.changesUrl(BuildConfig.VERSION_NAME, r.versionName)) }, Modifier.fillMaxWidth())
-                QuietButton("Ask my AI to review this update", { askMyAi(activity, r.versionName) }, Modifier.fillMaxWidth())
+                if (onConnect != null) QuietButton("Have my ChatGPT check updates first", onConnect, Modifier.fillMaxWidth())
+                QuietButton("Ask another AI app about this update", { askMyAi(activity, r.versionName) }, Modifier.fillMaxWidth())
             }
         }
     }
 }
 
+@Composable
+private fun ReviewPicture(reviews: Reviews, onAgain: () -> Unit) {
+    val c = Look.colors.income
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        reviews.found().forEach { Text(it, style = Type.strong, color = c.on) }
+        val problem = reviews.problem
+        BlockCard(Paint(Look.colors.card, Look.colors.ink, Look.colors.quiet), Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(plain(problem?.why ?: reviews.text.ifEmpty { "This can take a minute." }), style = Type.body, color = Look.colors.ink)
+                if (problem != null) SmallButton("Try again", onAgain)
+            }
+        }
+        reviews.changes?.leftOut?.takeIf { it.isNotEmpty() }?.let { Text("Too big to send, so not read: ${it.joinToString()}", style = Type.small, color = c.on) }
+    }
+}
+
 /** What changed, the phone's permission if it's missing, then install. */
-fun updateGuide(updates: Updates) = Guide(
+fun updateGuide(updates: Updates, reviews: Reviews, gpt: ChatGpt, onConnect: () -> Unit) = Guide(
     UPDATE,
     "the update",
     listOf(
@@ -208,11 +232,25 @@ fun updateGuide(updates: Updates) = Guide(
             Block.IN,
             { "Here's what's new in ${updates.ready?.versionName ?: "this version"}." },
             { "Nothing is installed unless you say so." },
-            { ChangesPicture(updates, activityOf()) },
+            { ChangesPicture(updates, activityOf(), if (gpt.signedIn) null else onConnect) { updates.ready?.let { reviews.start(it) } } },
             { "Continue" },
             help = Help(
                 "You decide about every update. The list says what changed in plain words. You can also open the exact changes, or have your own AI read them and tell you what it thinks. An AI's answer is advice, and it can be wrong.",
                 "Press the X to leave this version alone. The one you have keeps working.",
+            ),
+        ),
+        Step(
+            "review",
+            Block.IN,
+            { if (reviews.problem != null) "ChatGPT couldn't check this one." else if (reviews.done) "Here's what your ChatGPT makes of it." else "Your ChatGPT is reading the changes." },
+            { if (reviews.done) "This is advice, and it can be wrong. You decide." else "It reads the public source for this update. None of your money is sent." },
+            { ReviewPicture(reviews) { updates.ready?.let { reviews.start(it, again = true) } } },
+            { if (reviews.done || reviews.problem != null) "Continue" else "Continue without waiting" },
+            notNeeded = { !gpt.signedIn },
+            wordsFirst = true,
+            help = Help(
+                "The app fetches every line of source that changed, for exactly the build on offer, and your own ChatGPT reads it for you. The two lines at the top are checked by the app itself.",
+                "You can carry on without it, or press the X to leave this version alone. The one you have keeps working.",
             ),
         ),
         Step(

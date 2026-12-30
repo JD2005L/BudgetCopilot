@@ -1,0 +1,6 @@
+You can now ask about your money on the Ask tab, using your own ChatGPT plan.
+A short guide connects it, and shows what gets sent before you sign in on ChatGPT's own page.
+When you ask, your question, balances and last four months of transactions go to OpenAI. Account and card numbers are taken out.
+Once connected, your ChatGPT also reads the public source of each update and explains it before you install.
+This adds two internet addresses, both OpenAI's: auth.openai.com and api.openai.com. Neither is contacted unless you connect ChatGPT.
+No phone permissions were added.

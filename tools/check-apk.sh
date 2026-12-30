@@ -18,6 +18,9 @@ asked=$(grep -oP "^uses-permission: name='\K[^']+" <<<"$info" | sort -u)
 extra=$(comm -23 <(echo "$asked") <(lines tools/permissions.txt))
 [ -z "$extra" ] || { echo "Permissions that aren't on the list:"; echo "$extra"; exit 1; }
 
+manifest=$("$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$apk")
+grep -q 'usesCleartextTraffic(.*=false' <<<"$manifest" || { echo "It may use addresses without https"; exit 1; }
+
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 unzip -q "$apk" -d "$tmp"
 found=$(find "$tmp" -type f -exec sh -c 'strings -a -n 8 "$@"; strings -a -n 8 -e l "$@"' _ {} + |

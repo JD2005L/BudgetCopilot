@@ -1,7 +1,11 @@
 package io.github.jd2005l.budgetcopilot
 
 import android.app.Application
+import io.github.jd2005l.budgetcopilot.ai.Chat
+import io.github.jd2005l.budgetcopilot.ai.ChatGpt
+import io.github.jd2005l.budgetcopilot.ai.Reviews
 import io.github.jd2005l.budgetcopilot.bank.Money
+import io.github.jd2005l.budgetcopilot.ui.Colours
 import io.github.jd2005l.budgetcopilot.update.Updates
 
 class App : Application() {
@@ -11,6 +15,9 @@ class App : Application() {
         private set
 
     val money by lazy { Money(this) }
+    val chatGpt by lazy { ChatGpt(this) { Colours.of(prefs.colours) } }
+    val chat by lazy { Chat(this, chatGpt) }
+    val reviews by lazy { Reviews(chatGpt) }
 
     override fun onCreate() {
         super.onCreate()

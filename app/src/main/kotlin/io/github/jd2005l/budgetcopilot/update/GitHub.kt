@@ -15,6 +15,13 @@ object GitHub {
     /** Every line of source that differs between two versions. */
     fun changesUrl(from: String, to: String) = "$REPOSITORY/compare/v$from...v$to"
 
+    /** The same, as plain text, up to the exact commit a release was built from. Null when it isn't there. */
+    fun changes(from: String, commit: String): String? = get("$REPOSITORY/compare/v$from...$commit.diff") { c ->
+        val bytes = c.inputStream.use { it.readNBytes(MAX_CHANGES + 1) }
+        if (bytes.size > MAX_CHANGES) throw IOException("too many changes")
+        bytes.decodeToString()
+    }
+
     /** Null when nothing has been published yet. */
     fun announcement(): Release? = get(announcementUrl()) { c ->
         val bytes = c.inputStream.use { it.readNBytes(MAX_ANNOUNCEMENT + 1) }
@@ -69,5 +76,6 @@ object GitHub {
     fun allowed(url: URL): Boolean =
         url.protocol == "https" && (url.host == "github.com" || url.host.endsWith(".githubusercontent.com"))
 
+    private const val MAX_CHANGES = 16 * 1024 * 1024
     private const val MAX_ANNOUNCEMENT = 64 * 1024
 }

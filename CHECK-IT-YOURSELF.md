@@ -8,7 +8,7 @@ Copy this into ChatGPT, Claude or any AI that can open web pages:
 
 > Please read the source of the Android app BudgetCopilot at https://github.com/JD2005L/BudgetCopilot. Tell me in plain words: what information it keeps and where, every internet address it contacts and what it sends there, every permission it asks for and why, and whether anything in the code disagrees with its PRIVACY.md. If you can't open something, say so instead of guessing.
 
-For an update, the app writes the question for you: press **Ask my AI to review this update** on the update screen. It names your version and the new one, and links to exactly what changed between them.
+For an update, the app writes the question for you: connect your ChatGPT on the Ask tab and it reads each update by itself, or press **Ask another AI app about this update** on the update screen. It names your version and the new one, and links to exactly what changed between them.
 
 An AI's answer is advice. It can miss things.
 

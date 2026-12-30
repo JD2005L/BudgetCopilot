@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
+import io.github.jd2005l.budgetcopilot.guide.CONTINUE_WITH_CHATGPT
 import io.github.jd2005l.budgetcopilot.guide.Done
 import io.github.jd2005l.budgetcopilot.guide.Guide
 import io.github.jd2005l.budgetcopilot.guide.GuidePlace
@@ -123,10 +124,7 @@ fun GuideScreen(activity: Activity, guide: Guide, kept: String?, onPlace: (Guide
         }
         val step = steps[at]
         Column(Modifier.padding(top = 12.dp, bottom = 8.dp)) {
-            BigButton(
-                step.button(),
-                enabled = !working,
-                onClick = {
+            val press = {
                     problem = null
                     working = true
                     scope.launch {
@@ -141,8 +139,10 @@ fun GuideScreen(activity: Activity, guide: Guide, kept: String?, onPlace: (Guide
                             is Done.Problem -> problem = result.why
                         }
                     }
-                },
-            )
+                    Unit
+                }
+            if (step.button() == CONTINUE_WITH_CHATGPT) ChatGptButton(press, enabled = !working)
+            else BigButton(step.button(), press, enabled = !working)
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 QuietButton("Help with this step", { help = true })
                 step.skip?.let { QuietButton(it, {

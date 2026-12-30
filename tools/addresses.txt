@@ -3,8 +3,17 @@
 # Contacted:
 github.com                   updates, and the source changes behind each one
 
+# Contacted only after someone connects their own ChatGPT:
+auth.openai.com              signing in to ChatGPT, and out of it
+api.openai.com               their questions, and the check of an update before it's installed
+
 # Opened in Chrome when someone presses the button, never contacted by the app itself:
 www.scotiaonline.scotiabank.com   the bank's own sign-in page
+
+chatgpt.com                  ChatGPT's own settings: usage, and whether chats help train it
+
+# On this phone only. Nothing outside it can reach this address:
+127.0.0.1                    where ChatGPT's sign-in page hands its answer back to the app
 
 # Never contacted. These are names and links inside Android's own building blocks:
 schemas.android.com          the name of a file format

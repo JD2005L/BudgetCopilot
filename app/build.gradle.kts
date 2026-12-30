@@ -23,6 +23,10 @@ android {
         versionName = version.getProperty("versionName")
         // For trying the bank guide against a pretend bank on a test phone. Always empty in a published build.
         buildConfigField("String", "PRACTICE_BANK", "\"${providers.gradleProperty("practiceBank").getOrElse("")}\"")
+        // The same for a pretend OpenAI. Only such a build may use an address without https.
+        val practiceAi = providers.gradleProperty("practiceAi").getOrElse("")
+        buildConfigField("String", "PRACTICE_AI", "\"$practiceAi\"")
+        manifestPlaceholders["cleartext"] = practiceAi.isNotEmpty()
     }
 
     // The real key exists only in the release workflow (.github/workflows/release.yml). Anywhere
