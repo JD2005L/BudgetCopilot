@@ -1,0 +1,80 @@
+package io.github.jd2005l.budgetcopilot.bank
+
+import android.content.Context
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import io.github.jd2005l.budgetcopilot.App
+import io.github.jd2005l.budgetcopilot.Nudges
+import io.github.jd2005l.budgetcopilot.money.Cents
+import io.github.jd2005l.budgetcopilot.money.Rhythm
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
+
+/** What a reminder can be about. Each can be turned off by itself. */
+enum class About { PAYDAY, BILL, NEWER }
+
+/** One reminder. [key] keeps it from coming twice. */
+data class Reminder(val about: About, val key: String, /** False when money is short: then nothing should say that it is taken care of. */ val covered: Boolean = true)
+
+private const val STALE = 5L
+private const val TRIES = 3
+private val WORTH_IT = Cents.dollars(50)
+
+/**
+ * The one reminder worth giving today, if there is one. Never two on a day, never the same one twice,
+ * and after three about newer transactions with no answer it stops asking.
+ */
+fun reminder(data: MoneyData, today: LocalDate, wanted: Set<About>): Reminder? {
+    if (!data.plan.ready || !data.hasEntries) return null
+    val now = today.toEpochDay()
+    if (now in data.told.values) return null
+    val o = data.figures(today).outlook ?: return null
+    val pay = o.pay.firstOrNull { it.day == today }?.let { Reminder(About.PAYDAY, "pay $today") }
+    val bill = o.bills.firstOrNull { e ->
+        // A weekly one would be a reminder every week for something that is no surprise.
+        e.regular.rhythm != Rhythm.WEEKLY && e.amount >= WORTH_IT && (e.day == today.plusDays(2) || e.day == today.plusDays(1)) &&
+            "bill ${e.regular.key} ${e.day}" !in data.told
+    }?.let { Reminder(About.BILL, "bill ${it.regular.key} ${it.day}", !o.isShort) }
+    val asked = data.told.filter { it.key.startsWith("newer") && it.value > o.knownTo.toEpochDay() }.values
+    val newer = Reminder(About.NEWER, "newer $today").takeIf {
+        now - o.knownTo.toEpochDay() > STALE && asked.size < TRIES && asked.all { now - it > STALE }
+    }
+    return listOfNotNull(pay, bill, newer).firstOrNull { it.about in wanted }
+}
+
+/** [data] with a reminder given. Old ones are forgotten. */
+fun MoneyData.reminded(r: Reminder, today: LocalDate) =
+    copy(told = told.filterValues { it > today.toEpochDay() - 90 } + (r.key to today.toEpochDay()))
+
+/** Once a morning, on this phone, without the internet. */
+class Morning(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val app = App.instance
+        val now = LocalDateTime.now()
+        // The phone was off or asleep until the evening: tomorrow is soon enough.
+        if (now.hour in AT..20 && Nudges.allowed(app)) {
+            app.money.change { it }
+            val today = now.toLocalDate()
+            reminder(app.money.data, today, app.prefs.reminders())?.let { r ->
+                Nudges.remind(app, r)
+                app.money.change { it.reminded(r, today) }
+            }
+        }
+        plan(app, ExistingWorkPolicy.APPEND_OR_REPLACE)
+        return Result.success()
+    }
+
+    companion object {
+        private const val AT = 9
+
+        fun plan(ctx: Context, how: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) {
+            val now = LocalDateTime.now()
+            val next = now.toLocalDate().atTime(AT, 0).let { if (it > now) it else it.plusDays(1) }
+            WorkManager.getInstance(ctx).enqueueUniqueWork("morning", how, OneTimeWorkRequestBuilder<Morning>().setInitialDelay(Duration.between(now, next)).build())
+        }
+    }
+}

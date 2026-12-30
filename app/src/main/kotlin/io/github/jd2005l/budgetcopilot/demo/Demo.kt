@@ -1,35 +1,51 @@
 package io.github.jd2005l.budgetcopilot.demo
 
+import io.github.jd2005l.budgetcopilot.bank.Account
+import io.github.jd2005l.budgetcopilot.bank.Goal
+import io.github.jd2005l.budgetcopilot.bank.MoneyData
+import io.github.jd2005l.budgetcopilot.bank.Plan
+import io.github.jd2005l.budgetcopilot.bank.SavedEntry
+import io.github.jd2005l.budgetcopilot.bank.figures
+import io.github.jd2005l.budgetcopilot.money.Cents
+import io.github.jd2005l.budgetcopilot.money.Kind
 import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
-import io.github.jd2005l.budgetcopilot.money.Bill
-import io.github.jd2005l.budgetcopilot.money.Cents
-import io.github.jd2005l.budgetcopilot.money.Position
 
-/** A made-up person's money. Every name and amount here is invented. */
+/** A made-up person's money, in the same shape as real money, so that every screen works with it. Every name and amount is invented. */
 object Demo {
-    val pay = Cents.dollars(1_480)
+    private const val PER_DAY = 53L
 
     /** The next Friday that is at least two days off. */
     fun payday(today: LocalDate): LocalDate = today.plusDays(2).with(TemporalAdjusters.nextOrSame(DayOfWeek.FRIDAY))
 
     /** Whatever day it is, this comes out at $53 a day. */
-    fun position(today: LocalDate) = Position(
-        chequing = Cents.dollars(735 + 53 * ChronoUnit.DAYS.between(today, payday(today))),
-        visaOwed = Cents.dollars(470),
-        bills = bills(today),
-        setAsideForGoals = Cents.dollars(100),
-        cushion = Cents.dollars(100),
-        nextPayday = payday(today),
-    )
-
-    fun bills(today: LocalDate) = listOf(
-        Bill("Phone bill", Cents.dollars(65), payday(today).plusDays(-1)),
-        Bill("Power", Cents.dollars(88), payday(today).plusDays(5)),
-        Bill("Internet", Cents.dollars(75), payday(today).plusDays(8)),
-        Bill("Rent", Cents.dollars(1_150), payday(today).plusDays(13)),
-        Bill("Music", Cents.dollars(12), payday(today).plusDays(16)),
-    )
+    fun data(today: LocalDate): MoneyData {
+        val payday = payday(today)
+        fun entry(on: LocalDate, dollars: Long, name: String) = SavedEntry(on.toEpochDay(), dollars * 100, name)
+        fun monthly(next: LocalDate, name: String, vararg dollars: Long) = dollars.mapIndexed { i, a -> entry(next.minusMonths(dollars.size - i.toLong()), -a, name) }
+        val pay = listOf(1533L, 1467L, 1512L, 1480L, 1480L, 1480L).let { l -> l.mapIndexed { i, a -> entry(payday.minusWeeks(2L * (l.size - i)), a, "Payday") } }
+        val bills = monthly(payday.minusDays(1), "Phone bill", 65, 65, 65) + monthly(payday.plusDays(5), "Power", 79, 88, 84) +
+            monthly(payday.plusDays(8), "Internet", 75, 75, 75) + monthly(payday.plusDays(13), "Rent", 1150, 1150, 1150)
+        val small = listOf(3L to 12L, 8L to 47L, 19L to 23L, 33L to 61L).map { (ago, a) -> entry(today.minusDays(ago), -a, "Corner Market") }
+        val card = monthly(payday.plusDays(16), "Music", 12, 12, 12) +
+            listOf(1L to 34L, 5L to 118L, 11L to 72L, 24L to 19L, 40L to 146L).map { (ago, a) -> entry(today.minusDays(ago), -a, "Example Groceries") }
+        val day = today.toEpochDay()
+        fun with(balance: Long) = MoneyData(
+            accounts = listOf(
+                Account((pay + bills + small).filter { it.day <= day }.sortedBy { it.day }, balance, day, "CHEQUING-1", Kind.CHEQUING, "Chequing", checked = day),
+                Account(card.filter { it.day <= day }.sortedBy { it.day }, -470_00, day, "CARD-1", Kind.CARD, "Visa", checked = day),
+            ),
+            plan = Plan(ready = true),
+            goals = listOf(Goal("goal-1", "A weekend away", 600_00, payday.plusWeeks(18).toEpochDay(), each = 50_00, kept = 100_00, counted = day)),
+        )
+        // More in the account is never less a day, so the smallest amount that gives $53 can be searched for.
+        var low = 0L
+        var high = 20_000_00L
+        while (low < high) {
+            val middle = (low + high) / 2
+            if (with(middle).figures(today).outlook!!.perDay >= Cents.dollars(PER_DAY)) high = middle else low = middle + 1
+        }
+        return with(low)
+    }
 }

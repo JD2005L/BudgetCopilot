@@ -15,8 +15,7 @@ import io.github.jd2005l.budgetcopilot.guide.startAt
 import io.github.jd2005l.budgetcopilot.lock.GRACE_MS
 import io.github.jd2005l.budgetcopilot.lock.stillOpen
 import io.github.jd2005l.budgetcopilot.money.asDollars
-import io.github.jd2005l.budgetcopilot.money.billsBeforePayday
-import io.github.jd2005l.budgetcopilot.money.safeToSpend
+import io.github.jd2005l.budgetcopilot.bank.figures
 
 class RulesTest {
     @Test fun aGuideOpensWhereItWasLeft() {
@@ -45,11 +44,14 @@ class RulesTest {
     }
 
     @Test fun demoLooksRightOnAnyDay() {
-        for (n in 0L..30L) {
+        for (n in 0L..400L) {
             val today = LocalDate.of(2030, 1, 1).plusDays(n)
-            val p = Demo.position(today)
-            assertEquals("$53", safeToSpend(p, today).perDay.asDollars())
-            assertEquals(1, billsBeforePayday(p.bills, today, p.nextPayday).size)
+            val o = Demo.data(today).figures(today).outlook!!
+            assertEquals("$today", "$53", o.perDay.asDollars())
+            assertEquals("$today", "Phone bill", o.bills.first().regular.name)
+            assertEquals("$today", Demo.payday(today), o.payday!!.day)
+            assertEquals("$today", "$1,480", o.payday!!.amount.asDollars())
+            assertTrue("$today", o.news.isEmpty() && !o.isShort)
         }
     }
 

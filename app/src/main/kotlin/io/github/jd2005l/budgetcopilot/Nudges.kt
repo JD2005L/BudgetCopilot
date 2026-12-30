@@ -10,6 +10,8 @@ import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.compose.ui.graphics.toArgb
+import io.github.jd2005l.budgetcopilot.bank.About
+import io.github.jd2005l.budgetcopilot.bank.Reminder
 import io.github.jd2005l.budgetcopilot.ui.Colours
 import java.time.Duration
 import java.time.LocalDateTime
@@ -30,12 +32,20 @@ object Nudges {
     private const val UPDATE_ID = 1
     private const val BANK = "bank"
     private const val BANK_ID = 2
+    private const val REMINDERS = "reminders"
+    private const val REMINDER_ID = 3
 
     fun createChannels(ctx: Context) {
         val channels = ctx.getSystemService(NotificationManager::class.java)
         channels.createNotificationChannel(
             NotificationChannel(BANK, "Bank alerts read", NotificationManager.IMPORTANCE_LOW).apply {
                 description = "When the app has read a new alert from your bank"
+            },
+        )
+        channels.createNotificationChannel(
+            NotificationChannel(REMINDERS, "Reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "A bill coming up, payday, or time for newer transactions. One a day at most."
+                setSound(null, null)
             },
         )
         channels.createNotificationChannel(
@@ -54,6 +64,13 @@ object Nudges {
     /** No amount or shop: this can show on a locked screen. */
     fun alertRead(ctx: Context) =
         show(ctx, "A bank alert was read", "Tap to see it.", OPEN_BANK, BANK, BANK_ID)
+
+    /** No amount or name here either. */
+    fun remind(ctx: Context, r: Reminder) = when (r.about) {
+        About.PAYDAY -> show(ctx, "It's payday", "Tap to bring it in and see your new number.", OPEN_IMPORT, REMINDERS, REMINDER_ID)
+        About.BILL -> show(ctx, "A bill is coming up", if (r.covered) "Your number already leaves room for it. Tap to see it." else "Tap to see it.", OPEN_BILLS, REMINDERS, REMINDER_ID)
+        About.NEWER -> show(ctx, "Your number could be newer", "Tap to bring in the latest transactions.", OPEN_IMPORT, REMINDERS, REMINDER_ID)
+    }
 
     fun updated(ctx: Context) =
         show(ctx, "BudgetCopilot is up to date", "Version ${BuildConfig.VERSION_NAME} is in. Tap to open.", null)
@@ -81,4 +98,6 @@ object Nudges {
     const val EXTRA_OPEN = "open"
     const val OPEN_UPDATE = "update"
     const val OPEN_BANK = "bank"
+    const val OPEN_BILLS = "bills"
+    const val OPEN_IMPORT = "import"
 }

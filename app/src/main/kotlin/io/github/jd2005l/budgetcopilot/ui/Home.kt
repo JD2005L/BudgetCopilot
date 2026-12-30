@@ -35,13 +35,9 @@ import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
-import io.github.jd2005l.budgetcopilot.demo.Demo
-import io.github.jd2005l.budgetcopilot.money.Bill
 import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.Outlook
 import io.github.jd2005l.budgetcopilot.money.asDollars
-import io.github.jd2005l.budgetcopilot.money.billsBeforePayday
-import io.github.jd2005l.budgetcopilot.money.safeToSpend
 
 /** The one card at the foot of home, when something needs her. */
 class HomeAction(val title: String, val text: String, val button: String, val onClick: () -> Unit)
@@ -49,7 +45,7 @@ class HomeAction(val title: String, val text: String, val button: String, val on
 fun LocalDate.weekday(): String = dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
 
 @Composable
-fun HomeScreen(demo: Boolean, today: LocalDate, action: HomeAction?, bank: BankCard, number: Outlook?, onNumber: () -> Unit, onRegular: (String) -> Unit, onSettings: () -> Unit, onLook: () -> Unit) {
+fun HomeScreen(demo: Boolean, today: LocalDate, action: HomeAction?, bank: BankCard, number: Outlook?, goals: Boolean, a: NumberActions, onNumber: () -> Unit, onSettings: () -> Unit, onLook: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("BudgetCopilot", style = Type.name)
@@ -65,15 +61,8 @@ fun HomeScreen(demo: Boolean, today: LocalDate, action: HomeAction?, bank: BankC
             IconButton(Icons.settings, "Settings", onSettings)
         }
         if (demo || bank.has) BankLine(bank)
-        if (demo) {
-            val p = Demo.position(today)
-            safeToSpend(p, today).let { Hero(it.perDay, it.total, "until payday on ${p.nextPayday.weekday()}", "On track") }
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                billsBeforePayday(p.bills, today, p.nextPayday).firstOrNull()?.let { BillBlock(it, Modifier.weight(1f)) }
-                FactBlock(Icons.up, Demo.pay.asDollars(), "Payday", "${p.nextPayday.weekday()}. About this much.", Look.colors.income, Modifier.weight(1f))
-            }
-        } else if (number != null) {
-            RealNumber(number, today, onRegular)
+        if (number != null) {
+            RealNumber(number, today, goals, a)
         } else {
             NothingYet(onLook, bank, onNumber)
         }
@@ -118,10 +107,6 @@ fun Hero(perDay: Cents, total: Cents, until: String, state: String) {
         }
     }
 }
-
-@Composable
-private fun BillBlock(b: Bill, modifier: Modifier) =
-    FactBlock(Icons.phone, b.amount.asDollars(), b.name, "${b.due.weekday()}. Set aside.", Look.colors.bill, modifier)
 
 @Composable
 fun FactBlock(icon: ImageVector, figure: String, name: String, text: String, paint: Paint, modifier: Modifier = Modifier) {

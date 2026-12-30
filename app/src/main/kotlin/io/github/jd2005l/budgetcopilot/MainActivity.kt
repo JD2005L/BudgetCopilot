@@ -5,6 +5,7 @@ import android.app.UiModeManager
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -107,7 +108,14 @@ import io.github.jd2005l.budgetcopilot.ui.HomeAction
 import io.github.jd2005l.budgetcopilot.ui.HomeScreen
 import io.github.jd2005l.budgetcopilot.ui.IconButton
 import io.github.jd2005l.budgetcopilot.ui.Icons
-import io.github.jd2005l.budgetcopilot.ui.LaterScreen
+import io.github.jd2005l.budgetcopilot.ui.GoalScreen
+import io.github.jd2005l.budgetcopilot.ui.GoalsScreen
+import io.github.jd2005l.budgetcopilot.ui.AffordScreen
+import io.github.jd2005l.budgetcopilot.ui.NumberActions
+import io.github.jd2005l.budgetcopilot.ui.RemindersScreen
+import io.github.jd2005l.budgetcopilot.bank.Goal
+import io.github.jd2005l.budgetcopilot.guide.GOAL
+import io.github.jd2005l.budgetcopilot.guide.goalGuide
 import io.github.jd2005l.budgetcopilot.ui.Look
 import io.github.jd2005l.budgetcopilot.ui.ResultsScreen
 import io.github.jd2005l.budgetcopilot.ui.ScreenTitle
@@ -201,6 +209,9 @@ class MainActivity : ComponentActivity() {
         return answer.await()
     }
 
+    private fun openNudgeSetting() =
+        startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+
     private fun guide(id: String): Guide? = when (id) {
         WELCOME -> welcomeGuide(app.prefs, ::askForNudges, ::pick)
         UPDATE -> updateGuide(app.updates, app.reviews, app.chatGpt) {
@@ -209,10 +220,14 @@ class MainActivity : ComponentActivity() {
         }.takeIf { app.updates.ready != null }
         BANK -> bankGuide(app.money)
         ALERTS -> alertsGuide(app.money)
-        NUMBER -> numberGuide(app.money)
+        NUMBER -> numberGuide(shown)
+        GOAL -> goalGuide(shown)
         CHATGPT -> chatGptGuide(app.chatGpt)
         else -> null
     }
+
+    /** Made-up money while looking around, otherwise the real thing. */
+    private val shown get() = if (app.prefs.demo) app.practice() else app.money
 
     private fun share(text: String) =
         startActivity(
@@ -253,7 +268,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), GOALS("Goals"), ASK("Ask") }
-    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Something missing") }
+    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Something missing"), AFFORD("Can I afford this?"), GOAL("Goal"), REMINDERS("Reminders") }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
@@ -264,7 +279,9 @@ class MainActivity : ComponentActivity() {
         var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
         var pages by rememberSaveable { mutableStateOf(listOf<Page>()) }
         var regular by rememberSaveable { mutableStateOf("") }
-        val money = app.money
+        val money = shown
+        var goal by rememberSaveable { mutableStateOf("") }
+        var nudges by remember { mutableStateOf(Nudges.allowed(this)) }
         // Going through a guide again starts it from the top.
         fun start(id: String) {
             prefs.openGuide = null
@@ -277,6 +294,9 @@ class MainActivity : ComponentActivity() {
         LifecycleResumeEffect(Unit) {
             today = LocalDate.now()
             alertsOn = PhoneSetting.alertsAllowed(this@MainActivity)
+            nudges = Nudges.allowed(this@MainActivity)
+            // Paydays since the last time add to the goals.
+            app.money.change { it }
             scope.launch { updates.lookOnOpening() }
             onPauseOrDispose { }
         }
@@ -286,10 +306,17 @@ class MainActivity : ComponentActivity() {
                 if (updates.ready != null) running = UPDATE else pages = listOf(Page.SETTINGS)
             }
             if (open == Nudges.OPEN_BANK) pages = listOf(Page.BANK)
+            if (open == Nudges.OPEN_BILLS || open == Nudges.OPEN_IMPORT) {
+                prefs.demo = false
+                pages = emptyList()
+                running = null
+            }
+            if (open == Nudges.OPEN_BILLS) tab = Tab.BILLS
+            if (open == Nudges.OPEN_IMPORT) { if (GuidePlace.read(prefs.openGuide)?.guide == BANK) running = BANK else start(BANK) }
             open = null
         }
 
-        fun figures() = if (prefs.demo) demoFacts(LocalDate.now()) else moneyFacts(money.data, LocalDate.now())
+        fun figures() = if (prefs.demo) demoFacts(money.data, LocalDate.now()) else moneyFacts(money.data, LocalDate.now())
         val now = remember(running, updates.ready) { running?.let(::guide) }
         if (now != null) {
             GuideScreen(
@@ -321,8 +348,17 @@ class MainActivity : ComponentActivity() {
                         prefs.welcomed = true
                         if (!prefs.demo && !money.data.hasEntries) start(BANK)
                     }
-                    // The number is what the transactions were for.
-                    if (now.id == BANK && money.data.hasEntries && (!money.data.plan.ready || money.data.unknown().isNotEmpty())) start(NUMBER)
+                    if (now.id == GOAL) {
+                        pages = emptyList()
+                        tab = Tab.GOALS
+                        return@GuideScreen
+                    }
+                    if (now.id == BANK && app.money.data.hasEntries) {
+                        // The real thing is in, so the made-up numbers have done their work.
+                        prefs.demo = false
+                        // The number is what the transactions were for.
+                        if (!app.money.data.plan.ready || app.money.data.unknown().isNotEmpty()) start(NUMBER)
+                    }
                     pages = if (now.id == ALERTS) listOf(Page.BANK) else emptyList()
                     tab = Tab.HOME
                 },
@@ -333,7 +369,7 @@ class MainActivity : ComponentActivity() {
         val figures = remember(money.data, today) { money.data.figures(today) }
         val left = GuidePlace.read(prefs.openGuide)?.let { place -> guide(place.guide)?.let { it to place } }
         val action = when {
-            left != null && left.first.id != BANK && (left.first.id != NUMBER || figures.outlook != null) -> HomeAction("Pick up where you left off", "You were partway through ${left.first.name}.", "Go on") { running = left.first.id }
+            left != null && left.first.id != BANK && (left.first.id != NUMBER || figures.outlook != null) && (left.first.id != GOAL || money.data.draft != null) -> HomeAction("Pick up where you left off", "You were partway through ${left.first.name}.", "Go on") { running = left.first.id }
             updates.remind(today) -> HomeAction("An update is ready", "See what's new, then decide.", "Look") { running = UPDATE }
             prefs.demo -> HomeAction("These numbers are made up", "Look around. Nothing here is real.", "Clear") { prefs.demo = false }
             else -> null
@@ -341,13 +377,17 @@ class MainActivity : ComponentActivity() {
 
         val importing = left?.first?.id == BANK
         val bank = BankCard(
-            has = money.data.hasEntries,
+            has = app.money.data.hasEntries,
             started = importing,
             onImport = { if (importing) running = BANK else start(BANK) },
         )
         fun openRegular(key: String) {
             regular = key
             pages = pages + Page.REGULAR
+        }
+        fun newGoal(target: Long = 0) {
+            money.change { it.copy(draft = Goal(target = target)) }
+            start(GOAL)
         }
         val page = pages.lastOrNull()
         BackHandler(enabled = page != null || tab != Tab.HOME) {
@@ -386,7 +426,7 @@ class MainActivity : ComponentActivity() {
                     }
                     when (page) {
                         Page.SETTINGS -> SettingsScreen(
-                            prefs.lock, prefs.demo, prefs.motion, prefs.lookForUpdates, money.data.hasEntries, Colours.of(prefs.colours), app.chatGpt.saved,
+                            prefs.lock, prefs.demo, prefs.motion, prefs.lookForUpdates, app.money.data.hasEntries, Colours.of(prefs.colours), app.chatGpt.saved,
                             updateLine = when {
                                 updates.looking -> "Checking"
                                 updates.ready != null -> "Version ${updates.ready?.versionName} is ready. See what's new."
@@ -418,6 +458,7 @@ class MainActivity : ComponentActivity() {
                                 onChatGpt = { pages = pages + Page.CHATGPT },
                                 onColours = { pages = pages + Page.COLOURS },
                                 onColour = ::pick,
+                                onReminders = { pages = pages + Page.REMINDERS },
                                 onWho = { pages = pages + Page.WHO },
                                 onWelcome = {
                                     start(WELCOME)
@@ -425,10 +466,10 @@ class MainActivity : ComponentActivity() {
                                 onSource = { openWeb(this@MainActivity, GitHub.REPOSITORY) },
                             ),
                         )
-                        Page.WHO -> WhoScreen(prefs.lock, prefs.lookForUpdates, !money.data.isEmpty, alertsOn, app.chatGpt.signedIn, app.chat.talk.lines.isNotEmpty())
+                        Page.WHO -> WhoScreen(prefs.lock, prefs.lookForUpdates, !app.money.data.isEmpty, alertsOn, app.chatGpt.signedIn, app.chat.talk.lines.isNotEmpty())
                         Page.BANK -> BankScreen(
-                            money.data, alertsOn,
-                            BankActions({ start(BANK) }, { start(ALERTS) }, { pages = pages + Page.RESULTS }, { pages = pages + Page.ACCOUNTS }, { money.forget() }),
+                            app.money.data, alertsOn,
+                            BankActions({ start(BANK) }, { start(ALERTS) }, { pages = pages + Page.RESULTS }, { pages = pages + Page.ACCOUNTS }, { app.money.forget() }),
                         )
                         Page.CHATGPT -> ChatGptScreen(
                             app.chatGpt.saved, app.chat.talk.lines.isNotEmpty(),
@@ -444,17 +485,20 @@ class MainActivity : ComponentActivity() {
                                 onForgetChat = { app.chat.forget() },
                             ),
                         )
-                        Page.ACCOUNTS -> AccountsScreen(money)
+                        Page.ACCOUNTS -> AccountsScreen(app.money)
                         Page.REGULAR -> RegularScreen(money, regular, figures, today) { pages = pages.dropLast(1) }
                         Page.MISSING -> MissingScreen(money, figures, ::openRegular)
                         Page.COLOURS -> ColoursScreen(Colours.of(prefs.colours), Shade.of(prefs.shade), ::pick, ::shade)
-                        Page.RESULTS -> ResultsScreen(money.data, ::share)
+                        Page.RESULTS -> ResultsScreen(app.money.data, ::share)
+                        Page.AFFORD -> figures.outlook?.let { AffordScreen(money.data, it, today, ::newGoal) }
+                        Page.GOAL -> GoalScreen(money, goal, today, { money.change { d -> d.copy(draft = d.goals.find { it.id == goal }) }; start(GOAL) }, { pages = pages.dropLast(1) })
+                        Page.REMINDERS -> RemindersScreen(prefs, nudges) { scope.launch { nudges = askForNudges(); if (!nudges) openNudgeSetting() } }
                         null -> when (tab) {
-                            Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, figures.outlook?.takeIf { money.data.plan.ready && money.data.hasEntries }, { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }, ::openRegular, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true })
-                            Tab.BILLS -> BillsScreen(prefs.demo, today, bank, { start(NUMBER) }) {
+                            Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, figures.outlook?.takeIf { money.data.plan.ready && money.data.hasEntries }, money.data.goals.isNotEmpty(), NumberActions(::openRegular, { pages = listOf(Page.AFFORD) }, { tab = Tab.GOALS }), { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true })
+                            Tab.BILLS -> BillsScreen(bank, prefs.demo, { start(NUMBER) }) {
                                 RealBills(figures, { money.data.plan.said[it.key]?.off == true }, today, ::openRegular) { pages = listOf(Page.MISSING) }
                             }
-                            Tab.GOALS -> LaterScreen("Goals", "Saving for something comes in a later version. The app will hold a little back each payday, so it never feels like a big step.")
+                            Tab.GOALS -> GoalsScreen(money.data, today, { newGoal() }) { goal = it; pages = listOf(Page.GOAL) }
                             Tab.ASK -> AskFirst { start(CHATGPT) }
                         }
                     }

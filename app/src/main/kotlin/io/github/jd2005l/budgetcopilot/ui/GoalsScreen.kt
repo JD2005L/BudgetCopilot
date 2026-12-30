@@ -1,0 +1,184 @@
+package io.github.jd2005l.budgetcopilot.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import io.github.jd2005l.budgetcopilot.bank.Goal
+import io.github.jd2005l.budgetcopilot.bank.Money
+import io.github.jd2005l.budgetcopilot.bank.MoneyData
+import io.github.jd2005l.budgetcopilot.bank.figures
+import io.github.jd2005l.budgetcopilot.bank.goal
+import io.github.jd2005l.budgetcopilot.bank.goalPay
+import io.github.jd2005l.budgetcopilot.bank.withDraft
+import io.github.jd2005l.budgetcopilot.money.Cents
+import io.github.jd2005l.budgetcopilot.money.asDollars
+import io.github.jd2005l.budgetcopilot.money.doneBy
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val monthDay = DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH)
+private val monthYear = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
+
+private fun LocalDate.about(today: LocalDate) = format(if (this < today.plusMonths(6)) monthDay else monthYear)
+
+private fun Goal.paydayWord(data: MoneyData, today: LocalDate) = if (data.goalPay(today) == null) "month" else "payday"
+
+private fun Goal.plan(data: MoneyData, today: LocalDate): String = when {
+    left == 0L -> "You have all of it."
+    paused -> "Paused. Nothing is added for now."
+    else -> "${Cents(each).asDollars()} each ${paydayWord(data, today)}." +
+        (doneBy(Cents(left), Cents(each), data.goalPay(today), today)?.let { " Done around ${it.about(today)}." } ?: "")
+}
+
+@Composable
+private fun Bar(of: Float, paint: Paint) {
+    Box(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp)).background(paint.on.copy(alpha = 0.18f))) {
+        if (of > 0f) Box(Modifier.fillMaxWidth(of.coerceIn(0.04f, 1f)).height(14.dp).clip(RoundedCornerShape(7.dp)).background(paint.on))
+    }
+}
+
+@Composable
+private fun GoalBlock(g: Goal, plan: String, modifier: Modifier = Modifier) {
+    val paint = if (g.left == 0L) Look.colors.main else Look.colors.income
+    BlockCard(paint, modifier.fillMaxWidth().semantics(mergeDescendants = true) { }, corner = 32, padding = PaddingValues(24.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(g.name, style = Type.name, color = paint.on)
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(Cents(g.saved).asDollars(), style = Type.figure, color = paint.on)
+                Text("of ${Cents(g.target).asDollars()}", style = Type.strong, color = paint.soft, modifier = Modifier.padding(bottom = 4.dp))
+            }
+            Bar(g.saved.toFloat() / maxOf(1, g.target), paint)
+            Text(plan, style = Type.small, color = paint.soft)
+        }
+    }
+}
+
+@Composable
+fun GoalsScreen(data: MoneyData, today: LocalDate, onAdd: () -> Unit, onOpen: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        ScreenTitle("Goals")
+        if (data.goals.isEmpty()) {
+            BlockCard(Look.colors.income, Modifier.fillMaxWidth(), corner = 32, padding = PaddingValues(24.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Save for something, a little each payday", style = Type.say, color = Look.colors.income.on)
+                    Text("Say what it's for and how much. The app holds a bit back when your pay comes in, so your daily number is still yours to spend.", style = Type.body, color = Look.colors.income.soft)
+                }
+            }
+            BigButton("Start a goal", onAdd)
+            return@Column
+        }
+        data.goals.forEach { g -> GoalBlock(g, g.plan(data, today), Modifier.clip(RoundedCornerShape(32.dp)).clickable(role = Role.Button) { onOpen(g.id) }) }
+        val kept = data.goals.sumOf { it.kept }
+        if (kept > 0) Text("${Cents(kept).asDollars()} of this is in your chequing account. Your number leaves it alone.", Modifier.padding(horizontal = 6.dp), style = Type.small, color = Look.colors.quiet)
+        BigButton("Add a goal", onAdd)
+    }
+}
+
+@Composable
+fun GoalScreen(money: Money, id: String, today: LocalDate, onChange: () -> Unit, onGone: () -> Unit) {
+    val g = money.data.goals.find { it.id == id } ?: return
+    var words by remember { mutableStateOf("") }
+    var said by remember { mutableStateOf<String?>(null) }
+    var round by remember { mutableIntStateOf(0) }
+    var sure by remember { mutableStateOf(false) }
+    fun move(way: Int) {
+        val cents = readTyped(words)?.takeIf { it > 0 }
+        val most = if (way > 0) g.left else g.saved
+        said = when {
+            cents == null -> "Type an amount first, like 20."
+            most == 0L -> if (way > 0) "You have all of it already." else "There is nothing in it to take back yet."
+            else -> {
+                val c = minOf(cents, most)
+                // What is in chequing goes first: that is where it can be spent from.
+                money.change { d -> d.goal(id) { if (way > 0) it.copy(kept = it.kept + c) else { val k = minOf(c, it.kept); it.copy(kept = it.kept - k, moved = it.moved - (c - k)) } } }
+                words = ""
+                round++
+                "${Cents(c).asDollars()} ${if (way > 0) "set aside" else "is yours to spend again"}."
+            }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        GoalBlock(g, g.plan(money.data, today))
+        Text("Put some in, or take some back", style = Type.name)
+        androidx.compose.runtime.key(round) { AmountField("Amount", words) { words = it; said = null } }
+        said?.let { Text(it, Modifier.padding(horizontal = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = Type.strong, color = Look.colors.onChosen) }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BigButton("Set aside", { move(1) }, Modifier.weight(1f))
+            BigButton("Take back", { move(-1) }, Modifier.weight(1f), paint = Look.colors.dark)
+        }
+        Group {
+            if (g.kept > 0) OpenRow("I moved it to my savings account", "${Cents(g.kept).asDollars()} is still in chequing. Tap once you've moved it.") {
+                money.change { d -> d.goal(id) { it.copy(kept = 0, moved = it.moved + it.kept) } }
+            }
+            if (g.left > 0) SwitchRow("Pause", "Add nothing for now. What's in it stays.", g.paused) { on -> money.change { d -> d.goal(id) { it.copy(paused = on) } } }
+            OpenRow("Change this goal", "Its name, amount, date or how much each payday", onChange)
+            OpenRow(
+                if (sure) "Tap again to remove it" else if (g.left == 0L) "It's done, clear it away" else "Remove this goal",
+                if (g.kept > 0) "The ${Cents(g.kept).asDollars()} in chequing goes back into your number" else "Nothing else changes",
+            ) {
+                if (!sure) sure = true else {
+                    onGone()
+                    money.change { d -> d.copy(goals = d.goals.filter { it.id != id }) }
+                }
+            }
+        }
+    }
+}
+
+/** When a goal that is being set up will be reached, and what it does to the daily amount. */
+@Composable
+fun GoalEffect(data: MoneyData, draft: Goal, today: LocalDate) {
+    val paint = Look.colors.income
+    val pay = remember(data.accounts, data.plan) { data.goalPay(today) }
+    val lines = remember(data, draft) {
+        val before = data.figures(today).outlook?.takeIf { data.plan.ready }
+        val after = data.copy(draft = draft).withDraft(today).figures(today).outlook
+        listOfNotNull(
+            doneBy(Cents(draft.left), Cents(draft.each), pay, today)?.let { "You'll have ${Cents(draft.target).asDollars()} around ${it.about(today)}." },
+            if (before == null || after == null) null
+            else if (after.isShort && !before.isShort) "That's more than your bills leave room for. Try less."
+            else if (after.perDay.asDollars() == before.perDay.asDollars()) "Your number stays at ${before.perDay.asDollars()} a day for now."
+            else "Your number goes from ${before.perDay.asDollars()} to ${after.perDay.asDollars()} a day.",
+        )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { lines.forEach { Text(it, style = Type.strong, color = paint.on) } }
+}
+
+@Composable
+fun WordField(label: String, value: String, hint: String, onChange: (String) -> Unit) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Look.colors.card).padding(horizontal = 18.dp, vertical = 18.dp)) {
+        if (value.isEmpty()) Text(hint, style = Type.strong, color = Look.colors.quiet)
+        BasicTextField(
+            value, { onChange(it.replace("\n", "").take(40)) },
+            Modifier.fillMaxWidth().semantics { contentDescription = label },
+            textStyle = Type.strong.copy(color = Look.colors.ink), cursorBrush = SolidColor(Look.colors.onChosen), singleLine = true,
+        )
+    }
+}

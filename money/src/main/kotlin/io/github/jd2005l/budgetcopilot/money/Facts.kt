@@ -54,6 +54,7 @@ fun facts(accounts: List<AccountFacts>, today: LocalDate): String = buildString 
 fun numberFacts(o: Outlook, regulars: List<Regular>): String = buildString {
     appendLine("Safe to spend: ${o.perDay.asExact()} a day" + (o.payday?.let { " until pay expected ${it.day}" } ?: " for a month") + ", ${o.total.asExact()} in total. Worked out by the app from chequing, less what counts on cards, bills to come and a cushion.")
     if (o.isShort) appendLine("Short by about ${o.short.asExact()} by ${o.shortBy}.")
+    if (o.saved > Cents.ZERO) appendLine("${o.saved.asExact()} in chequing is set aside for goals and already left out of that.")
     if (o.heldFor != null) appendLine("${o.held.asExact()} is held back for ${withoutNumbers(o.heldFor.regular.name)} on ${o.heldFor.day}.")
     if (regulars.isNotEmpty()) appendLine("Regular pay and bills, with an estimate of the next one. The real amount replaces the estimate when it comes in:")
     regulars.forEach { r ->

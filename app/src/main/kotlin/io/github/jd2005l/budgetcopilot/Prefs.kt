@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import io.github.jd2005l.budgetcopilot.bank.About
 
 /**
  * Settings and where each guide was left. Nothing about money and no secrets are ever kept here:
@@ -40,6 +41,12 @@ class Prefs(ctx: Context) {
     var motion by Flag("motion", true)
     var lookForUpdates by Flag("look_for_updates", true)
     var welcomed by Flag("welcomed", false)
+
+    var remindPayday by Flag("remind_payday", true)
+    var remindBills by Flag("remind_bills", true)
+    var remindNewer by Flag("remind_newer", true)
+
+    fun reminders(): Set<About> = setOfNotNull(About.PAYDAY.takeIf { remindPayday }, About.BILL.takeIf { remindBills }, About.NEWER.takeIf { remindNewer })
 
     /** The chosen set of colours, by name. See [io.github.jd2005l.budgetcopilot.ui.Colours]. */
     var colours by Text("colours")

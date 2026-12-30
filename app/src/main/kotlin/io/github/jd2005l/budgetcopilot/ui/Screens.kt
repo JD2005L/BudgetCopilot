@@ -17,59 +17,19 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import io.github.jd2005l.budgetcopilot.BuildConfig
 import io.github.jd2005l.budgetcopilot.ai.SignIn
-import io.github.jd2005l.budgetcopilot.demo.Demo
+import io.github.jd2005l.budgetcopilot.Prefs
 import io.github.jd2005l.budgetcopilot.money.asDollars
 
-private val dayAndMonth = DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.ENGLISH)
-
 @Composable
-fun BillsScreen(demo: Boolean, today: LocalDate, bank: BankCard, onNumber: () -> Unit, real: @Composable () -> Unit) {
+fun BillsScreen(bank: BankCard, demo: Boolean, onNumber: () -> Unit, real: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         ScreenTitle("Bills")
-        if (!demo) {
-            if (!bank.has) {
-                Text("Your regular bills show up here by themselves, found in your transactions.", style = Type.body, color = Look.colors.quiet)
-                BigButton(bank.button, bank.onImport)
-            } else {
-                real()
-                Group { OpenRow("Go through the questions again", "Pay, bills, cards and what stays untouched", onNumber) }
-            }
-            return
-        }
-        val bills = Demo.bills(today)
-        val payday = Demo.position(today).nextPayday
-        val (soon, later) = bills.partition { it.due < payday }
-        soon.forEach {
-            BlockCard(Look.colors.bill, Modifier.fillMaxWidth(), padding = PaddingValues(20.dp)) {
-                BillLine(it.name, "${it.due.format(dayAndMonth)}. Set aside.", it.amount.asDollars(), Look.colors.bill)
-            }
-        }
-        Text("After payday", style = Type.name, modifier = Modifier.padding(top = 4.dp))
-        Group {
-            later.forEach {
-                BillLine(it.name, it.due.format(dayAndMonth), it.amount.asDollars(), Paint(Look.colors.card, Look.colors.ink, Look.colors.quiet), Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun BillLine(name: String, day: String, amount: String, paint: Paint, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(name, style = Type.strong, color = paint.on)
-            Text(day, style = Type.small, color = paint.soft)
-        }
-        Text(amount, style = Type.total, color = paint.on)
-    }
-}
-
-@Composable
-fun LaterScreen(title: String, text: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ScreenTitle(title)
-        BlockCard(Look.colors.income, Modifier.fillMaxWidth(), corner = 32, padding = PaddingValues(24.dp)) {
-            Text(text, style = Type.lead, color = Look.colors.income.on)
+        if (!bank.has && !demo) {
+            Text("Your regular bills show up here by themselves, found in your transactions.", style = Type.body, color = Look.colors.quiet)
+            BigButton(bank.button, bank.onImport)
+        } else {
+            real()
+            Group { OpenRow("Go through the questions again", "Pay, bills, cards and what stays untouched", onNumber) }
         }
     }
 }
@@ -86,6 +46,7 @@ class SettingsActions(
     val onColours: () -> Unit,
     val onColour: (Colours) -> Unit,
     val onChatGpt: () -> Unit,
+    val onReminders: () -> Unit,
     val onWelcome: () -> Unit,
     val onSource: () -> Unit,
 )
@@ -98,6 +59,7 @@ fun SettingsScreen(lock: Boolean, demo: Boolean, motion: Boolean, looks: Boolean
             OpenRow("ChatGPT", if (chatGpt.refresh != null) "Connected" + (chatGpt.email?.let { ": $it" } ?: "") else "Ask about your money, with your own plan", a.onChatGpt)
         }
         Group {
+            OpenRow("Reminders", "Bills, payday and newer transactions", a.onReminders)
             SwitchRow("Fingerprint lock", "Ask it's you before showing anything", lock, a.onLock)
             OpenRow("Who can see my data", "Everyone, and exactly what they see", a.onWho)
         }
@@ -114,6 +76,24 @@ fun SettingsScreen(lock: Boolean, demo: Boolean, motion: Boolean, looks: Boolean
     }
 }
 
+@Composable
+fun RemindersScreen(prefs: Prefs, allowed: Boolean, onAllow: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("One a day at most, in the morning. They never show an amount or a name.", style = Type.body, color = Look.colors.quiet)
+        if (!allowed) BlockCard(Look.colors.bill, Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Your phone isn't letting this app show notifications yet.", style = Type.strong, color = Look.colors.bill.on)
+                BigButton("Allow notifications", onAllow)
+            }
+        }
+        Group {
+            SwitchRow("Payday", "On the day, to bring it in and get a new number", prefs.remindPayday) { prefs.remindPayday = it }
+            SwitchRow("A bill is coming up", "One or two days before, for bills of $50 or more", prefs.remindBills) { prefs.remindBills = it }
+            SwitchRow("Time for newer transactions", "When the last ones are more than 5 days old", prefs.remindNewer) { prefs.remindNewer = it }
+        }
+    }
+}
+
 private class Viewer(val who: String, val sees: String, val stop: String?)
 
 /** Built from what the app is doing right now, never fixed text about what it might do. */
@@ -122,7 +102,7 @@ fun WhoScreen(lock: Boolean, looks: Boolean, bank: Boolean, alerts: Boolean, cha
     val rows = listOf(
         Viewer(
             "Your phone",
-            if (bank) "The transactions and alerts you brought in, scrambled so that only this phone can open them." + if (chat) " Your chat is kept the same way." else ""
+            if (bank) "The transactions and alerts you brought in and your goals, scrambled so that only this phone can open them." + if (chat) " Your chat is kept the same way." else ""
             else "Only your settings. No real money is in the app yet.",
             if (lock) "The fingerprint lock is on." else "Turn on the fingerprint lock in Settings to keep others out.",
         ),
@@ -144,7 +124,7 @@ fun WhoScreen(lock: Boolean, looks: Boolean, bank: Boolean, alerts: Boolean, cha
         ),
         Viewer(
             "OpenAI, which runs ChatGPT",
-            if (chatGpt) "Each question you send, with your balances and the last four months of transactions, but no account numbers. Before an update, the app's public source. It also knows which ChatGPT account it is."
+            if (chatGpt) "Each question you send, with your balances, savings goals and the last four months of transactions, but no account numbers. Before an update, the app's public source. It also knows which ChatGPT account it is."
             else "Nothing. ChatGPT isn't connected.",
             if (chatGpt) "Sign out in Settings, under ChatGPT." else null,
         ),

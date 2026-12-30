@@ -16,7 +16,7 @@ That is the whole list. The app never contacts your bank.
 
 ## What ChatGPT gets
 
-**When you send a question:** your question and up to 19 messages before it, your balances, and the last four months of transactions with their dates, names and amounts, along with sums the app made from them: your daily amount, and the pay and bills it expects. Any run of four or more digits in a name is taken out first, because it could be an account or card number (`facts` in [`Facts.kt`](money/src/main/kotlin/io/github/jd2005l/budgetcopilot/money/Facts.kt)). While made-up numbers are on, only those are sent.
+**When you send a question:** your question and up to 19 messages before it, your balances, and the last four months of transactions with their dates, names and amounts, along with sums the app made from them: your daily amount, the pay and bills it expects, and your savings goals. Any run of four or more digits in a name is taken out first, because it could be an account or card number (`facts` in [`Facts.kt`](money/src/main/kotlin/io/github/jd2005l/budgetcopilot/money/Facts.kt)). While made-up numbers are on, only those are sent.
 
 **When you open an update:** the public source changes between your version and the new one, and its release notes. Nothing about you or your money (`reviewMessage` in [`Review.kt`](app/src/main/kotlin/io/github/jd2005l/budgetcopilot/ai/Review.kt)).
 
@@ -36,7 +36,7 @@ The app refuses every other address when it looks for updates (`allowed` in [`Gi
 | `POST_NOTIFICATIONS` | Quiet notifications, if you allow them |
 | `USE_BIOMETRIC` | The fingerprint lock. Your phone does the checking and tells the app only yes or no. |
 | `REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION` | Installing an update of this app after you press **Install**. The second one stops Android asking the same question twice. Nothing is ever installed without that press. |
-| `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE` | Added by Android's scheduler, which runs the daily look for updates |
+| `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE` | Added by Android's scheduler, which runs the daily look for updates and the morning check for a reminder. The reminder is worked out on your phone, without the internet, and never shows an amount or a name (`Nudges.kt`). |
 | Notification access, only if you turn it on in your phone's settings | Reading purchase alerts from the Scotiabank app. Android has one switch for all notifications, so the first thing the code does is drop everything from any other app, unread (`BankAlerts` in [`Alerts.kt`](app/src/main/kotlin/io/github/jd2005l/budgetcopilot/bank/Alerts.kt)). An alert with no amount in it, such as a sign-in code, is kept only as its shape, with every number and name hidden. |
 | `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | Added by Android's libraries. It keeps other apps from sending messages to this one. |
 
@@ -46,7 +46,7 @@ The app can also tell whether two other apps are on your phone, and no others: C
 
 Your settings and how far you got in a guide, in the app's private storage.
 
-Your balances, transactions, the names you gave your accounts, what you said about your pay and bills, bank alerts and the notes for the results page are in one encrypted file. Its key is made inside your phone and can't leave it. If a downloaded file has an account's number in it, only the last four digits are kept there, to tell two accounts apart. **Remove everything from my bank** in the app deletes it. The files you downloaded from the bank stay in your phone's Downloads folder until you delete them; the app only reads them.
+Your balances, transactions, the names you gave your accounts, what you said about your pay and bills, your goals, which reminders you were given, bank alerts and the notes for the results page are in one encrypted file. Its key is made inside your phone and can't leave it. If a downloaded file has an account's number in it, only the last four digits are kept there, to tell two accounts apart. **Remove everything from my bank** in the app deletes it, goals included. The files you downloaded from the bank stay in your phone's Downloads folder until you delete them; the app only reads them.
 
 Your ChatGPT sign-in and your chat are in two more files, encrypted the same way. Your ChatGPT password isn't in them. **Sign out** and **Clear my chat**, in Settings under ChatGPT, empty them.
 

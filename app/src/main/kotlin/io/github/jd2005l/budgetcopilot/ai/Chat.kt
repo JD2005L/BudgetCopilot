@@ -7,15 +7,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.jd2005l.budgetcopilot.Sealed
 import io.github.jd2005l.budgetcopilot.bank.MoneyData
+import io.github.jd2005l.budgetcopilot.bank.counted
 import io.github.jd2005l.budgetcopilot.bank.figures
 import io.github.jd2005l.budgetcopilot.bank.open
-import io.github.jd2005l.budgetcopilot.demo.Demo
 import io.github.jd2005l.budgetcopilot.money.AccountFacts
 import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.asExact
 import io.github.jd2005l.budgetcopilot.money.facts
 import io.github.jd2005l.budgetcopilot.money.numberFacts
-import io.github.jd2005l.budgetcopilot.money.safeToSpend
 import io.github.jd2005l.budgetcopilot.money.withoutNumbers
 import java.io.IOException
 import java.time.LocalDate
@@ -51,8 +50,13 @@ val HOW_TO_ANSWER = """
 
 fun moneyFacts(data: MoneyData, today: LocalDate): String {
     val f = data.figures(today)
-    val number = f.outlook?.takeIf { data.plan.ready }?.let { numberFacts(it, f.found.filter { r -> data.plan.said[r.key]?.off != true }) }
-    return listOfNotNull(accountFacts(data, today), number).joinToString("\n")
+    val number = f.outlook?.takeIf { data.plan.ready }?.let { numberFacts(it, data.counted(f.found)) }
+    return listOfNotNull(accountFacts(data, today), number, goalFacts(data)).joinToString("\n")
+}
+
+private fun goalFacts(data: MoneyData): String? = data.goals.takeIf { it.isNotEmpty() }?.joinToString("\n", "Saving for:\n") { g ->
+    "${withoutNumbers(g.name)}: ${Cents(g.saved).asExact()} of ${Cents(g.target).asExact()}, " +
+        (if (g.paused) "paused" else "${Cents(g.each).asExact()} more each payday") + (g.by?.let { ", wanted by ${LocalDate.ofEpochDay(it)}" } ?: "")
 }
 
 private fun accountFacts(data: MoneyData, today: LocalDate): String = facts(
@@ -63,18 +67,8 @@ private fun accountFacts(data: MoneyData, today: LocalDate): String = facts(
 )
 
 /** The made-up person's figures, matching what the screens show. */
-fun demoFacts(today: LocalDate): String {
-    val p = Demo.position(today)
-    val s = safeToSpend(p, today)
-    return """
-        These figures are made up, for looking around the app. Answer as if they were real, and say once that they are made up.
-        Today is $today. Amounts are in Canadian dollars.
-        Safe to spend: about ${s.perDay.asExact()} a day until payday on ${p.nextPayday}, ${s.total.asExact()} in total. That is chequing, less the credit card, bills before payday, savings and a cushion.
-        Chequing: ${p.chequing.asExact()}. Owed on the credit card: ${p.visaOwed.asExact()}. Set aside for savings: ${p.setAsideForGoals.asExact()}. Cushion: ${p.cushion.asExact()}.
-        Usual pay: ${Demo.pay.asExact()}.
-        Bills: ${p.bills.joinToString { "${it.name} ${it.amount.asExact()} on ${it.due}" }}.
-    """.trimIndent()
-}
+fun demoFacts(data: MoneyData, today: LocalDate): String =
+    "These figures are made up, for looking around the app. Answer as if they were real, and say once that they are made up.\n" + moneyFacts(data, today)
 
 /** The conversation on the Ask tab, in an encrypted file on this phone. */
 class Chat(ctx: Context, private val gpt: ChatGpt) {

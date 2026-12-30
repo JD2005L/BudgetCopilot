@@ -1,6 +1,7 @@
 package io.github.jd2005l.budgetcopilot.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -18,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -69,9 +73,11 @@ private fun String.capital() = replaceFirstChar { it.uppercase() }
 /** An estimate says that it is one. */
 fun Regular.about() = if (varies) "About ${estimate.asDollars()}" else estimate.asDollars()
 
+class NumberActions(val onRegular: (String) -> Unit, val onAfford: () -> Unit, val onGoals: () -> Unit)
+
 /** The number worked out from someone's own transactions, and what it rests on. */
 @Composable
-fun RealNumber(o: Outlook, today: LocalDate, onRegular: (String) -> Unit) {
+fun RealNumber(o: Outlook, today: LocalDate, goals: Boolean, a: NumberActions) {
     val payday = o.payday
     val due = payday != null && payday.day <= today
     Hero(
@@ -88,6 +94,16 @@ fun RealNumber(o: Outlook, today: LocalDate, onRegular: (String) -> Unit) {
         "That's with every bill paid on its day and pay on the low side. Look through Bills first, in case something there isn't right.",
         Look.colors.press,
     )
+    if (o.isShort && goals) Group { OpenRow("Your goals can wait", if (o.saved > Cents.ZERO) "${o.saved.asDollars()} is set aside in chequing. Take some back, or pause them." else "Pause them until this has passed.", a.onGoals) }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(18.dp)).background(Look.colors.card)
+            .clickable(role = Role.Button, onClick = a.onAfford).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(Icons.ask, null, Modifier.size(20.dp), tint = Look.colors.onChosen)
+        Text("Can I afford this?", style = Type.strong, modifier = Modifier.weight(1f))
+        Icon(Icons.next, null, Modifier.size(18.dp), tint = Look.colors.quiet)
+    }
     val bill = o.bills.firstOrNull()
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (bill != null) FactBlock(Icons.bills, bill.amount.asDollars(), bill.regular.name, "${bill.whenDue(o, today)}. Set aside.", Look.colors.bill, Modifier.weight(1f))
@@ -103,7 +119,7 @@ fun RealNumber(o: Outlook, today: LocalDate, onRegular: (String) -> Unit) {
         "It goes toward what comes after payday. The biggest is ${held.regular.name}, ${held.regular.about().replaceFirstChar { it.lowercase() }} on ${held.day.format(brief)}.",
         Look.colors.bill,
     )
-    o.news.take(2).forEach { NewsNote(it, today, onRegular) }
+    o.news.take(2).forEach { NewsNote(it, today, a.onRegular) }
     if (ChronoUnit.DAYS.between(o.knownTo, today) > 3) Text(
         "Worked out from what the bank showed on ${o.knownTo.format(brief)}. Newer transactions make it exact.",
         Modifier.padding(horizontal = 6.dp), style = Type.small, color = Look.colors.quiet,
@@ -204,7 +220,9 @@ fun <T> Pick(choices: List<T>, now: T?, label: (T) -> String, onPick: (T) -> Uni
 fun readTyped(text: String): Long? = text.replace(Regex("[$,\\s]"), "").takeIf { it.matches(Regex("-?\\d{1,7}(\\.\\d{0,2})?")) }?.toBigDecimal()?.movePointRight(2)?.toLong()
 
 @Composable
-fun AmountField(label: String, start: String, onChange: (String) -> Unit) {
+fun AmountField(label: String, start: String, focus: Boolean = false, onChange: (String) -> Unit) {
+    val first = remember { FocusRequester() }
+    if (focus) LaunchedEffect(Unit) { first.requestFocus() }
     var words by remember { mutableStateOf(start) }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Look.colors.card).padding(horizontal = 20.dp, vertical = 18.dp),
@@ -217,7 +235,7 @@ fun AmountField(label: String, start: String, onChange: (String) -> Unit) {
                 words = it.take(12)
                 onChange(words)
             },
-            Modifier.fillMaxWidth().semantics { contentDescription = label },
+            Modifier.fillMaxWidth().focusRequester(first).semantics { contentDescription = label },
             singleLine = true,
             textStyle = Type.figure.copy(color = Look.colors.ink),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

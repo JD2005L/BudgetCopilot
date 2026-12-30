@@ -14,8 +14,11 @@ import io.github.jd2005l.budgetcopilot.money.Outlook
 import io.github.jd2005l.budgetcopilot.money.Pot
 import io.github.jd2005l.budgetcopilot.money.Regular
 import io.github.jd2005l.budgetcopilot.money.Rhythm
+import io.github.jd2005l.budgetcopilot.money.Saving
+import io.github.jd2005l.budgetcopilot.money.mainPay
 import io.github.jd2005l.budgetcopilot.money.merge
 import io.github.jd2005l.budgetcopilot.money.outlook
+import io.github.jd2005l.budgetcopilot.money.paydays
 import io.github.jd2005l.budgetcopilot.money.regulars
 import java.time.LocalDate
 import kotlinx.serialization.SerialName
@@ -49,6 +52,25 @@ data class Said(val off: Boolean = false, val rhythm: Rhythm? = null, val name: 
 @Serializable
 data class Plan(val ready: Boolean = false, val cushion: Long = 100_00, val said: Map<String, Said> = emptyMap())
 
+/** Something being saved for. What is [kept] is still in chequing; what is [moved] isn't. */
+@Serializable
+data class Goal(
+    val id: String = "",
+    val name: String = "",
+    val target: Long = 0,
+    /** Null when there is no rush. */
+    val by: Long? = null,
+    val each: Long = 0,
+    val kept: Long = 0,
+    val moved: Long = 0,
+    /** Paydays through this day have been counted. */
+    val counted: Long = 0,
+    val paused: Boolean = false,
+) {
+    val saved get() = kept + moved
+    val left get() = maxOf(0, target - saved)
+}
+
 @Serializable
 data class Alert(val at: Long, val title: String, val text: String)
 
@@ -64,6 +86,11 @@ data class MoneyData(
     val alerts: List<Alert> = emptyList(),
     val check: Check = Check(),
     val plan: Plan = Plan(),
+    val goals: List<Goal> = emptyList(),
+    /** A goal that is still being set up. */
+    val draft: Goal? = null,
+    /** What there has been a reminder for, and when. */
+    val told: Map<String, Long> = emptyMap(),
 ) {
     val isEmpty get() = this == MoneyData()
     val hasEntries get() = accounts.any { it.entries.isNotEmpty() }
@@ -147,11 +174,42 @@ fun MoneyData.unknown(): List<Account> = accounts.filter { (it.kind == Kind.CHEQ
 /** What the screens show: everything regular that was found, what is left after someone's corrections, and the number. */
 class Figures(val found: List<Regular>, val outlook: Outlook?)
 
-fun MoneyData.figures(today: LocalDate): Figures {
+fun MoneyData.figures(today: LocalDate, spend: Cents = Cents.ZERO, on: LocalDate = today): Figures {
     val pots = pots()
     val found = regulars(pots, plan.said.mapValues { Choice(rhythm = it.value.rhythm) })
         .map { r -> r.copy(name = plan.said[r.key]?.name ?: tidy(r.name)) }
-    return Figures(found, outlook(pots, found.filter { plan.said[it.key]?.off != true }, Cents(plan.cushion), today))
+    val savings = goals.map { Saving(Cents(it.kept), Cents(if (it.paused) 0 else it.each), Cents(it.left)) }
+    return Figures(found, outlook(pots, counted(found), Cents(plan.cushion), today, savings, spend, on))
+}
+
+/** Without the ones someone has said no to. */
+fun MoneyData.counted(found: List<Regular>) = found.filter { plan.said[it.key]?.off != true }
+
+/** The pay that goals grow with. */
+fun MoneyData.goalPay(today: LocalDate): Regular? = mainPay(counted(figures(today).found))
+
+/** Every goal with what the paydays since have added to it. */
+fun MoneyData.settled(today: LocalDate): MoneyData {
+    if (goals.isEmpty()) return this
+    val pay = goalPay(today)
+    val now = today.toEpochDay()
+    val next = goals.map { g ->
+        val since = if (pay != null) pay.seen.map { it.date.toEpochDay() }.filter { it > g.counted }
+        else paydays(null, LocalDate.ofEpochDay(g.counted), today).map { it.toEpochDay() }
+        if (since.isEmpty()) g
+        else g.copy(kept = g.kept + if (g.paused) 0 else minOf(g.left, g.each * since.size), counted = minOf(now, since.max()))
+    }
+    return if (next == goals) this else copy(goals = next)
+}
+
+fun MoneyData.goal(id: String, how: (Goal) -> Goal) = copy(goals = goals.map { if (it.id == id) how(it) else it })
+
+/** The goal being set up joins the others, or takes the place of the one it was made from. */
+fun MoneyData.withDraft(today: LocalDate): MoneyData {
+    val d = draft ?: return this
+    if (goals.any { it.id == d.id }) return goal(d.id) { d }.copy(draft = null)
+    val id = "goal-${(1..99).first { n -> goals.none { it.id == "goal-$n" } }}"
+    return copy(goals = goals + d.copy(id = id, counted = (goalPay(today)?.seen?.last()?.date ?: today).toEpochDay()), draft = null)
 }
 
 /** A name without the reference numbers a bank puts in it, and without its capitals. */
@@ -168,22 +226,27 @@ fun MoneyData.balanceIs(id: String, cents: Long, today: LocalDate) =
     copy(accounts = accounts.map { if (it.id == id) it.copy(balance = cents, balanceDay = today.toEpochDay()) else it })
 
 /** Everything about money, in one encrypted file. If it can't be opened, the bank still has all of it. */
-class Money(ctx: Context) {
-    private val file = Sealed(ctx, "money", MoneyData.serializer())
+class Money private constructor(private val file: Sealed<MoneyData>?, start: MoneyData) {
+    constructor(ctx: Context) : this(Sealed(ctx, "money", MoneyData.serializer()))
+    private constructor(file: Sealed<MoneyData>) : this(file, file.read()?.upToDate() ?: MoneyData())
 
-    var data by mutableStateOf(file.read()?.upToDate() ?: MoneyData())
+    /** Made-up money: it behaves the same, and is gone when the app closes. */
+    constructor(practice: MoneyData) : this(null, practice)
+
+    var data by mutableStateOf(start)
         private set
 
     @Synchronized
     fun change(how: (MoneyData) -> MoneyData) {
-        val next = how(data)
-        file.write(next)
+        val next = how(data).settled(LocalDate.now())
+        if (next == data) return
+        file?.write(next)
         data = next
     }
 
     @Synchronized
     fun forget() {
-        file.delete()
+        file?.delete()
         data = MoneyData()
     }
 }

@@ -1,0 +1,9 @@
+Colors are at the top of Settings now, one tap each. There are three new sets: Blossom, Lavender and Sunset.
+You can keep the app light or dark, whatever your phone does. The app also opens in your colors.
+Goals are here. Say what you're saving for, and a little is held back each payday, so your number is still yours to spend.
+"Can I afford this?" is under your number. Type a price and it tells you yes, that it gets tight, or when it would fit.
+Reminders, one a day at most: payday, a bill coming up, or time for newer transactions. They never show an amount or a name, and each can be turned off in Settings.
+Made-up numbers work on every screen now, so you can try goals and the rest before using your own.
+Fixed: after a first import, made-up numbers stayed on and hid the real ones.
+If you connected ChatGPT, your goals are sent along with a question too.
+No phone permissions or internet addresses were added.
