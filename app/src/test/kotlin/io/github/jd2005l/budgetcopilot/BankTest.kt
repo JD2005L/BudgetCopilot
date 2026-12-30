@@ -1,5 +1,10 @@
 package io.github.jd2005l.budgetcopilot
 
+import io.github.jd2005l.budgetcopilot.ai.moneyFacts
+import io.github.jd2005l.budgetcopilot.bank.Account
+import io.github.jd2005l.budgetcopilot.bank.Plan
+import io.github.jd2005l.budgetcopilot.bank.SavedEntry
+import io.github.jd2005l.budgetcopilot.bank.figures
 import io.github.jd2005l.budgetcopilot.bank.Alert
 import io.github.jd2005l.budgetcopilot.bank.Check
 import io.github.jd2005l.budgetcopilot.bank.MoneyData
@@ -8,6 +13,7 @@ import io.github.jd2005l.budgetcopilot.bank.alreadyIn
 import io.github.jd2005l.budgetcopilot.bank.place
 import io.github.jd2005l.budgetcopilot.bank.visitSteps
 import io.github.jd2005l.budgetcopilot.bank.withSpace
+import io.github.jd2005l.budgetcopilot.money.asExact
 import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.Entry
 import io.github.jd2005l.budgetcopilot.money.Statement
@@ -94,5 +100,18 @@ class BankTest {
         val steps = visitSteps(three.accounts)
         assertEquals(listOf("SIGN_IN", "OPEN CHEQUING-1", "CSV CHEQUING-1", "OFX CHEQUING-1", "OPEN CHEQUING-2", "CSV CHEQUING-2"), steps.map { it.key }.take(6))
         assertEquals(10, steps.size)
+    }
+
+    @Test fun chatGptIsToldTheNumberOnTheScreen() {
+        val today = LocalDate.of(2030, 3, 5)
+        fun e(on: LocalDate, cents: Long, name: String) = SavedEntry(on.toEpochDay(), cents, name)
+        val entries = (0L..3).map { e(LocalDate.of(2030, 1, 18).plusWeeks(2 * it), 140_000 + it * 700, "PAY 12345678") } + (0L..2).map { e(LocalDate.of(2030, 1, 1).plusMonths(it), -90_000, "RENT") }
+        val a = Account(entries, 80_000, today.toEpochDay(), "CHEQUING-1", Kind.CHEQUING, "Chequing")
+        val data = MoneyData(accounts = listOf(a))
+        assertTrue("not before the questions are answered", "Safe to spend" !in moneyFacts(data, today))
+        val ready = data.copy(plan = Plan(ready = true))
+        val told = moneyFacts(ready, today)
+        assertTrue(told, "Safe to spend: ${ready.figures(today).outlook!!.perDay.asExact()} a day until pay expected 2030-03-15" in told)
+        assertTrue("12345678" !in told)
     }
 }
