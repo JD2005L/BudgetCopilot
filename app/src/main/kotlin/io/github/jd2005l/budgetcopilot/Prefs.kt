@@ -44,6 +44,9 @@ class Prefs(ctx: Context) {
     /** The chosen set of colours, by name. See [io.github.jd2005l.budgetcopilot.ui.Colours]. */
     var colours by Text("colours")
 
+    /** Light, dark or like the phone. See [io.github.jd2005l.budgetcopilot.ui.Shade]. */
+    var shade by Text("shade")
+
     /** The guide that was left partway, as "guide/step". */
     var openGuide by Text("open_guide")
 

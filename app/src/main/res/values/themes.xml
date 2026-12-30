@@ -10,4 +10,32 @@
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
     </style>
+    <!-- What shows while the app opens, one for each set of colours (ui/Theme.kt). -->
+    <style name="Opening" parent="Theme.BudgetCopilot">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+    <style name="Opening.Bold">
+        <item name="android:windowSplashScreenBackground">#2B3FD9</item>
+    </style>
+    <style name="Opening.Peony">
+        <item name="android:windowSplashScreenBackground">#B3246B</item>
+    </style>
+    <style name="Opening.Blossom">
+        <item name="android:windowSplashScreenBackground">#A83A66</item>
+    </style>
+    <style name="Opening.Lavender">
+        <item name="android:windowSplashScreenBackground">#5A3FA6</item>
+    </style>
+    <style name="Opening.Sunset">
+        <item name="android:windowSplashScreenBackground">#7A2453</item>
+    </style>
+    <style name="Opening.Lagoon">
+        <item name="android:windowSplashScreenBackground">#0B6470</item>
+    </style>
+    <style name="Opening.Orchard">
+        <item name="android:windowSplashScreenBackground">#22633B</item>
+    </style>
+    <style name="Opening.Pebble">
+        <item name="android:windowSplashScreenBackground">#44546A</item>
+    </style>
 </resources>

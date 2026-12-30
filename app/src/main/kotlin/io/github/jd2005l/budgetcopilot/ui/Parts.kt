@@ -23,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -138,8 +137,8 @@ fun SwitchRow(title: String, text: String?, on: Boolean, onChange: (Boolean) -> 
             on,
             onCheckedChange = null,
             colors = SwitchDefaults.colors(
-                checkedTrackColor = Look.colors.main.fill,
-                checkedThumbColor = Color.White,
+                checkedTrackColor = Look.colors.onChosen,
+                checkedThumbColor = Look.colors.ground,
                 uncheckedTrackColor = Look.colors.ground,
                 uncheckedThumbColor = Look.colors.quiet,
                 uncheckedBorderColor = Look.colors.quiet,

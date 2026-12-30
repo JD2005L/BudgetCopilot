@@ -78,7 +78,7 @@ private fun WhoPicture() {
 }
 
 /** What this app does, who can see what, and the lock. */
-fun welcomeGuide(prefs: Prefs, askForNudges: suspend () -> Boolean) = Guide(
+fun welcomeGuide(prefs: Prefs, askForNudges: suspend () -> Boolean, onColour: (Colours) -> Unit) = Guide(
     WELCOME,
     "the welcome",
     listOf(
@@ -154,7 +154,7 @@ fun welcomeGuide(prefs: Prefs, askForNudges: suspend () -> Boolean) = Guide(
             Block.IN,
             { "Pick your colors." },
             { "Tap a set to put it on. You can change it later in Settings." },
-            { ColourChoices(Colours.of(prefs.colours)) { prefs.colours = it.name } },
+            { ColourChoices(Colours.of(prefs.colours), onColour) },
             { "Next" },
             wordsFirst = true,
             help = Help(

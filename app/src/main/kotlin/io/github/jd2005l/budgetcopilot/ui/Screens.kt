@@ -84,6 +84,7 @@ class SettingsActions(
     val onBank: () -> Unit,
     val onWho: () -> Unit,
     val onColours: () -> Unit,
+    val onColour: (Colours) -> Unit,
     val onChatGpt: () -> Unit,
     val onWelcome: () -> Unit,
     val onSource: () -> Unit,
@@ -92,6 +93,7 @@ class SettingsActions(
 @Composable
 fun SettingsScreen(lock: Boolean, demo: Boolean, motion: Boolean, looks: Boolean, hasBank: Boolean, colours: Colours, chatGpt: SignIn, updateLine: String, updateReady: Boolean, a: SettingsActions) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Swatches(colours, a.onColour, a.onColours)
         Group { OpenRow(if (hasBank) "Your Scotiabank transactions" else "Import from Scotiabank", if (hasBank) "See them, or get newer ones" else "Bring in your transactions, step by step", a.onBank)
             OpenRow("ChatGPT", if (chatGpt.refresh != null) "Connected" + (chatGpt.email?.let { ": $it" } ?: "") else "Ask about your money, with your own plan", a.onChatGpt)
         }
@@ -101,7 +103,6 @@ fun SettingsScreen(lock: Boolean, demo: Boolean, motion: Boolean, looks: Boolean
         }
         Group {
             SwitchRow("Made-up numbers", "Look around without real money showing", demo, a.onDemo)
-            OpenRow("Colors", colours.label, a.onColours)
             SwitchRow("Movement", "Screens slide when they change", motion, a.onMotion)
             OpenRow("Welcome guide", "Go through it again", a.onWelcome)
         }

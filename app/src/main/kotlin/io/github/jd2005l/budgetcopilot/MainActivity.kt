@@ -1,6 +1,7 @@
 package io.github.jd2005l.budgetcopilot
 
 import android.Manifest
+import android.app.UiModeManager
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
@@ -45,7 +46,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import java.time.LocalDate
@@ -108,6 +112,7 @@ import io.github.jd2005l.budgetcopilot.ui.Look
 import io.github.jd2005l.budgetcopilot.ui.ResultsScreen
 import io.github.jd2005l.budgetcopilot.ui.ScreenTitle
 import io.github.jd2005l.budgetcopilot.ui.SettingsActions
+import io.github.jd2005l.budgetcopilot.ui.Shade
 import io.github.jd2005l.budgetcopilot.ui.SettingsScreen
 import io.github.jd2005l.budgetcopilot.ui.Type
 import io.github.jd2005l.budgetcopilot.ui.WhoScreen
@@ -129,6 +134,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        openIn(Colours.of(app.prefs.colours))
         if (savedInstanceState == null) open = intent.getStringExtra(Nudges.EXTRA_OPEN)
         // First run opens the welcome; after that a guide only opens when it's asked for.
         running = if (savedInstanceState != null) savedInstanceState.getString(RUNNING)
@@ -140,6 +146,24 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** The moment before the first screen, while Android opens the app, is in the chosen colours too. */
+    private fun openIn(set: Colours) {
+        splashScreen.setSplashScreenTheme(set.opening)
+        val now = if (resources.configuration.isNightModeActive) set.night else set.day
+        window.setBackgroundDrawable(now.ground.toArgb().toDrawable())
+    }
+
+    private fun pick(set: Colours) {
+        app.prefs.colours = set.name
+        openIn(set)
+    }
+
+    /** Light, dark or like the phone. Android keeps it for this app, and applies it everywhere. */
+    private fun shade(to: Shade) {
+        app.prefs.shade = to.name
+        getSystemService(UiModeManager::class.java).setApplicationNightMode(to.mode)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -178,7 +202,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun guide(id: String): Guide? = when (id) {
-        WELCOME -> welcomeGuide(app.prefs, ::askForNudges)
+        WELCOME -> welcomeGuide(app.prefs, ::askForNudges, ::pick)
         UPDATE -> updateGuide(app.updates, app.reviews, app.chatGpt) {
             afterChatGpt = UPDATE
             running = CHATGPT
@@ -200,11 +224,12 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun LockScreen() {
         val scope = rememberCoroutineScope()
-        // White clock and battery on the block, whatever the theme.
-        DisposableEffect(Unit) {
+        // The clock and battery sit on the block, so they follow its colour and not the theme.
+        val light = Look.colors.main.fill.luminance() > 0.4f
+        DisposableEffect(light) {
             val bars = WindowCompat.getInsetsController(window, window.decorView)
             val before = bars.isAppearanceLightStatusBars
-            bars.isAppearanceLightStatusBars = false
+            bars.isAppearanceLightStatusBars = light
             onDispose { bars.isAppearanceLightStatusBars = before }
         }
         fun ask() = scope.launch {
@@ -392,6 +417,7 @@ class MainActivity : ComponentActivity() {
                                 onBank = { pages = pages + Page.BANK },
                                 onChatGpt = { pages = pages + Page.CHATGPT },
                                 onColours = { pages = pages + Page.COLOURS },
+                                onColour = ::pick,
                                 onWho = { pages = pages + Page.WHO },
                                 onWelcome = {
                                     start(WELCOME)
@@ -421,7 +447,7 @@ class MainActivity : ComponentActivity() {
                         Page.ACCOUNTS -> AccountsScreen(money)
                         Page.REGULAR -> RegularScreen(money, regular, figures, today) { pages = pages.dropLast(1) }
                         Page.MISSING -> MissingScreen(money, figures, ::openRegular)
-                        Page.COLOURS -> ColoursScreen(Colours.of(prefs.colours)) { prefs.colours = it.name }
+                        Page.COLOURS -> ColoursScreen(Colours.of(prefs.colours), Shade.of(prefs.shade), ::pick, ::shade)
                         Page.RESULTS -> ResultsScreen(money.data, ::share)
                         null -> when (tab) {
                             Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, figures.outlook?.takeIf { money.data.plan.ready && money.data.hasEntries }, { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }, ::openRegular, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true })

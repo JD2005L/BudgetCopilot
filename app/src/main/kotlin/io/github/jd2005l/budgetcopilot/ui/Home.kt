@@ -151,7 +151,7 @@ private fun BankLine(b: BankCard) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(Icons.down, null, Modifier.size(18.dp), tint = Look.colors.press.fill)
+        Icon(Icons.down, null, Modifier.size(18.dp), tint = Look.colors.bill.fill)
         Text(b.button, style = Type.strong, color = c.on, modifier = Modifier.weight(1f))
         Icon(Icons.next, null, Modifier.size(18.dp), tint = c.soft)
     }

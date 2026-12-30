@@ -172,7 +172,7 @@ private fun StepLine(at: Int, of: Int, modifier: Modifier) {
             repeat(of) {
                 Box(
                     Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp))
-                        .background(if (it <= at) Look.colors.main.fill else Look.colors.line),
+                        .background(if (it <= at) Look.colors.onChosen else Look.colors.line),
                 )
             }
         }
