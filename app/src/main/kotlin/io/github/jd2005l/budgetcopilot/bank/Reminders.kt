@@ -18,7 +18,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 
 /** What a reminder can be about. Each can be turned off by itself. */
-enum class About { CARD, PAYDAY, UNUSED, BILL, WEEK, NEWER }
+enum class About { CARD, PAYDAY, UNUSED, EVENT, BILL, WEEK, NEWER }
 
 /** One reminder. [key] keeps it from coming twice. */
 data class Reminder(val about: About, val key: String, /** False when money is short: then nothing should say that it is taken care of. */ val covered: Boolean = true)
@@ -40,6 +40,9 @@ fun reminder(data: MoneyData, today: LocalDate, wanted: Set<About>): Reminder? {
     val unused = o.bills.firstOrNull { e ->
         data.plan.said[e.regular.key]?.unused == true && e.day in today.plusDays(1)..today.plusDays(5) && "unused ${e.regular.key} ${e.day}" !in data.told
     }?.let { Reminder(About.UNUSED, "unused ${it.regular.key} ${it.day}") }
+    val event = data.goals.firstOrNull { g ->
+        (g.sort == Sort.DAY || g.sort == Sort.EVENT) && g.by != null && g.by - now in 1..14 && "event ${g.id} ${g.by}" !in data.told
+    }?.let { Reminder(About.EVENT, "event ${it.id} ${it.by}") }
     val week = Reminder(About.WEEK, "week $today").takeIf { today.dayOfWeek == DayOfWeek.SUNDAY && weekIsDue(data, today) }
     val pay = o.pay.firstOrNull { it.day == today }?.let { Reminder(About.PAYDAY, "pay $today") }
     val bill = o.bills.firstOrNull { e ->
@@ -51,7 +54,7 @@ fun reminder(data: MoneyData, today: LocalDate, wanted: Set<About>): Reminder? {
     val newer = Reminder(About.NEWER, "newer $today").takeIf {
         now - o.knownTo.toEpochDay() > STALE && asked.size < TRIES && asked.all { now - it > STALE }
     }
-    return listOfNotNull(card, pay, unused, bill, week, newer).firstOrNull { it.about in wanted }
+    return listOfNotNull(card, pay, unused, event, bill, week, newer).firstOrNull { it.about in wanted }
 }
 
 /** [data] with a reminder given. Old ones are forgotten. */

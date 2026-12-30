@@ -95,6 +95,7 @@ fun RemindersScreen(prefs: Prefs, allowed: Boolean, onAllow: () -> Unit) {
             SwitchRow("A bill is coming up", "One or two days before, for bills of $50 or more", prefs.remindBills) { prefs.remindBills = it }
             SwitchRow("A card has to be paid", "A few days before, if no payment has come in", prefs.remindCards) { prefs.remindCards = it }
             SwitchRow("Something you don't use renews", "While there's time to cancel it", prefs.remindUnused) { prefs.remindUnused = it }
+            SwitchRow("A day you're saving for", "Two weeks before a birthday or an event", prefs.remindEvents) { prefs.remindEvents = it }
             SwitchRow("Your week", "On Sunday, about two minutes", prefs.remindWeek) { prefs.remindWeek = it }
             SwitchRow("Time for newer transactions", "When the last ones are more than 5 days old", prefs.remindNewer) { prefs.remindNewer = it }
         }
@@ -136,7 +137,7 @@ fun WhoScreen(lock: Boolean, looks: Boolean, bank: Boolean, alerts: Boolean, cha
         ),
         Viewer(
             "OpenAI, which runs ChatGPT",
-            if (chatGpt) "Each question you send, with your balances, savings goals and the last four months of transactions, but no account numbers. Before an update, the app's public source. It also knows which ChatGPT account it is."
+            if (chatGpt) "Each question you send, with your balances, savings goals, TFSA and the last four months of transactions, but no account numbers. Before an update, the app's public source. It also knows which ChatGPT account it is."
             else "Nothing. ChatGPT isn't connected.",
             if (chatGpt) "Sign out in Settings, under ChatGPT." else null,
         ),

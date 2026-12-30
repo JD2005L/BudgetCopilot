@@ -25,7 +25,7 @@ import org.junit.Test
 class GoalsTest {
     private val today = LocalDate.of(2030, 3, 4)
     private val payday = Demo.payday(today)
-    private val data = Demo.data(today)
+    private val data = Demo.data(today, more = false)
     private fun d(n: Long) = Cents.dollars(n)
 
     /** The same money once pay has come in on [on]. */

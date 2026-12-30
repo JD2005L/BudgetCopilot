@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -146,8 +147,12 @@ fun weekGuide(money: Money, onNewer: () -> Unit): Guide {
 }
 
 @Composable
-private fun Big(figure: String, under: String, paint: Paint) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    Text(figure, style = Type.figure.copy(fontSize = Type.say.fontSize * 2.6f, lineHeight = Type.say.fontSize * 2.8f), color = paint.on)
+internal fun Big(figure: String, under: String, paint: Paint) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    // A long amount gets smaller instead of running on to a second line.
+    Text(
+        figure, style = Type.figure.copy(lineHeight = Type.say.fontSize * 2.8f), color = paint.on, maxLines = 1,
+        autoSize = TextAutoSize.StepBased(minFontSize = Type.name.fontSize, maxFontSize = Type.say.fontSize * 2.6f),
+    )
     Text(under, style = Type.lead, color = paint.on)
 }
 

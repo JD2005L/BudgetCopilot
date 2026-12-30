@@ -1,0 +1,9 @@
+Goals come in two groups now: what's coming up, and long term.
+Birthdays and holidays come back by themselves every year. The day after, saving for the next one starts.
+For an event or a trip, pick the day and what you'd like to spend. The app works out how much each payday needs to add, and says so if it won't be enough.
+Two weeks before a day you're saving for, you get a reminder. You can turn it off in Settings.
+Your TFSA has a place of its own: what it's worth, what went in and out, and how much you can still put in this year. It warns you when too much went in.
+Never had a TFSA? It works out your room from the year you were born. That year isn't kept.
+The 2027 limit of $7,500 is in, so January 1 is taken care of.
+If you connected ChatGPT, your TFSA's worth and room are sent along with a question too.
+No phone permissions or internet addresses were added.

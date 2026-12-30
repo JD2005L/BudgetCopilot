@@ -48,13 +48,14 @@ class Prefs(ctx: Context) {
 
     var remindCards by Flag("remind_cards", true)
     var remindUnused by Flag("remind_unused", true)
+    var remindEvents by Flag("remind_events", true)
     var remindWeek by Flag("remind_week", true)
 
     /** With the lock on, the widget keeps the number to itself unless this is on too. */
     var widgetShows by Flag("widget_shows", false)
 
     fun reminders(): Set<About> = setOfNotNull(
-        About.CARD.takeIf { remindCards }, About.UNUSED.takeIf { remindUnused }, About.WEEK.takeIf { remindWeek },
+        About.CARD.takeIf { remindCards }, About.UNUSED.takeIf { remindUnused }, About.WEEK.takeIf { remindWeek }, About.EVENT.takeIf { remindEvents },
         About.PAYDAY.takeIf { remindPayday }, About.BILL.takeIf { remindBills }, About.NEWER.takeIf { remindNewer },
     )
 

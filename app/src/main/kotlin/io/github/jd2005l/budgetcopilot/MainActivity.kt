@@ -62,6 +62,8 @@ import io.github.jd2005l.budgetcopilot.ai.moneyFacts
 import io.github.jd2005l.budgetcopilot.bank.FileActivity
 import io.github.jd2005l.budgetcopilot.bank.Goal
 import io.github.jd2005l.budgetcopilot.bank.PhoneSetting
+import io.github.jd2005l.budgetcopilot.bank.Sort
+import io.github.jd2005l.budgetcopilot.bank.Tfsa
 import io.github.jd2005l.budgetcopilot.bank.cardsDue
 import io.github.jd2005l.budgetcopilot.bank.figures
 import io.github.jd2005l.budgetcopilot.bank.unknown
@@ -89,6 +91,7 @@ import io.github.jd2005l.budgetcopilot.lock.Lock
 import io.github.jd2005l.budgetcopilot.lock.confirmItsYou
 import io.github.jd2005l.budgetcopilot.lock.phoneHasLock
 import io.github.jd2005l.budgetcopilot.ui.AccountsScreen
+import io.github.jd2005l.budgetcopilot.ui.AddGoalScreen
 import io.github.jd2005l.budgetcopilot.ui.AffordScreen
 import io.github.jd2005l.budgetcopilot.ui.AskActions
 import io.github.jd2005l.budgetcopilot.ui.AskFirst
@@ -284,7 +287,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), GOALS("Goals"), ASK("Ask") }
-    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Something missing"), AFFORD("Can I afford this?"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen") }
+    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Something missing"), AFFORD("Can I afford this?"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal") }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
@@ -325,7 +328,7 @@ class MainActivity : ComponentActivity() {
                 if (updates.ready != null) running = UPDATE else pages = listOf(Page.SETTINGS)
             }
             if (open == Nudges.OPEN_BANK) pages = listOf(Page.BANK)
-            if (open in listOf(Nudges.OPEN_BILLS, Nudges.OPEN_IMPORT, Nudges.OPEN_RENEWS, Nudges.OPEN_WEEK)) {
+            if (open in listOf(Nudges.OPEN_BILLS, Nudges.OPEN_IMPORT, Nudges.OPEN_RENEWS, Nudges.OPEN_WEEK, Nudges.OPEN_GOALS)) {
                 prefs.demo = false
                 pages = emptyList()
                 running = null
@@ -335,6 +338,7 @@ class MainActivity : ComponentActivity() {
                 tab = Tab.BILLS
                 pages = listOf(Page.RENEWS)
             }
+            if (open == Nudges.OPEN_GOALS) tab = Tab.GOALS
             if (open == Nudges.OPEN_WEEK) start(WEEK)
             if (open == Nudges.OPEN_IMPORT) { if (GuidePlace.read(prefs.openGuide)?.guide == BANK) running = BANK else start(BANK) }
             open = null
@@ -416,8 +420,8 @@ class MainActivity : ComponentActivity() {
             card = id
             pages = pages + Page.CARD
         }
-        fun newGoal(target: Long = 0) {
-            money.change { it.copy(draft = Goal(target = target)) }
+        fun newGoal(target: Long = 0, sort: Sort = Sort.THING, tfsa: Tfsa? = null) {
+            money.change { it.copy(draft = Goal(target = target, sort = sort, tfsa = tfsa, name = if (tfsa != null) "TFSA" else "")) }
             start(GOAL)
         }
         val page = pages.lastOrNull()
@@ -527,7 +531,8 @@ class MainActivity : ComponentActivity() {
                         Page.CARD -> CardScreen(money, card, today) { pages = pages.dropLast(1) }
                         Page.RENEWS -> SubscriptionsScreen(money.data, figures.found, today, ::openRegular)
                         Page.WIDGET -> WidgetScreen(widgetWords(app.money.data, today, prefs.lock && !prefs.widgetShows), widget, NumberWidget.canAdd(this@MainActivity), prefs.lock, prefs.widgetShows, { NumberWidget.add(this@MainActivity) }) { prefs.widgetShows = it; NumberWidget.refresh(this@MainActivity) }
-                        Page.AFFORD -> figures.outlook?.let { AffordScreen(money.data, it, today, ::newGoal) }
+                        Page.AFFORD -> figures.outlook?.let { AffordScreen(money.data, it, today) { price -> newGoal(price) } }
+                        Page.ADD -> AddGoalScreen(money.data.goals.any { it.tfsa != null }) { sort, tfsa -> newGoal(sort = sort, tfsa = tfsa) }
                         Page.GOAL -> GoalScreen(money, goal, today, { money.change { d -> d.copy(draft = d.goals.find { it.id == goal }) }; start(GOAL) }, { pages = pages.dropLast(1) })
                         Page.REMINDERS -> RemindersScreen(prefs, nudges) { scope.launch { nudges = askForNudges(); if (!nudges) openNudgeSetting() } }
                         null -> when (tab) {
@@ -535,7 +540,7 @@ class MainActivity : ComponentActivity() {
                             Tab.BILLS -> BillsScreen(bank, prefs.demo, { start(NUMBER) }) {
                                 RealBills(money.data, figures, today, ::openRegular, { pages = listOf(Page.MISSING) }, ::openCard) { pages = listOf(Page.RENEWS) }
                             }
-                            Tab.GOALS -> GoalsScreen(money.data, today, { newGoal() }) { goal = it; pages = listOf(Page.GOAL) }
+                            Tab.GOALS -> GoalsScreen(money.data, today, { pages = listOf(Page.ADD) }) { goal = it; pages = listOf(Page.GOAL) }
                             Tab.ASK -> AskFirst { start(CHATGPT) }
                         }
                     }

@@ -14,16 +14,21 @@ import io.github.jd2005l.budgetcopilot.money.Outlook
 import io.github.jd2005l.budgetcopilot.money.Pot
 import io.github.jd2005l.budgetcopilot.money.Regular
 import io.github.jd2005l.budgetcopilot.money.Rhythm
+import io.github.jd2005l.budgetcopilot.money.Room
 import io.github.jd2005l.budgetcopilot.money.Saving
+import io.github.jd2005l.budgetcopilot.money.tfsaRoom
 import io.github.jd2005l.budgetcopilot.money.Statement
 import io.github.jd2005l.budgetcopilot.money.cardDue
+import io.github.jd2005l.budgetcopilot.money.eachPayday
 import io.github.jd2005l.budgetcopilot.money.mainPay
 import io.github.jd2005l.budgetcopilot.money.merge
 import io.github.jd2005l.budgetcopilot.money.moves
 import io.github.jd2005l.budgetcopilot.money.outlook
 import io.github.jd2005l.budgetcopilot.money.paydays
 import io.github.jd2005l.budgetcopilot.money.regulars
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -57,7 +62,28 @@ data class Said(val off: Boolean = false, val rhythm: Rhythm? = null, val name: 
 @Serializable
 data class Plan(val ready: Boolean = false, val cushion: Long = 100_00, val said: Map<String, Said> = emptyMap())
 
-/** Something being saved for. What is [kept] is still in chequing; what is [moved] isn't. */
+/** The kinds of goals. They differ in the questions asked, and in what happens once the day is there. */
+@Serializable
+enum class Sort { THING, DAY, EVENT, LONG, TFSA }
+
+/** Put into the account, or taken out with a minus. */
+@Serializable
+data class Put(val day: Long, val amount: Long)
+
+/** What is known about someone's tax-free savings account. They say all of it: nothing here comes from the bank or the CRA. */
+@Serializable
+data class Tfsa(
+    /** On January 1 of [year]. Null when they don't know. */
+    val room: Long? = null,
+    val year: Int = 0,
+    val puts: List<Put> = emptyList(),
+    /** When someone last looked at what it is worth. */
+    val seen: Long? = null,
+    /** What it has made by itself, as far as that can be told. */
+    val grown: Long = 0,
+)
+
+/** Something being saved for. What is [kept] is still in chequing; what is [moved] isn't. For a TFSA, [moved] is what it is worth. */
 @Serializable
 data class Goal(
     val id: String = "",
@@ -71,9 +97,54 @@ data class Goal(
     /** Paydays through this day have been counted. */
     val counted: Long = 0,
     val paused: Boolean = false,
+    val sort: Sort = Sort.THING,
+    val tfsa: Tfsa? = null,
 ) {
     val saved get() = kept + moved
-    val left get() = maxOf(0, target - saved)
+
+    fun room(today: LocalDate): Room? = tfsa?.room?.let { r -> tfsaRoom(Cents(r), tfsa.year, tfsa.puts.map { LocalDate.ofEpochDay(it.day) to Cents(it.amount) }, today) }
+
+    /** What can still be set aside. For a TFSA that is never more than its room. */
+    fun left(today: LocalDate): Long {
+        val toGo = if (tfsa != null && target == 0L) NO_END else maxOf(0, target - saved)
+        return minOf(toGo, room(today)?.let { maxOf(0, it.left.value - kept) } ?: NO_END)
+    }
+}
+
+/** For a TFSA with nothing to reach: more than anyone's. */
+private const val NO_END = 1_000_000_00L
+
+/** Something went in or came out. What waits in chequing for it goes first. */
+fun Goal.put(cents: Long, today: LocalDate) = copy(
+    kept = if (cents > 0) maxOf(0, kept - cents) else kept,
+    moved = maxOf(0, moved + cents),
+    tfsa = tfsa?.copy(puts = tfsa.puts + Put(today.toEpochDay(), cents)),
+)
+
+/** Taken back: it was a mistake. */
+fun Goal.without(at: Int) = copy(moved = maxOf(0, moved - tfsa!!.puts[at].amount), tfsa = tfsa.copy(puts = tfsa.puts.filterIndexed { i, _ -> i != at }))
+
+/** What it is worth now. The difference is what it made by itself, once there was something to compare with. */
+fun Goal.worth(cents: Long, today: LocalDate) =
+    copy(moved = cents, tfsa = tfsa?.copy(seen = today.toEpochDay(), grown = if (tfsa.seen == null) 0 else tfsa.grown + cents - moved))
+
+/** Days that are the same for everyone, so nobody has to look them up. */
+fun knownDay(name: String, today: LocalDate): LocalDate? {
+    val find: (Int) -> LocalDate = when (name) {
+        "Christmas" -> { y -> LocalDate.of(y, 12, 25) }
+        "Mother's Day" -> { y -> LocalDate.of(y, 5, 1).with(TemporalAdjusters.dayOfWeekInMonth(2, DayOfWeek.SUNDAY)) }
+        "Father's Day" -> { y -> LocalDate.of(y, 6, 1).with(TemporalAdjusters.dayOfWeekInMonth(3, DayOfWeek.SUNDAY)) }
+        else -> return null
+    }
+    return find(today.year).takeIf { it > today } ?: find(today.year + 1)
+}
+
+/** The day has come and the money is spent. A day that comes back starts over for the next one. */
+fun Goal.spent(today: LocalDate, pay: Regular?): Goal {
+    val was = by?.let(LocalDate::ofEpochDay)
+    if (sort != Sort.DAY || was == null) return copy(kept = 0, moved = 0)
+    val next = knownDay(name, maxOf(was, today)) ?: generateSequence(was.plusYears(1)) { it.plusYears(1) }.first { it > today }
+    return copy(kept = 0, moved = 0, by = next.toEpochDay(), each = eachPayday(Cents(target), pay, today, next).value)
 }
 
 @Serializable
@@ -201,7 +272,7 @@ fun MoneyData.figures(today: LocalDate, spend: Cents = Cents.ZERO, on: LocalDate
     val pots = pots()
     val found = regulars(pots, plan.said.mapValues { Choice(rhythm = it.value.rhythm) })
         .map { r -> r.copy(name = plan.said[r.key]?.name ?: tidy(r.name)) }
-    val savings = goals.map { Saving(Cents(it.kept), Cents(if (it.paused) 0 else it.each), Cents(it.left)) }
+    val savings = goals.map { Saving(Cents(it.kept), Cents(if (it.paused) 0 else it.each), Cents(it.left(today))) }
     return Figures(found, outlook(pots, counted(found), Cents(plan.cushion), today, savings, spend, on))
 }
 
@@ -216,11 +287,13 @@ fun MoneyData.settled(today: LocalDate): MoneyData {
     if (goals.isEmpty()) return this
     val pay = goalPay(today)
     val now = today.toEpochDay()
-    val next = goals.map { g ->
+    val next = goals.map { was ->
+        // The day after, what was put away for it has been spent, and saving for the next one starts.
+        val g = if (was.sort == Sort.DAY && was.by != null && was.by < now) was.spent(today, pay) else was
         val since = if (pay != null) pay.seen.map { it.date.toEpochDay() }.filter { it > g.counted }
         else paydays(null, LocalDate.ofEpochDay(g.counted), today).map { it.toEpochDay() }
         if (since.isEmpty()) g
-        else g.copy(kept = g.kept + if (g.paused) 0 else minOf(g.left, g.each * since.size), counted = minOf(now, since.max()))
+        else g.copy(kept = g.kept + if (g.paused) 0 else minOf(g.left(today), g.each * since.size), counted = minOf(now, since.max()))
     }
     return if (next == goals) this else copy(goals = next)
 }

@@ -51,11 +51,12 @@ val HOW_TO_ANSWER = """
 fun moneyFacts(data: MoneyData, today: LocalDate): String {
     val f = data.figures(today)
     val number = f.outlook?.takeIf { data.plan.ready }?.let { numberFacts(it, data.counted(f.found)) }
-    return listOfNotNull(accountFacts(data, today), number, goalFacts(data)).joinToString("\n")
+    return listOfNotNull(accountFacts(data, today), number, goalFacts(data, today)).joinToString("\n")
 }
 
-private fun goalFacts(data: MoneyData): String? = data.goals.takeIf { it.isNotEmpty() }?.joinToString("\n", "Saving for:\n") { g ->
-    "${withoutNumbers(g.name)}: ${Cents(g.saved).asExact()} of ${Cents(g.target).asExact()}, " +
+private fun goalFacts(data: MoneyData, today: LocalDate): String? = data.goals.takeIf { it.isNotEmpty() }?.joinToString("\n", "Saving for:\n") { g ->
+    "${withoutNumbers(g.name)}: ${Cents(g.saved).asExact()}" + (if (g.target > 0) " of ${Cents(g.target).asExact()}, " else ", ") +
+        (g.tfsa?.let { t -> "a tax-free savings account" + (if (t.seen == null) " whose value isn't known" else "") + (g.room(today)?.let { ", room left this year ${it.left.asExact()}, January 1 adds ${it.january.asExact()}" } ?: ", room not known") + ", " } ?: "") +
         (if (g.paused) "paused" else "${Cents(g.each).asExact()} more each payday") + (g.by?.let { ", wanted by ${LocalDate.ofEpochDay(it)}" } ?: "")
 }
 

@@ -15,6 +15,10 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,7 +40,9 @@ import io.github.jd2005l.budgetcopilot.money.next
 import io.github.jd2005l.budgetcopilot.money.subscriptions
 import io.github.jd2005l.budgetcopilot.money.total
 import java.time.LocalDate
+import java.time.Month
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 
 private val monthDay = DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH)
@@ -93,6 +99,48 @@ fun CardRows(data: MoneyData, today: LocalDate, onCard: (String) -> Unit) {
     Group { cards.forEach { a -> OpenRow(a.name, data.dueLine(a, today)) { onCard(a.id) } } }
 }
 
+/** The days of a month, to tap one. */
+@Composable
+fun DayGrid(now: Int?, last: Int, onPick: (Int) -> Unit) = Tiles((1..last).toList(), 7, now, { "$it" }, onPick)
+
+/** Choices side by side in one card. */
+@Composable
+fun <T> Tiles(all: List<T>, across: Int, now: T?, label: (T) -> String, onPick: (T) -> Unit) = Column(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Look.colors.card).padding(10.dp).selectableGroup(),
+    verticalArrangement = Arrangement.spacedBy(4.dp),
+) {
+    all.chunked(across).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            row.forEach { d ->
+                val on = d == now
+                Box(
+                    Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(16.dp)).background(if (on) Look.colors.press.fill else Look.colors.card)
+                        .selectable(on, role = Role.RadioButton) { onPick(d) },
+                    contentAlignment = Alignment.Center,
+                ) { Text(label(d), style = Type.strong, color = if (on) Look.colors.press.on else Look.colors.ink) }
+            }
+            repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+/** A month and a day in the year ahead. */
+@Composable
+fun MonthDay(start: LocalDate?, today: LocalDate, onPick: (LocalDate) -> Unit) {
+    var month by remember(start) { mutableStateOf(start?.month) }
+    var day by remember(start) { mutableStateOf(start?.dayOfMonth) }
+    fun picked() {
+        val m = month ?: return
+        val d = day ?: return
+        fun on(year: Int) = LocalDate.of(year, m, 1).let { it.withDayOfMonth(minOf(d, it.lengthOfMonth())) }
+        onPick(on(today.year).takeIf { it > today } ?: on(today.year + 1))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Tiles(Month.entries.toList(), 4, month, { it.getDisplayName(TextStyle.SHORT, Locale.ENGLISH) }) { month = it; picked() }
+        month?.let { m -> DayGrid(day, m.maxLength()) { day = it; picked() } }
+    }
+}
+
 /** A month to tap a day in. */
 @Composable
 fun CardScreen(money: Money, id: String, today: LocalDate, onDone: () -> Unit) {
@@ -100,24 +148,7 @@ fun CardScreen(money: Money, id: String, today: LocalDate, onDone: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Which day of the month is ${a.name} due?", style = Type.say)
         Text("It's on the card's statement, as the payment due date. If it moves by a day or two, pick the earliest.", style = Type.body, color = Look.colors.quiet)
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Look.colors.card).padding(10.dp).selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            (1..31).chunked(7).forEach { week ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    week.forEach { d ->
-                        val on = a.dueDay == d
-                        Box(
-                            Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(16.dp)).background(if (on) Look.colors.press.fill else Look.colors.card)
-                                .selectable(on, role = Role.RadioButton) { set(money, id, d) },
-                            contentAlignment = Alignment.Center,
-                        ) { Text("$d", style = Type.strong, color = if (on) Look.colors.press.on else Look.colors.ink) }
-                    }
-                    repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
+        DayGrid(a.dueDay, 31) { set(money, id, it) }
         if (a.dueDay != null) {
             Text(money.data.dueLine(a, today) + " You'll get a reminder a few days before, unless a payment has come in.", Modifier.padding(horizontal = 6.dp), style = Type.body)
             QuietButton("Don't remind me about this card", { set(money, id, null) }, Modifier.fillMaxWidth())

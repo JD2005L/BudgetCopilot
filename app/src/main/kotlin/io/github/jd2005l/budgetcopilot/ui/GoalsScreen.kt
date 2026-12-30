@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,19 +29,24 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.jd2005l.budgetcopilot.bank.Goal
 import io.github.jd2005l.budgetcopilot.bank.Money
 import io.github.jd2005l.budgetcopilot.bank.MoneyData
+import io.github.jd2005l.budgetcopilot.bank.Sort
 import io.github.jd2005l.budgetcopilot.bank.figures
 import io.github.jd2005l.budgetcopilot.bank.goal
 import io.github.jd2005l.budgetcopilot.bank.goalPay
+import io.github.jd2005l.budgetcopilot.bank.spent
 import io.github.jd2005l.budgetcopilot.bank.withDraft
 import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.asDollars
 import io.github.jd2005l.budgetcopilot.money.doneBy
+import io.github.jd2005l.budgetcopilot.money.paydays
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 private val monthDay = DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH)
@@ -50,11 +56,36 @@ private fun LocalDate.about(today: LocalDate) = format(if (this < today.plusMont
 
 private fun Goal.paydayWord(data: MoneyData, today: LocalDate) = if (data.goalPay(today) == null) "month" else "payday"
 
-private fun Goal.plan(data: MoneyData, today: LocalDate): String = when {
-    left == 0L -> "You have all of it."
+/** "Friday", or "March 4, in 63 days". */
+private fun dayWords(on: LocalDate, today: LocalDate) =
+    ChronoUnit.DAYS.between(today, on).let { n -> if (n < 7) on.near(today).replaceFirstChar { it.uppercase() } else "${on.format(monthDay)}, in $n days" }
+
+/** What will be missing on the day, if nothing changes. */
+private fun Goal.short(data: MoneyData, today: LocalDate): Long =
+    if (paused) left(today) else maxOf(0, left(today) - each * paydays(data.goalPay(today), today, LocalDate.ofEpochDay(by!!)).size)
+
+internal fun Goal.plan(data: MoneyData, today: LocalDate): String = when {
+    tfsa != null -> when {
+        paused -> "Paused. Nothing is added for now."
+        target > 0 && saved >= target -> "You've reached it."
+        left(today) == 0L -> "This year's room is used up. January 1 brings more."
+        each == 0L -> "Nothing is set aside by itself."
+        else -> "${Cents(each).asDollars()} each ${paydayWord(data, today)}." +
+            (if (target > 0) doneBy(Cents(target - saved), Cents(each), data.goalPay(today), today)?.let { " At that pace, around ${it.about(today)}." } ?: "" else "")
+    }
+    (sort == Sort.DAY || sort == Sort.EVENT) && by != null -> {
+        val on = LocalDate.ofEpochDay(by)
+        if (on < today) "The day has passed. Tap to clear it away."
+        else dayWords(on, today) + ". " + when {
+            left(today) == 0L -> "You have all of it."
+            short(data, today) > 0 -> (if (paused) "Paused. " else "") + "About ${Cents(short(data, today)).asDollars()} short by then. Tap to set some aside now."
+            else -> "${Cents(each).asDollars()} each ${paydayWord(data, today)} gets you there."
+        }
+    }
+    left(today) == 0L -> "You have all of it."
     paused -> "Paused. Nothing is added for now."
     else -> "${Cents(each).asDollars()} each ${paydayWord(data, today)}." +
-        (doneBy(Cents(left), Cents(each), data.goalPay(today), today)?.let { " Done around ${it.about(today)}." } ?: "")
+        (doneBy(Cents(left(today)), Cents(each), data.goalPay(today), today)?.let { " Done around ${it.about(today)}." } ?: "")
 }
 
 @Composable
@@ -65,16 +96,16 @@ private fun Bar(of: Float, paint: Paint) {
 }
 
 @Composable
-private fun GoalBlock(g: Goal, plan: String, modifier: Modifier = Modifier) {
-    val paint = if (g.left == 0L) Look.colors.main else Look.colors.income
+fun GoalBlock(g: Goal, plan: String, modifier: Modifier = Modifier) {
+    val paint = if (g.target > 0 && g.saved >= g.target) Look.colors.main else Look.colors.income
     BlockCard(paint, modifier.fillMaxWidth().semantics(mergeDescendants = true) { }, corner = 32, padding = PaddingValues(24.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(g.name, style = Type.name, color = paint.on)
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(Cents(g.saved).asDollars(), style = Type.figure, color = paint.on)
-                Text("of ${Cents(g.target).asDollars()}", style = Type.strong, color = paint.soft, modifier = Modifier.padding(bottom = 4.dp))
+                Text(if (g.tfsa != null && g.tfsa.seen == null && g.saved == 0L) "Not known yet" else Cents(g.saved).asDollars(), style = Type.figure, color = paint.on)
+                if (g.target > 0) Text("of ${Cents(g.target).asDollars()}", style = Type.strong, color = paint.soft, modifier = Modifier.padding(bottom = 4.dp))
             }
-            Bar(g.saved.toFloat() / maxOf(1, g.target), paint)
+            if (g.target > 0) Bar(g.saved.toFloat() / maxOf(1, g.target), paint)
             Text(plan, style = Type.small, color = paint.soft)
         }
     }
@@ -94,7 +125,16 @@ fun GoalsScreen(data: MoneyData, today: LocalDate, onAdd: () -> Unit, onOpen: (S
             BigButton("Start a goal", onAdd)
             return@Column
         }
-        data.goals.forEach { g -> GoalBlock(g, g.plan(data, today), Modifier.clip(RoundedCornerShape(32.dp)).clickable(role = Role.Button) { onOpen(g.id) }) }
+        val (long, soon) = data.goals.partition { it.sort == Sort.LONG || it.sort == Sort.TFSA }
+        @Composable
+        fun part(title: String, list: List<Goal>) {
+            if (list.isEmpty()) return
+            if (long.isNotEmpty() && soon.isNotEmpty()) Text(title, style = Type.name)
+            list.forEach { g -> GoalBlock(g, g.plan(data, today), Modifier.clip(RoundedCornerShape(32.dp)).clickable(role = Role.Button) { onOpen(g.id) }) }
+        }
+        // What comes first is on top; what has no day comes last.
+        part("Coming up", soon.sortedBy { it.by ?: Long.MAX_VALUE })
+        part("Long term", long)
         val kept = data.goals.sumOf { it.kept }
         if (kept > 0) Text("${Cents(kept).asDollars()} of this is in your chequing account. Your number leaves it alone.", Modifier.padding(horizontal = 6.dp), style = Type.small, color = Look.colors.quiet)
         BigButton("Add a goal", onAdd)
@@ -104,13 +144,14 @@ fun GoalsScreen(data: MoneyData, today: LocalDate, onAdd: () -> Unit, onOpen: (S
 @Composable
 fun GoalScreen(money: Money, id: String, today: LocalDate, onChange: () -> Unit, onGone: () -> Unit) {
     val g = money.data.goals.find { it.id == id } ?: return
+    if (g.tfsa != null) return TfsaScreen(money, g, today, onChange, onGone)
     var words by remember { mutableStateOf("") }
     var said by remember { mutableStateOf<String?>(null) }
     var round by remember { mutableIntStateOf(0) }
     var sure by remember { mutableStateOf(false) }
     fun move(way: Int) {
         val cents = readTyped(words)?.takeIf { it > 0 }
-        val most = if (way > 0) g.left else g.saved
+        val most = if (way > 0) g.left(today) else g.saved
         said = when {
             cents == null -> "Type an amount first, like 20."
             most == 0L -> if (way > 0) "You have all of it already." else "There is nothing in it to take back yet."
@@ -137,10 +178,14 @@ fun GoalScreen(money: Money, id: String, today: LocalDate, onChange: () -> Unit,
             if (g.kept > 0) OpenRow("I moved it to my savings account", "${Cents(g.kept).asDollars()} is still in chequing. Tap once you've moved it.") {
                 money.change { d -> d.goal(id) { it.copy(kept = 0, moved = it.moved + it.kept) } }
             }
-            if (g.left > 0) SwitchRow("Pause", "Add nothing for now. What's in it stays.", g.paused) { on -> money.change { d -> d.goal(id) { it.copy(paused = on) } } }
+            if ((g.sort == Sort.DAY || g.sort == Sort.EVENT) && g.saved > 0) OpenRow(
+                "It's bought and paid for",
+                if (g.sort == Sort.DAY) "Tap once it shows in your transactions. Saving for next year starts by itself." else "Tap once it shows in your transactions, so that it isn't held back twice",
+            ) { money.change { d -> d.goal(id) { it.spent(today, d.goalPay(today)) } } }
+            if (g.left(today) > 0) SwitchRow("Pause", "Add nothing for now. What's in it stays.", g.paused) { on -> money.change { d -> d.goal(id) { it.copy(paused = on) } } }
             OpenRow("Change this goal", "Its name, amount, date or how much each payday", onChange)
             OpenRow(
-                if (sure) "Tap again to remove it" else if (g.left == 0L) "It's done, clear it away" else "Remove this goal",
+                if (sure) "Tap again to remove it" else if (g.left(today) == 0L || (g.sort == Sort.EVENT && g.by != null && g.by < today.toEpochDay())) "It's done, clear it away" else "Remove this goal",
                 if (g.kept > 0) "The ${Cents(g.kept).asDollars()} in chequing goes back into your number" else "Nothing else changes",
             ) {
                 if (!sure) sure = true else {
@@ -161,7 +206,10 @@ fun GoalEffect(data: MoneyData, draft: Goal, today: LocalDate) {
         val before = data.figures(today).outlook?.takeIf { data.plan.ready }
         val after = data.copy(draft = draft).withDraft(today).figures(today).outlook
         listOfNotNull(
-            doneBy(Cents(draft.left), Cents(draft.each), pay, today)?.let { "You'll have ${Cents(draft.target).asDollars()} around ${it.about(today)}." },
+            if (draft.target == 0L) null else doneBy(Cents(maxOf(0, draft.target - draft.saved)), Cents(draft.each), pay, today)?.let {
+                if (draft.sort != Sort.LONG && draft.sort != Sort.TFSA && draft.by != null && it.toEpochDay() > draft.by) "That's not all of it by ${LocalDate.ofEpochDay(draft.by).about(today)}. You can also set some aside right away, on its page."
+                else "You'll have ${Cents(draft.target).asDollars()} around ${it.about(today)}."
+            },
             if (before == null || after == null) null
             else if (after.isShort && !before.isShort) "That's more than your bills leave room for. Try less."
             else if (after.perDay.asDollars() == before.perDay.asDollars()) "Your number stays at ${before.perDay.asDollars()} a day for now."
@@ -172,13 +220,14 @@ fun GoalEffect(data: MoneyData, draft: Goal, today: LocalDate) {
 }
 
 @Composable
-fun WordField(label: String, value: String, hint: String, onChange: (String) -> Unit) {
+fun WordField(label: String, value: String, hint: String, digits: Boolean = false, onChange: (String) -> Unit) {
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Look.colors.card).padding(horizontal = 18.dp, vertical = 18.dp)) {
         if (value.isEmpty()) Text(hint, style = Type.strong, color = Look.colors.quiet)
         BasicTextField(
             value, { onChange(it.replace("\n", "").take(40)) },
             Modifier.fillMaxWidth().semantics { contentDescription = label },
             textStyle = Type.strong.copy(color = Look.colors.ink), cursorBrush = SolidColor(Look.colors.onChosen), singleLine = true,
+            keyboardOptions = if (digits) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
         )
     }
 }

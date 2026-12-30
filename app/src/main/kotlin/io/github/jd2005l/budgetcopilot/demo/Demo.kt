@@ -4,7 +4,10 @@ import io.github.jd2005l.budgetcopilot.bank.Account
 import io.github.jd2005l.budgetcopilot.bank.Goal
 import io.github.jd2005l.budgetcopilot.bank.MoneyData
 import io.github.jd2005l.budgetcopilot.bank.Plan
+import io.github.jd2005l.budgetcopilot.bank.Put
 import io.github.jd2005l.budgetcopilot.bank.SavedEntry
+import io.github.jd2005l.budgetcopilot.bank.Sort
+import io.github.jd2005l.budgetcopilot.bank.Tfsa
 import io.github.jd2005l.budgetcopilot.bank.figures
 import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.Kind
@@ -20,7 +23,7 @@ object Demo {
     fun payday(today: LocalDate): LocalDate = today.plusDays(2).with(TemporalAdjusters.nextOrSame(DayOfWeek.FRIDAY))
 
     /** Whatever day it is, this comes out at $53 a day. */
-    fun data(today: LocalDate): MoneyData {
+    fun data(today: LocalDate, more: Boolean = true): MoneyData {
         val payday = payday(today)
         fun entry(on: LocalDate, dollars: Long, name: String) = SavedEntry(on.toEpochDay(), dollars * 100, name)
         fun monthly(next: LocalDate, name: String, vararg dollars: Long) = dollars.mapIndexed { i, a -> entry(next.minusMonths(dollars.size - i.toLong()), -a, name) }
@@ -37,7 +40,10 @@ object Demo {
                 Account(card.filter { it.day <= day }.sortedBy { it.day }, -470_00, day, "CARD-1", Kind.CARD, "Visa", checked = day, dueDay = today.plusDays(12).dayOfMonth),
             ),
             plan = Plan(ready = true),
-            goals = listOf(Goal("goal-1", "A weekend away", 600_00, payday.plusWeeks(18).toEpochDay(), each = 50_00, kept = 100_00, counted = day)),
+            goals = listOfNotNull(Goal("goal-1", "A weekend away", 600_00, payday.plusWeeks(18).toEpochDay(), each = 50_00, kept = 100_00, counted = day, sort = Sort.EVENT),
+                Goal("goal-2", "Sam's birthday", 80_00, payday.plusWeeks(7).toEpochDay(), each = 15_00, kept = 30_00, counted = day, sort = Sort.DAY).takeIf { more },
+                Goal("goal-3", "TFSA", 5_000_00, each = 25_00, kept = 25_00, moved = 1_240_00, counted = day, sort = Sort.TFSA,
+                    tfsa = Tfsa(6_000_00, today.year, listOf(Put(today.withDayOfYear(1).toEpochDay(), 400_00)), day, 38_00)).takeIf { more }),
         )
         // More in the account is never less a day, so the smallest amount that gives $53 can be searched for.
         var low = 0L

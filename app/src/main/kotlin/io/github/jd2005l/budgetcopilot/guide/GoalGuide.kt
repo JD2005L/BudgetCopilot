@@ -11,7 +11,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import io.github.jd2005l.budgetcopilot.bank.Goal
 import io.github.jd2005l.budgetcopilot.bank.Money
+import io.github.jd2005l.budgetcopilot.bank.Sort
 import io.github.jd2005l.budgetcopilot.bank.goalPay
+import io.github.jd2005l.budgetcopilot.bank.knownDay
 import io.github.jd2005l.budgetcopilot.bank.withDraft
 import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.asDollars
@@ -19,6 +21,7 @@ import io.github.jd2005l.budgetcopilot.money.easyAmount
 import io.github.jd2005l.budgetcopilot.money.eachPayday
 import io.github.jd2005l.budgetcopilot.ui.AmountField
 import io.github.jd2005l.budgetcopilot.ui.GoalEffect
+import io.github.jd2005l.budgetcopilot.ui.MonthDay
 import io.github.jd2005l.budgetcopilot.ui.Pick
 import io.github.jd2005l.budgetcopilot.ui.WordField
 import io.github.jd2005l.budgetcopilot.ui.readTyped
@@ -28,19 +31,28 @@ import java.util.Locale
 
 const val GOAL = "goal"
 
-private val IDEAS = listOf("Just in case", "A trip", "Gifts", "Something for home")
+private fun ideas(sort: Sort) = when (sort) {
+    Sort.DAY -> listOf("A birthday", "Christmas", "Mother's Day", "Father's Day", "An anniversary")
+    Sort.EVENT -> listOf("A trip", "A weekend away", "A wedding", "A concert")
+    Sort.LONG -> listOf("Just in case", "A home", "A car", "School", "Retirement")
+    else -> listOf("Something for home", "Clothes", "A phone", "Gifts")
+}
+
 private val month = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
 
 /** One question a page: what for, how much, how much already, by when. The app then works out the rest. */
 fun goalGuide(money: Money): Guide {
     fun draft() = money.data.draft ?: Goal()
+    val sort = draft().sort
+    if (sort == Sort.TFSA) return tfsaGuide(money)
+    val dated = sort == Sort.DAY || sort == Sort.EVENT
     fun set(how: (Goal) -> Goal) = money.change { it.copy(draft = how(it.draft ?: Goal())) }
     fun today() = LocalDate.now()
     val changing = draft().id.isNotEmpty()
     fun propose() = set { g ->
         val pay = money.data.goalPay(today())
         val by = g.by
-        g.copy(each = (if (by == null) easyAmount(Cents(g.left), pay) else eachPayday(Cents(g.left), pay, today(), LocalDate.ofEpochDay(by))).value)
+        g.copy(each = (if (by == null) easyAmount(Cents(g.left(today())), pay) else eachPayday(Cents(g.left(today())), pay, today(), LocalDate.ofEpochDay(by))).value)
     }
     val typed = mutableMapOf<String, String>()
     fun start(id: String, cents: Long) = typed.getOrPut(id) { if (cents == 0L) "" else plain(cents) }
@@ -59,22 +71,48 @@ fun goalGuide(money: Money): Guide {
             Step(
                 "what",
                 Block.IN,
-                { "What are you saving for?" },
+                {
+                    when (sort) {
+                        Sort.DAY -> "Whose day, or which one?"
+                        Sort.EVENT -> "What's coming up?"
+                        else -> "What are you saving for?"
+                    }
+                },
                 { "Tap one, or type your own." },
-                { What(draft().name) { n -> set { it.copy(name = n) } } },
+                { What(draft().name, ideas(sort)) { n -> set { it.copy(name = n, by = if (dated) knownDay(n, today())?.toEpochDay() ?: it.by else it.by) } } },
                 { "Next" },
                 act = { if (draft().name.isBlank()) Done.Problem("Give it a name first. Anything works.") else Done.Next },
                 wordsFirst = true,
                 help = Help("A name makes it easy to see what the money is for.", "Tap any of them. You can change it later."),
             ),
             Step(
+                "day",
+                Block.IN,
+                { "Which day is it?" },
+                { "Tap the month, then the day." + if (sort == Sort.DAY) " It comes back by itself every year." else "" },
+                { MonthDay(draft().by?.let(LocalDate::ofEpochDay), today()) { d -> set { it.copy(by = d.toEpochDay()) } } },
+                { "Next" },
+                act = { if (draft().by == null) Done.Problem("Tap a month and a day first. Close is good enough.") else Done.Next },
+                notNeeded = { !dated },
+                wordsFirst = true,
+                help = Help("The app has it ready by then.", "Not sure of the day? Pick one a little before it. More than a year away? Choose Something bigger instead."),
+            ),
+            Step(
                 "much",
                 Block.IN,
-                { "How much do you want to have?" },
+                { if (dated) "How much would you like to spend on it?" else "How much do you want to have?" },
                 { "A guess is fine." },
                 { AmountField("How much", start("much", draft().target), focus = true) { typed["much"] = it } },
                 { "Next" },
-                act = { take("much", 1_00) { c -> set { it.copy(target = c) } } },
+                act = {
+                    take("much", 1_00) { c ->
+                        set { it.copy(target = c) }
+                        if (dated) {
+                            propose()
+                            typed.remove("each")
+                        }
+                    }
+                },
                 wordsFirst = true,
                 help = Help("The app splits this into small amounts.", "Not sure? Type something small, like 200. You can change it later."),
             ),
@@ -88,7 +126,7 @@ fun goalGuide(money: Money): Guide {
                 act = { take("have", 0) { c -> set { it.copy(moved = c) } } },
                 skip = "Not yet",
                 onSkip = { set { it.copy(moved = 0) } },
-                notNeeded = { changing },
+                notNeeded = { changing || dated },
                 wordsFirst = true,
                 help = Help("What you have already is taken off what is left to save.", "Press Not yet to start from zero."),
             ),
@@ -97,13 +135,14 @@ fun goalGuide(money: Money): Guide {
                 Block.IN,
                 { "When would you like to have it?" },
                 null,
-                { When(draft().by) { by -> set { it.copy(by = by) } } },
+                { When(draft().by, sort == Sort.LONG) { by -> set { it.copy(by = by) } } },
                 { "Next" },
                 act = {
                     propose()
                     typed.remove("each")
                     Done.Next
                 },
+                notNeeded = { dated },
                 wordsFirst = true,
                 help = Help("The app works out how much each payday needs to add.", "Choose No rush, and it adds a small amount each time."),
             ),
@@ -139,23 +178,23 @@ fun goalGuide(money: Money): Guide {
 internal fun plain(cents: Long) = if (cents % 100 == 0L) "${cents / 100}" else "${cents / 100}.${"%02d".format(cents % 100)}"
 
 @Composable
-private fun What(now: String, onName: (String) -> Unit) {
+private fun What(now: String, ideas: List<String>, onName: (String) -> Unit) {
     var name by remember { mutableStateOf(now) }
     fun put(n: String) {
         name = n
         onName(n.trim())
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        WordField("Name", name, "Or type it here", ::put)
-        Pick(IDEAS, name.takeIf { it in IDEAS }, { it }, ::put)
+        WordField("Name", name, "Or type it here", onChange = ::put)
+        Pick(ideas, name.takeIf { it in ideas }, { it }, ::put)
     }
 }
 
 @Composable
-private fun When(now: Long?, onPick: (Long?) -> Unit) {
+private fun When(now: Long?, long: Boolean, onPick: (Long?) -> Unit) {
     val today = LocalDate.now()
     // The end of a month, so that it reads as a month.
-    val ends = listOf(3L, 6L, 9L, 12L, 18L).map { n -> today.plusMonths(n).let { it.withDayOfMonth(it.lengthOfMonth()) }.toEpochDay() }
+    val ends = (if (long) listOf(12L, 24L, 36L, 60L, 120L) else listOf(3L, 6L, 9L, 12L, 18L)).map { n -> today.plusMonths(n).let { it.withDayOfMonth(it.lengthOfMonth()) }.toEpochDay() }
     val all = (ends + listOfNotNull(now)).distinct().sorted()
     Pick<Long?>(listOf(null) + all, now, { if (it == null) "No rush" else "By the end of ${LocalDate.ofEpochDay(it).format(month)}" }, onPick)
 }
