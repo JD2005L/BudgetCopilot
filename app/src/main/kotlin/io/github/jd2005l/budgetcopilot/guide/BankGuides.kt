@@ -54,7 +54,7 @@ fun bankGuide(money: Money) = Guide(
             "start",
             Block.MAIN,
             { "Let's fetch your transactions from Scotiabank." },
-            { "It takes about ten minutes this first time. If the bank asks for dates, choose the longest it offers." },
+            { if (money.data.plan.ready) "It's quicker than the first time. If the bank asks for dates, the last month is plenty, unless it has been longer." else "It takes about ten minutes this first time. If the bank asks for dates, choose the longest it offers." },
             { BigIcon(Icons.down, Look.colors.main) },
             { "Next" },
             act = {
@@ -76,6 +76,8 @@ fun bankGuide(money: Money) = Guide(
             { AccountPlaces(money) },
             { if (money.data.accounts.size == 1) "Next, with 1 account" else "Next, with ${money.data.accounts.size} accounts" },
             act = { if (money.data.accounts.isEmpty()) Done.Problem("Add at least one account first.") else Done.Next },
+            // Another account goes in under Your bank, any time.
+            notNeeded = { money.data.plan.ready },
             wordsFirst = true,
             help = Help(
                 "The guide visits each of these in turn, and keeps their transactions apart. You can have more than one of a kind.",
@@ -232,6 +234,8 @@ private fun question(money: Money, q: Question, block: Block) = Step(
     if (q.choices.isEmpty()) ({ "Leave out names and account numbers." }) else if (q.many) ({ "Tap all that were there." }) else null,
     { Answer(q, money.data.check.answers[q.name].orEmpty()) { a -> money.change { it.copy(check = it.check.copy(answers = it.check.answers + (q.name to a))) } } },
     { "Next" },
+    // Once is enough: later visits are only about the transactions.
+    notNeeded = { q != Question.ALERTS && money.data.plan.ready },
     help = Help(
         "Every bank's site is a little different. Your answers help the guide match yours. They stay on this phone unless you share them.",
         "Not sure? Press Next and leave it empty.",

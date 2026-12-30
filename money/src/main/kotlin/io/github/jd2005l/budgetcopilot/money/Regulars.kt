@@ -73,7 +73,7 @@ internal fun guess(amounts: List<Cents>, income: Boolean): Cents {
 }
 
 /** Money moved between someone's own accounts, or paid to a card whose whole balance is counted already. */
-private fun moves(pots: List<Pot>): Set<Entry> {
+fun moves(pots: List<Pot>): Set<Entry> {
     val out = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Entry, Boolean>())
     for (from in pots) for (to in pots) if (from !== to) {
         val waiting = to.entries.filter { it.amount > Cents.ZERO }.toMutableList()

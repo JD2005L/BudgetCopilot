@@ -1,0 +1,8 @@
+Your number can sit on your home screen now. Settings, Number on your home screen, puts it there with one tap, in your colors.
+With the fingerprint lock on, the widget keeps the number to itself, unless you say otherwise.
+Your week: a two-minute look back and ahead, waiting from every Sunday. You can also open it in Settings at any time.
+Subscriptions are in one list under Bills, with what each comes to in a year. Mark one you don't use, and you get a reminder before it renews.
+Say which day a credit card is due, under Bills, and you get a reminder a few days before, unless a payment has come in.
+Bringing in newer transactions is shorter: the questions from the first time aren't asked again.
+The new reminders follow the same rules: one a day at most, no amounts or names, and each can be turned off.
+No phone permissions or internet addresses were added.

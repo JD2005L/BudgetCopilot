@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- It looks again every four hours, mainly for the change of day. Anything else updates it right away. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_about"
+    android:initialLayout="@layout/widget"
+    android:minWidth="130dp"
+    android:minHeight="90dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="50dp"
+    android:previewLayout="@layout/widget"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="14400000"
+    android:widgetCategory="home_screen" />

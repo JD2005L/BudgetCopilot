@@ -40,13 +40,15 @@ The app refuses every other address when it looks for updates (`allowed` in [`Gi
 | Notification access, only if you turn it on in your phone's settings | Reading purchase alerts from the Scotiabank app. Android has one switch for all notifications, so the first thing the code does is drop everything from any other app, unread (`BankAlerts` in [`Alerts.kt`](app/src/main/kotlin/io/github/jd2005l/budgetcopilot/bank/Alerts.kt)). An alert with no amount in it, such as a sign-in code, is kept only as its shape, with every number and name hidden. |
 | `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | Added by Android's libraries. It keeps other apps from sending messages to this one. |
 
+**The widget**, if you put it on your home screen, shows your daily number to anyone who can see that screen, and your home screen app gets it in order to draw it. With the fingerprint lock on, it shows no number unless you turn on **Show it while the app is locked**.
+
 The app can also tell whether two other apps are on your phone, and no others: Chrome, and the Scotiabank app.
 
 ## What is kept on the phone
 
 Your settings and how far you got in a guide, in the app's private storage.
 
-Your balances, transactions, the names you gave your accounts, what you said about your pay and bills, your goals, which reminders you were given, bank alerts and the notes for the results page are in one encrypted file. Its key is made inside your phone and can't leave it. If a downloaded file has an account's number in it, only the last four digits are kept there, to tell two accounts apart. **Remove everything from my bank** in the app deletes it, goals included. The files you downloaded from the bank stay in your phone's Downloads folder until you delete them; the app only reads them.
+Your balances, transactions, the names you gave your accounts, what you said about your pay and bills, which day a card is due, your goals, which reminders you were given, when you last looked at your week, bank alerts and the notes for the results page are in one encrypted file. Its key is made inside your phone and can't leave it. If a downloaded file has an account's number in it, only the last four digits are kept there, to tell two accounts apart. **Remove everything from my bank** in the app deletes it, goals included. The files you downloaded from the bank stay in your phone's Downloads folder until you delete them; the app only reads them.
 
 Your ChatGPT sign-in and your chat are in two more files, encrypted the same way. Your ChatGPT password isn't in them. **Sign out** and **Clear my chat**, in Settings under ChatGPT, empty them.
 

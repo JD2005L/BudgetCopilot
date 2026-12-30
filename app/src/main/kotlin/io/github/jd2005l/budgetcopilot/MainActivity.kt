@@ -16,15 +16,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -46,85 +48,90 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.launch
-import io.github.jd2005l.budgetcopilot.bank.FileActivity
-import io.github.jd2005l.budgetcopilot.bank.PhoneSetting
-import io.github.jd2005l.budgetcopilot.guide.ALERTS
-import io.github.jd2005l.budgetcopilot.guide.BANK
-import io.github.jd2005l.budgetcopilot.guide.Guide
-import io.github.jd2005l.budgetcopilot.guide.GuidePlace
 import io.github.jd2005l.budgetcopilot.ai.ChatGpt
 import io.github.jd2005l.budgetcopilot.ai.Fix
 import io.github.jd2005l.budgetcopilot.ai.demoFacts
 import io.github.jd2005l.budgetcopilot.ai.moneyFacts
+import io.github.jd2005l.budgetcopilot.bank.FileActivity
+import io.github.jd2005l.budgetcopilot.bank.Goal
+import io.github.jd2005l.budgetcopilot.bank.PhoneSetting
+import io.github.jd2005l.budgetcopilot.bank.cardsDue
 import io.github.jd2005l.budgetcopilot.bank.figures
 import io.github.jd2005l.budgetcopilot.bank.unknown
+import io.github.jd2005l.budgetcopilot.guide.ALERTS
+import io.github.jd2005l.budgetcopilot.guide.BANK
 import io.github.jd2005l.budgetcopilot.guide.CHATGPT
+import io.github.jd2005l.budgetcopilot.guide.GOAL
+import io.github.jd2005l.budgetcopilot.guide.Guide
+import io.github.jd2005l.budgetcopilot.guide.GuidePlace
 import io.github.jd2005l.budgetcopilot.guide.NUMBER
-import io.github.jd2005l.budgetcopilot.guide.numberGuide
-import io.github.jd2005l.budgetcopilot.ui.MissingScreen
-import io.github.jd2005l.budgetcopilot.ui.RealBills
-import io.github.jd2005l.budgetcopilot.ui.RegularScreen
 import io.github.jd2005l.budgetcopilot.guide.UPDATE
-import io.github.jd2005l.budgetcopilot.guide.chatGptGuide
-import io.github.jd2005l.budgetcopilot.ui.AccountsScreen
-import io.github.jd2005l.budgetcopilot.ui.AskActions
-import io.github.jd2005l.budgetcopilot.ui.AskFirst
-import io.github.jd2005l.budgetcopilot.ui.AskScreen
-import io.github.jd2005l.budgetcopilot.ui.ChatGptActions
-import io.github.jd2005l.budgetcopilot.ui.ChatGptScreen
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.isImeVisible
+import io.github.jd2005l.budgetcopilot.guide.WEEK
 import io.github.jd2005l.budgetcopilot.guide.WELCOME
 import io.github.jd2005l.budgetcopilot.guide.alertsGuide
 import io.github.jd2005l.budgetcopilot.guide.bankGuide
+import io.github.jd2005l.budgetcopilot.guide.chatGptGuide
+import io.github.jd2005l.budgetcopilot.guide.goalGuide
+import io.github.jd2005l.budgetcopilot.guide.numberGuide
 import io.github.jd2005l.budgetcopilot.guide.openWeb
 import io.github.jd2005l.budgetcopilot.guide.updateGuide
+import io.github.jd2005l.budgetcopilot.guide.weekGuide
+import io.github.jd2005l.budgetcopilot.guide.weekIsDue
 import io.github.jd2005l.budgetcopilot.guide.welcomeGuide
 import io.github.jd2005l.budgetcopilot.lock.Lock
 import io.github.jd2005l.budgetcopilot.lock.confirmItsYou
 import io.github.jd2005l.budgetcopilot.lock.phoneHasLock
+import io.github.jd2005l.budgetcopilot.ui.AccountsScreen
+import io.github.jd2005l.budgetcopilot.ui.AffordScreen
+import io.github.jd2005l.budgetcopilot.ui.AskActions
+import io.github.jd2005l.budgetcopilot.ui.AskFirst
+import io.github.jd2005l.budgetcopilot.ui.AskScreen
 import io.github.jd2005l.budgetcopilot.ui.BankActions
 import io.github.jd2005l.budgetcopilot.ui.BankCard
 import io.github.jd2005l.budgetcopilot.ui.BankScreen
 import io.github.jd2005l.budgetcopilot.ui.BigButton
 import io.github.jd2005l.budgetcopilot.ui.BillsScreen
 import io.github.jd2005l.budgetcopilot.ui.BudgetTheme
+import io.github.jd2005l.budgetcopilot.ui.CardScreen
+import io.github.jd2005l.budgetcopilot.ui.ChatGptActions
+import io.github.jd2005l.budgetcopilot.ui.ChatGptScreen
 import io.github.jd2005l.budgetcopilot.ui.Colours
 import io.github.jd2005l.budgetcopilot.ui.ColoursScreen
+import io.github.jd2005l.budgetcopilot.ui.GoalScreen
+import io.github.jd2005l.budgetcopilot.ui.GoalsScreen
 import io.github.jd2005l.budgetcopilot.ui.GuideScreen
 import io.github.jd2005l.budgetcopilot.ui.HomeAction
 import io.github.jd2005l.budgetcopilot.ui.HomeScreen
 import io.github.jd2005l.budgetcopilot.ui.IconButton
 import io.github.jd2005l.budgetcopilot.ui.Icons
-import io.github.jd2005l.budgetcopilot.ui.GoalScreen
-import io.github.jd2005l.budgetcopilot.ui.GoalsScreen
-import io.github.jd2005l.budgetcopilot.ui.AffordScreen
-import io.github.jd2005l.budgetcopilot.ui.NumberActions
-import io.github.jd2005l.budgetcopilot.ui.RemindersScreen
-import io.github.jd2005l.budgetcopilot.bank.Goal
-import io.github.jd2005l.budgetcopilot.guide.GOAL
-import io.github.jd2005l.budgetcopilot.guide.goalGuide
 import io.github.jd2005l.budgetcopilot.ui.Look
+import io.github.jd2005l.budgetcopilot.ui.MissingScreen
+import io.github.jd2005l.budgetcopilot.ui.NumberActions
+import io.github.jd2005l.budgetcopilot.ui.RealBills
+import io.github.jd2005l.budgetcopilot.ui.RegularScreen
+import io.github.jd2005l.budgetcopilot.ui.RemindersScreen
 import io.github.jd2005l.budgetcopilot.ui.ResultsScreen
 import io.github.jd2005l.budgetcopilot.ui.ScreenTitle
 import io.github.jd2005l.budgetcopilot.ui.SettingsActions
-import io.github.jd2005l.budgetcopilot.ui.Shade
 import io.github.jd2005l.budgetcopilot.ui.SettingsScreen
+import io.github.jd2005l.budgetcopilot.ui.Shade
+import io.github.jd2005l.budgetcopilot.ui.SubscriptionsScreen
 import io.github.jd2005l.budgetcopilot.ui.Type
 import io.github.jd2005l.budgetcopilot.ui.WhoScreen
+import io.github.jd2005l.budgetcopilot.ui.WidgetScreen
 import io.github.jd2005l.budgetcopilot.update.GitHub
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as App
@@ -136,6 +143,8 @@ class MainActivity : ComponentActivity() {
     private var running by mutableStateOf<String?>(null)
     /** The guide to go back to once ChatGPT is connected, if that is where it was asked for. */
     private var afterChatGpt: String? = null
+    /** The same for newer transactions. */
+    private var afterBank: String? = null
     private var nudgeAnswer: CompletableDeferred<Boolean>? = null
     private val askNudges = registerForActivityResult(ActivityResultContracts.RequestPermission()) { nudgeAnswer?.complete(it) }
 
@@ -200,6 +209,8 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) Lock.left()
+        // The lock and the colours change what it shows.
+        NumberWidget.refresh(this)
     }
 
     private suspend fun askForNudges(): Boolean {
@@ -222,6 +233,11 @@ class MainActivity : ComponentActivity() {
         ALERTS -> alertsGuide(app.money)
         NUMBER -> numberGuide(shown)
         GOAL -> goalGuide(shown)
+        WEEK -> weekGuide(shown) {
+            afterBank = WEEK
+            app.prefs.openGuide = null
+            running = BANK
+        }
         CHATGPT -> chatGptGuide(app.chatGpt)
         else -> null
     }
@@ -268,7 +284,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), GOALS("Goals"), ASK("Ask") }
-    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Something missing"), AFFORD("Can I afford this?"), GOAL("Goal"), REMINDERS("Reminders") }
+    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Something missing"), AFFORD("Can I afford this?"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen") }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
@@ -280,6 +296,8 @@ class MainActivity : ComponentActivity() {
         var pages by rememberSaveable { mutableStateOf(listOf<Page>()) }
         var regular by rememberSaveable { mutableStateOf("") }
         val money = shown
+        var card by rememberSaveable { mutableStateOf("") }
+        var widget by remember { mutableStateOf(NumberWidget.isThere(this)) }
         var goal by rememberSaveable { mutableStateOf("") }
         var nudges by remember { mutableStateOf(Nudges.allowed(this)) }
         // Going through a guide again starts it from the top.
@@ -295,6 +313,7 @@ class MainActivity : ComponentActivity() {
             today = LocalDate.now()
             alertsOn = PhoneSetting.alertsAllowed(this@MainActivity)
             nudges = Nudges.allowed(this@MainActivity)
+            widget = NumberWidget.isThere(this@MainActivity)
             // Paydays since the last time add to the goals.
             app.money.change { it }
             scope.launch { updates.lookOnOpening() }
@@ -306,12 +325,17 @@ class MainActivity : ComponentActivity() {
                 if (updates.ready != null) running = UPDATE else pages = listOf(Page.SETTINGS)
             }
             if (open == Nudges.OPEN_BANK) pages = listOf(Page.BANK)
-            if (open == Nudges.OPEN_BILLS || open == Nudges.OPEN_IMPORT) {
+            if (open in listOf(Nudges.OPEN_BILLS, Nudges.OPEN_IMPORT, Nudges.OPEN_RENEWS, Nudges.OPEN_WEEK)) {
                 prefs.demo = false
                 pages = emptyList()
                 running = null
             }
             if (open == Nudges.OPEN_BILLS) tab = Tab.BILLS
+            if (open == Nudges.OPEN_RENEWS) {
+                tab = Tab.BILLS
+                pages = listOf(Page.RENEWS)
+            }
+            if (open == Nudges.OPEN_WEEK) start(WEEK)
             if (open == Nudges.OPEN_IMPORT) { if (GuidePlace.read(prefs.openGuide)?.guide == BANK) running = BANK else start(BANK) }
             open = null
         }
@@ -327,6 +351,7 @@ class MainActivity : ComponentActivity() {
                 onLeave = {
                     running = null
                     afterChatGpt = null
+                    afterBank = null
                     if (now.id == UPDATE) {
                         // Leaving an update is an answer: not today.
                         updates.later()
@@ -357,7 +382,8 @@ class MainActivity : ComponentActivity() {
                         // The real thing is in, so the made-up numbers have done their work.
                         prefs.demo = false
                         // The number is what the transactions were for.
-                        if (!app.money.data.plan.ready || app.money.data.unknown().isNotEmpty()) start(NUMBER)
+                        if (!app.money.data.plan.ready || app.money.data.unknown().isNotEmpty()) start(NUMBER) else afterBank?.let { start(it) }
+                        afterBank = null
                     }
                     pages = if (now.id == ALERTS) listOf(Page.BANK) else emptyList()
                     tab = Tab.HOME
@@ -371,6 +397,7 @@ class MainActivity : ComponentActivity() {
         val action = when {
             left != null && left.first.id != BANK && (left.first.id != NUMBER || figures.outlook != null) && (left.first.id != GOAL || money.data.draft != null) -> HomeAction("Pick up where you left off", "You were partway through ${left.first.name}.", "Go on") { running = left.first.id }
             updates.remind(today) -> HomeAction("An update is ready", "See what's new, then decide.", "Look") { running = UPDATE }
+            !prefs.demo && weekIsDue(money.data, today) -> HomeAction("Your week, in two minutes", "How it went and what's coming.", "Look") { start(WEEK) }
             prefs.demo -> HomeAction("These numbers are made up", "Look around. Nothing here is real.", "Clear") { prefs.demo = false }
             else -> null
         }
@@ -384,6 +411,10 @@ class MainActivity : ComponentActivity() {
         fun openRegular(key: String) {
             regular = key
             pages = pages + Page.REGULAR
+        }
+        fun openCard(id: String) {
+            card = id
+            pages = pages + Page.CARD
         }
         fun newGoal(target: Long = 0) {
             money.change { it.copy(draft = Goal(target = target)) }
@@ -442,6 +473,7 @@ class MainActivity : ComponentActivity() {
                                         } else if (confirmItsYou(this@MainActivity, if (on) "Turn on the lock" else "Turn off the lock")) {
                                             Lock.unlocked()
                                             prefs.lock = on
+                                            NumberWidget.refresh(this@MainActivity)
                                             setRecentsScreenshotEnabled(!on)
                                         }
                                     }
@@ -458,6 +490,8 @@ class MainActivity : ComponentActivity() {
                                 onChatGpt = { pages = pages + Page.CHATGPT },
                                 onColours = { pages = pages + Page.COLOURS },
                                 onColour = ::pick,
+                                onWeek = if (money.data.plan.ready && money.data.hasEntries) ({ start(WEEK) }) else null,
+                                onWidget = { pages = pages + Page.WIDGET },
                                 onReminders = { pages = pages + Page.REMINDERS },
                                 onWho = { pages = pages + Page.WHO },
                                 onWelcome = {
@@ -466,7 +500,7 @@ class MainActivity : ComponentActivity() {
                                 onSource = { openWeb(this@MainActivity, GitHub.REPOSITORY) },
                             ),
                         )
-                        Page.WHO -> WhoScreen(prefs.lock, prefs.lookForUpdates, !app.money.data.isEmpty, alertsOn, app.chatGpt.signedIn, app.chat.talk.lines.isNotEmpty())
+                        Page.WHO -> WhoScreen(prefs.lock, prefs.lookForUpdates, !app.money.data.isEmpty, alertsOn, app.chatGpt.signedIn, app.chat.talk.lines.isNotEmpty(), widget, prefs.lock && !prefs.widgetShows)
                         Page.BANK -> BankScreen(
                             app.money.data, alertsOn,
                             BankActions({ start(BANK) }, { start(ALERTS) }, { pages = pages + Page.RESULTS }, { pages = pages + Page.ACCOUNTS }, { app.money.forget() }),
@@ -490,13 +524,16 @@ class MainActivity : ComponentActivity() {
                         Page.MISSING -> MissingScreen(money, figures, ::openRegular)
                         Page.COLOURS -> ColoursScreen(Colours.of(prefs.colours), Shade.of(prefs.shade), ::pick, ::shade)
                         Page.RESULTS -> ResultsScreen(app.money.data, ::share)
+                        Page.CARD -> CardScreen(money, card, today) { pages = pages.dropLast(1) }
+                        Page.RENEWS -> SubscriptionsScreen(money.data, figures.found, today, ::openRegular)
+                        Page.WIDGET -> WidgetScreen(widgetWords(app.money.data, today, prefs.lock && !prefs.widgetShows), widget, NumberWidget.canAdd(this@MainActivity), prefs.lock, prefs.widgetShows, { NumberWidget.add(this@MainActivity) }) { prefs.widgetShows = it; NumberWidget.refresh(this@MainActivity) }
                         Page.AFFORD -> figures.outlook?.let { AffordScreen(money.data, it, today, ::newGoal) }
                         Page.GOAL -> GoalScreen(money, goal, today, { money.change { d -> d.copy(draft = d.goals.find { it.id == goal }) }; start(GOAL) }, { pages = pages.dropLast(1) })
                         Page.REMINDERS -> RemindersScreen(prefs, nudges) { scope.launch { nudges = askForNudges(); if (!nudges) openNudgeSetting() } }
                         null -> when (tab) {
-                            Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, figures.outlook?.takeIf { money.data.plan.ready && money.data.hasEntries }, money.data.goals.isNotEmpty(), NumberActions(::openRegular, { pages = listOf(Page.AFFORD) }, { tab = Tab.GOALS }), { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true })
+                            Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, figures.outlook?.takeIf { money.data.plan.ready && money.data.hasEntries }, money.data.goals.isNotEmpty(), NumberActions(money.data.cardsDue(today), ::openCard, ::openRegular, { pages = listOf(Page.AFFORD) }, { tab = Tab.GOALS }), { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true })
                             Tab.BILLS -> BillsScreen(bank, prefs.demo, { start(NUMBER) }) {
-                                RealBills(figures, { money.data.plan.said[it.key]?.off == true }, today, ::openRegular) { pages = listOf(Page.MISSING) }
+                                RealBills(money.data, figures, today, ::openRegular, { pages = listOf(Page.MISSING) }, ::openCard) { pages = listOf(Page.RENEWS) }
                             }
                             Tab.GOALS -> GoalsScreen(money.data, today, { newGoal() }) { goal = it; pages = listOf(Page.GOAL) }
                             Tab.ASK -> AskFirst { start(CHATGPT) }

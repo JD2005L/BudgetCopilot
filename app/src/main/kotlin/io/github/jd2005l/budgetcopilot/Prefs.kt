@@ -46,7 +46,17 @@ class Prefs(ctx: Context) {
     var remindBills by Flag("remind_bills", true)
     var remindNewer by Flag("remind_newer", true)
 
-    fun reminders(): Set<About> = setOfNotNull(About.PAYDAY.takeIf { remindPayday }, About.BILL.takeIf { remindBills }, About.NEWER.takeIf { remindNewer })
+    var remindCards by Flag("remind_cards", true)
+    var remindUnused by Flag("remind_unused", true)
+    var remindWeek by Flag("remind_week", true)
+
+    /** With the lock on, the widget keeps the number to itself unless this is on too. */
+    var widgetShows by Flag("widget_shows", false)
+
+    fun reminders(): Set<About> = setOfNotNull(
+        About.CARD.takeIf { remindCards }, About.UNUSED.takeIf { remindUnused }, About.WEEK.takeIf { remindWeek },
+        About.PAYDAY.takeIf { remindPayday }, About.BILL.takeIf { remindBills }, About.NEWER.takeIf { remindNewer },
+    )
 
     /** The chosen set of colours, by name. See [io.github.jd2005l.budgetcopilot.ui.Colours]. */
     var colours by Text("colours")

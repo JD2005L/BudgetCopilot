@@ -47,6 +47,8 @@ class SettingsActions(
     val onColour: (Colours) -> Unit,
     val onChatGpt: () -> Unit,
     val onReminders: () -> Unit,
+    val onWeek: (() -> Unit)?,
+    val onWidget: () -> Unit,
     val onWelcome: () -> Unit,
     val onSource: () -> Unit,
 )
@@ -59,7 +61,9 @@ fun SettingsScreen(lock: Boolean, demo: Boolean, motion: Boolean, looks: Boolean
             OpenRow("ChatGPT", if (chatGpt.refresh != null) "Connected" + (chatGpt.email?.let { ": $it" } ?: "") else "Ask about your money, with your own plan", a.onChatGpt)
         }
         Group {
-            OpenRow("Reminders", "Bills, payday and newer transactions", a.onReminders)
+            OpenRow("Reminders", "Bills, cards, payday and your week", a.onReminders)
+            if (a.onWeek != null) OpenRow("Your week", "A look back and ahead, about two minutes", a.onWeek)
+            OpenRow("Number on your home screen", "See it without opening the app", a.onWidget)
             SwitchRow("Fingerprint lock", "Ask it's you before showing anything", lock, a.onLock)
             OpenRow("Who can see my data", "Everyone, and exactly what they see", a.onWho)
         }
@@ -89,6 +93,9 @@ fun RemindersScreen(prefs: Prefs, allowed: Boolean, onAllow: () -> Unit) {
         Group {
             SwitchRow("Payday", "On the day, to bring it in and get a new number", prefs.remindPayday) { prefs.remindPayday = it }
             SwitchRow("A bill is coming up", "One or two days before, for bills of $50 or more", prefs.remindBills) { prefs.remindBills = it }
+            SwitchRow("A card has to be paid", "A few days before, if no payment has come in", prefs.remindCards) { prefs.remindCards = it }
+            SwitchRow("Something you don't use renews", "While there's time to cancel it", prefs.remindUnused) { prefs.remindUnused = it }
+            SwitchRow("Your week", "On Sunday, about two minutes", prefs.remindWeek) { prefs.remindWeek = it }
             SwitchRow("Time for newer transactions", "When the last ones are more than 5 days old", prefs.remindNewer) { prefs.remindNewer = it }
         }
     }
@@ -98,14 +105,19 @@ private class Viewer(val who: String, val sees: String, val stop: String?)
 
 /** Built from what the app is doing right now, never fixed text about what it might do. */
 @Composable
-fun WhoScreen(lock: Boolean, looks: Boolean, bank: Boolean, alerts: Boolean, chatGpt: Boolean, chat: Boolean) {
-    val rows = listOf(
+fun WhoScreen(lock: Boolean, looks: Boolean, bank: Boolean, alerts: Boolean, chatGpt: Boolean, chat: Boolean, widget: Boolean, hidden: Boolean) {
+    val rows = listOfNotNull(
         Viewer(
             "Your phone",
             if (bank) "The transactions and alerts you brought in and your goals, scrambled so that only this phone can open them." + if (chat) " Your chat is kept the same way." else ""
             else "Only your settings. No real money is in the app yet.",
             if (lock) "The fingerprint lock is on." else "Turn on the fingerprint lock in Settings to keep others out.",
         ),
+        Viewer(
+            "Anyone who sees your home screen",
+            if (hidden) "Nothing about your money. While the lock is on, the widget keeps your number to itself." else "Your daily number, on the widget.",
+            if (hidden) null else "To take the widget away, hold it and drag it to Remove.",
+        ).takeIf { widget },
         Viewer("Your bank", "That you signed in with Chrome, as always. The app never contacts your bank and never sees your password.", null),
         Viewer(
             "Chrome",

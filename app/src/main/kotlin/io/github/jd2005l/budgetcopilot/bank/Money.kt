@@ -7,16 +7,19 @@ import androidx.compose.runtime.setValue
 import io.github.jd2005l.budgetcopilot.Sealed
 import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.Choice
+import io.github.jd2005l.budgetcopilot.money.Due
 import io.github.jd2005l.budgetcopilot.money.Entry
 import io.github.jd2005l.budgetcopilot.money.Kind
-import io.github.jd2005l.budgetcopilot.money.Statement
 import io.github.jd2005l.budgetcopilot.money.Outlook
 import io.github.jd2005l.budgetcopilot.money.Pot
 import io.github.jd2005l.budgetcopilot.money.Regular
 import io.github.jd2005l.budgetcopilot.money.Rhythm
 import io.github.jd2005l.budgetcopilot.money.Saving
+import io.github.jd2005l.budgetcopilot.money.Statement
+import io.github.jd2005l.budgetcopilot.money.cardDue
 import io.github.jd2005l.budgetcopilot.money.mainPay
 import io.github.jd2005l.budgetcopilot.money.merge
+import io.github.jd2005l.budgetcopilot.money.moves
 import io.github.jd2005l.budgetcopilot.money.outlook
 import io.github.jd2005l.budgetcopilot.money.paydays
 import io.github.jd2005l.budgetcopilot.money.regulars
@@ -42,11 +45,13 @@ data class Account(
     val checked: Long? = null,
     /** For a card that isn't paid off each month: what was owed when that was said, or less since. */
     val carried: Long? = null,
+    /** For a card: the day of the month it has to be paid by. */
+    val dueDay: Int? = null,
 )
 
 /** What someone has said about pay or a bill, by its key (see [keyOf][io.github.jd2005l.budgetcopilot.money.keyOf]). */
 @Serializable
-data class Said(val off: Boolean = false, val rhythm: Rhythm? = null, val name: String? = null)
+data class Said(val off: Boolean = false, val rhythm: Rhythm? = null, val name: String? = null, /** To be cancelled. */ val unused: Boolean = false)
 
 /** The choices behind the daily amount. */
 @Serializable
@@ -91,6 +96,8 @@ data class MoneyData(
     val draft: Goal? = null,
     /** What there has been a reminder for, and when. */
     val told: Map<String, Long> = emptyMap(),
+    /** When the weekly look was last done. It starts counting once there is a number. */
+    val weekDone: Long? = null,
 ) {
     val isEmpty get() = this == MoneyData()
     val hasEntries get() = accounts.any { it.entries.isNotEmpty() }
@@ -168,6 +175,22 @@ fun MoneyData.pots(): List<Pot> = accounts.map { a ->
     )
 }
 
+/** When this card has to be paid, once someone has said which day. */
+fun MoneyData.due(a: Account, today: LocalDate): Due? = a.dueDay?.let {
+    // The very same entries, because that is how moves are told apart.
+    val pots = pots()
+    cardDue(it, pots[accounts.indexOf(a)].entries, moves(pots), today)
+}
+
+/** A card that has to be paid in the next days, with no payment seen. */
+data class CardDue(val id: String, val name: String, val on: LocalDate)
+
+fun MoneyData.cardsDue(today: LocalDate): List<CardDue> = accounts.mapNotNull { a ->
+    // Nothing owed, nothing to pay. What is owed can have either sign: banks write it with a minus, people without.
+    if (a.balance == 0L) null
+    else due(a, today)?.takeIf { it.paid == null && it.on <= today.plusDays(4) }?.let { CardDue(a.id, a.name, it.on) }
+}
+
 /** Accounts that have to have a balance before there can be a number. */
 fun MoneyData.unknown(): List<Account> = accounts.filter { (it.kind == Kind.CHEQUING || it.kind == Kind.CARD) && it.balance == null }
 
@@ -226,9 +249,10 @@ fun MoneyData.balanceIs(id: String, cents: Long, today: LocalDate) =
     copy(accounts = accounts.map { if (it.id == id) it.copy(balance = cents, balanceDay = today.toEpochDay()) else it })
 
 /** Everything about money, in one encrypted file. If it can't be opened, the bank still has all of it. */
-class Money private constructor(private val file: Sealed<MoneyData>?, start: MoneyData) {
-    constructor(ctx: Context) : this(Sealed(ctx, "money", MoneyData.serializer()))
-    private constructor(file: Sealed<MoneyData>) : this(file, file.read()?.upToDate() ?: MoneyData())
+class Money private constructor(private val file: Sealed<MoneyData>?, start: MoneyData, private val onChange: () -> Unit = {}) {
+    /** [onChange] is told after every change, on whatever thread made it. */
+    constructor(ctx: Context, onChange: () -> Unit) : this(Sealed(ctx, "money", MoneyData.serializer()), onChange)
+    private constructor(file: Sealed<MoneyData>, onChange: () -> Unit) : this(file, file.read()?.upToDate() ?: MoneyData(), onChange)
 
     /** Made-up money: it behaves the same, and is gone when the app closes. */
     constructor(practice: MoneyData) : this(null, practice)
@@ -238,15 +262,18 @@ class Money private constructor(private val file: Sealed<MoneyData>?, start: Mon
 
     @Synchronized
     fun change(how: (MoneyData) -> MoneyData) {
-        val next = how(data).settled(LocalDate.now())
+        val today = LocalDate.now()
+        val next = how(data).settled(today).let { if (it.plan.ready && it.weekDone == null) it.copy(weekDone = today.toEpochDay()) else it }
         if (next == data) return
         file?.write(next)
         data = next
+        onChange()
     }
 
     @Synchronized
     fun forget() {
         file?.delete()
         data = MoneyData()
+        onChange()
     }
 }

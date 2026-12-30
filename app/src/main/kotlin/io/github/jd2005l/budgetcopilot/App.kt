@@ -17,7 +17,7 @@ class App : Application() {
     lateinit var updates: Updates
         private set
 
-    val money by lazy { Money(this) }
+    val money by lazy { Money(this) { NumberWidget.refresh(this) } }
     private var practice: Pair<LocalDate, Money>? = null
 
     /** Made-up money, new each day so that its dates make sense. */

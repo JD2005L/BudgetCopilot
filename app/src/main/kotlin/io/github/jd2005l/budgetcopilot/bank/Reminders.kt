@@ -8,14 +8,17 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.github.jd2005l.budgetcopilot.App
 import io.github.jd2005l.budgetcopilot.Nudges
+import io.github.jd2005l.budgetcopilot.NumberWidget
+import io.github.jd2005l.budgetcopilot.guide.weekIsDue
 import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.Rhythm
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 
 /** What a reminder can be about. Each can be turned off by itself. */
-enum class About { PAYDAY, BILL, NEWER }
+enum class About { CARD, PAYDAY, UNUSED, BILL, WEEK, NEWER }
 
 /** One reminder. [key] keeps it from coming twice. */
 data class Reminder(val about: About, val key: String, /** False when money is short: then nothing should say that it is taken care of. */ val covered: Boolean = true)
@@ -33,6 +36,11 @@ fun reminder(data: MoneyData, today: LocalDate, wanted: Set<About>): Reminder? {
     val now = today.toEpochDay()
     if (now in data.told.values) return null
     val o = data.figures(today).outlook ?: return null
+    val card = data.cardsDue(today).map { "card ${it.id} ${it.on}" }.firstOrNull { it !in data.told }?.let { Reminder(About.CARD, it) }
+    val unused = o.bills.firstOrNull { e ->
+        data.plan.said[e.regular.key]?.unused == true && e.day in today.plusDays(1)..today.plusDays(5) && "unused ${e.regular.key} ${e.day}" !in data.told
+    }?.let { Reminder(About.UNUSED, "unused ${it.regular.key} ${it.day}") }
+    val week = Reminder(About.WEEK, "week $today").takeIf { today.dayOfWeek == DayOfWeek.SUNDAY && weekIsDue(data, today) }
     val pay = o.pay.firstOrNull { it.day == today }?.let { Reminder(About.PAYDAY, "pay $today") }
     val bill = o.bills.firstOrNull { e ->
         // A weekly one would be a reminder every week for something that is no surprise.
@@ -43,7 +51,7 @@ fun reminder(data: MoneyData, today: LocalDate, wanted: Set<About>): Reminder? {
     val newer = Reminder(About.NEWER, "newer $today").takeIf {
         now - o.knownTo.toEpochDay() > STALE && asked.size < TRIES && asked.all { now - it > STALE }
     }
-    return listOfNotNull(pay, bill, newer).firstOrNull { it.about in wanted }
+    return listOfNotNull(card, pay, unused, bill, week, newer).firstOrNull { it.about in wanted }
 }
 
 /** [data] with a reminder given. Old ones are forgotten. */
@@ -64,6 +72,7 @@ class Morning(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, par
                 app.money.change { it.reminded(r, today) }
             }
         }
+        NumberWidget.refresh(app)
         plan(app, ExistingWorkPolicy.APPEND_OR_REPLACE)
         return Result.success()
     }

@@ -44,7 +44,7 @@ object Nudges {
         )
         channels.createNotificationChannel(
             NotificationChannel(REMINDERS, "Reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "A bill coming up, payday, or time for newer transactions. One a day at most."
+                description = "Bills, cards, payday and your week. One a day at most."
                 setSound(null, null)
             },
         )
@@ -69,6 +69,9 @@ object Nudges {
     fun remind(ctx: Context, r: Reminder) = when (r.about) {
         About.PAYDAY -> show(ctx, "It's payday", "Tap to bring it in and see your new number.", OPEN_IMPORT, REMINDERS, REMINDER_ID)
         About.BILL -> show(ctx, "A bill is coming up", if (r.covered) "Your number already leaves room for it. Tap to see it." else "Tap to see it.", OPEN_BILLS, REMINDERS, REMINDER_ID)
+        About.CARD -> show(ctx, "A card payment is coming up", "Tap to see when it's due.", OPEN_BILLS, REMINDERS, REMINDER_ID)
+        About.UNUSED -> show(ctx, "Something you don't use renews soon", "Tap to see it, while there's time to cancel.", OPEN_RENEWS, REMINDERS, REMINDER_ID)
+        About.WEEK -> show(ctx, "Your week, in two minutes", "How it went and what's coming.", OPEN_WEEK, REMINDERS, REMINDER_ID)
         About.NEWER -> show(ctx, "Your number could be newer", "Tap to bring in the latest transactions.", OPEN_IMPORT, REMINDERS, REMINDER_ID)
     }
 
@@ -100,4 +103,6 @@ object Nudges {
     const val OPEN_BANK = "bank"
     const val OPEN_BILLS = "bills"
     const val OPEN_IMPORT = "import"
+    const val OPEN_RENEWS = "renews"
+    const val OPEN_WEEK = "week"
 }

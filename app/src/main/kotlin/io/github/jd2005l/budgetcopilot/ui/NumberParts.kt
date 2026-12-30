@@ -35,8 +35,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.jd2005l.budgetcopilot.bank.CardDue
 import io.github.jd2005l.budgetcopilot.bank.Figures
 import io.github.jd2005l.budgetcopilot.bank.Money
+import io.github.jd2005l.budgetcopilot.bank.MoneyData
+import io.github.jd2005l.budgetcopilot.bank.counted
 import io.github.jd2005l.budgetcopilot.bank.open
 import io.github.jd2005l.budgetcopilot.bank.pots
 import io.github.jd2005l.budgetcopilot.bank.say
@@ -46,12 +49,15 @@ import io.github.jd2005l.budgetcopilot.money.Expected
 import io.github.jd2005l.budgetcopilot.money.Outlook
 import io.github.jd2005l.budgetcopilot.money.Regular
 import io.github.jd2005l.budgetcopilot.money.Rhythm
+import io.github.jd2005l.budgetcopilot.money.aYear
 import io.github.jd2005l.budgetcopilot.money.asDollars
 import io.github.jd2005l.budgetcopilot.money.asExact
 import io.github.jd2005l.budgetcopilot.money.candidates
 import io.github.jd2005l.budgetcopilot.money.keyOf
 import io.github.jd2005l.budgetcopilot.money.nearestDollars
 import io.github.jd2005l.budgetcopilot.money.next
+import io.github.jd2005l.budgetcopilot.money.subscriptions
+import io.github.jd2005l.budgetcopilot.money.total
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -73,7 +79,7 @@ private fun String.capital() = replaceFirstChar { it.uppercase() }
 /** An estimate says that it is one. */
 fun Regular.about() = if (varies) "About ${estimate.asDollars()}" else estimate.asDollars()
 
-class NumberActions(val onRegular: (String) -> Unit, val onAfford: () -> Unit, val onGoals: () -> Unit)
+class NumberActions(val cards: List<CardDue>, val onCard: (String) -> Unit, val onRegular: (String) -> Unit, val onAfford: () -> Unit, val onGoals: () -> Unit)
 
 /** The number worked out from someone's own transactions, and what it rests on. */
 @Composable
@@ -103,6 +109,9 @@ fun RealNumber(o: Outlook, today: LocalDate, goals: Boolean, a: NumberActions) {
         Icon(Icons.ask, null, Modifier.size(20.dp), tint = Look.colors.onChosen)
         Text("Can I afford this?", style = Type.strong, modifier = Modifier.weight(1f))
         Icon(Icons.next, null, Modifier.size(18.dp), tint = Look.colors.quiet)
+    }
+    a.cards.forEach { (id, name, on) ->
+        Group { OpenRow("$name has to be paid ${on.near(today).let { if (it == "today" || it == "tomorrow") it else "by $it" }}", "No payment seen yet. Tap if the date is wrong.") { a.onCard(id) } }
     }
     val bill = o.bills.firstOrNull()
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -158,7 +167,9 @@ private fun NewsNote(r: Regular, today: LocalDate, onOpen: (String) -> Unit) {
 
 /** Everything regular that was found, each openable to correct it. */
 @Composable
-fun RealBills(f: Figures, off: (Regular) -> Boolean, today: LocalDate, onRegular: (String) -> Unit, onMissing: () -> Unit) {
+fun RealBills(data: MoneyData, f: Figures, today: LocalDate, onRegular: (String) -> Unit, onMissing: () -> Unit, onCard: (String) -> Unit, onRenews: () -> Unit) {
+    val off = { r: Regular -> data.plan.said[r.key]?.off == true }
+    val renews = subscriptions(data.counted(f.found))
     val (pay, bills) = f.found.filterNot(off).partition { it.income }
     val o = f.outlook
     val before = o?.payday?.day
@@ -167,6 +178,11 @@ fun RealBills(f: Figures, off: (Regular) -> Boolean, today: LocalDate, onRegular
     val (soon, later) = coming.partition { before == null || it.day < before }
     if (soon.isNotEmpty()) Part(if (before == null) "Coming up" else "Before payday") { soon.forEach { RegularRow(it, o, today, onRegular) } }
     if (later.isNotEmpty()) Part("After payday") { later.forEach { RegularRow(it, o, today, onRegular) } }
+    CardRows(data, today, onCard)
+    if (renews.isNotEmpty()) Group {
+        val cancel = renews.count { data.plan.said[it.key]?.unused == true }
+        OpenRow("Subscriptions", "${renews.size} small ${if (renews.size == 1) "thing" else "things"}, about ${Cents(renews.map { it.aYear() }.total().value / 12).asDollars()} a month" + if (cancel > 0) ". $cancel to cancel." else "", onRenews)
+    }
     if (pay.isNotEmpty()) Part("Pay") { pay.forEach { RegularRow(Expected(it, it.next()), o, today, onRegular) } }
     val not = f.found.filter(off)
     if (not.isNotEmpty()) Part("Not counted") { not.forEach { r -> OpenRow(r.name, "Tap to count it again") { onRegular(r.key) } } }
@@ -276,6 +292,7 @@ fun RegularScreen(money: Money, key: String, f: Figures, today: LocalDate, onDon
                 } else Text("Not counted", style = Type.strong, color = paint.on)
             }
         }
+        if (r != null && said?.off != true && (said?.unused == true || subscriptions(listOf(r)).isNotEmpty())) UnusedRow(said?.unused == true) { on -> change { it.copy(unused = on) } }
         Text("How often it comes", style = Type.name)
         Pick<Rhythm?>(Rhythm.entries + null, if (said?.off == true) null else r?.rhythm, { it?.label ?: if (income) "It isn't regular pay" else "It isn't a regular bill" }) { c ->
             change { s -> if (c == null) s.copy(off = true) else s.copy(off = false, rhythm = c) }

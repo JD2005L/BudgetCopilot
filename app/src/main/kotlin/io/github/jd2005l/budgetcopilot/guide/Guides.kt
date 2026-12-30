@@ -17,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import io.github.jd2005l.budgetcopilot.NumberWidget
 import io.github.jd2005l.budgetcopilot.ui.plain
 import io.github.jd2005l.budgetcopilot.ui.SmallButton
 import io.github.jd2005l.budgetcopilot.ai.Reviews
@@ -119,6 +120,7 @@ fun welcomeGuide(prefs: Prefs, askForNudges: suspend () -> Boolean, onColour: (C
                     confirmItsYou(activity, "Turn on the lock") -> {
                         Lock.unlocked()
                         prefs.lock = true
+                        NumberWidget.refresh(activity)
                         Done.Next
                     }
                     else -> Done.Problem("That didn't go through, so the lock is still off. Try again, or press Not now.")

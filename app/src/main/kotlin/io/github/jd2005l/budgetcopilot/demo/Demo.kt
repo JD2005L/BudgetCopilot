@@ -34,7 +34,7 @@ object Demo {
         fun with(balance: Long) = MoneyData(
             accounts = listOf(
                 Account((pay + bills + small).filter { it.day <= day }.sortedBy { it.day }, balance, day, "CHEQUING-1", Kind.CHEQUING, "Chequing", checked = day),
-                Account(card.filter { it.day <= day }.sortedBy { it.day }, -470_00, day, "CARD-1", Kind.CARD, "Visa", checked = day),
+                Account(card.filter { it.day <= day }.sortedBy { it.day }, -470_00, day, "CARD-1", Kind.CARD, "Visa", checked = day, dueDay = today.plusDays(12).dayOfMonth),
             ),
             plan = Plan(ready = true),
             goals = listOf(Goal("goal-1", "A weekend away", 600_00, payday.plusWeeks(18).toEpochDay(), each = 50_00, kept = 100_00, counted = day)),

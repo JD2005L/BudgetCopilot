@@ -3,4 +3,8 @@
     <string name="app_name">BudgetCopilot</string>
     <string name="bar_done">Done</string>
     <string name="bar_stuck">Stuck?</string>
+    <string name="widget_about">What you can spend each day</string>
+    <string name="widget_top">You can spend</string>
+    <string name="widget_big">$53</string>
+    <string name="widget_under">a day until Friday</string>
 </resources>
