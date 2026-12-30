@@ -11,10 +11,10 @@ import io.github.jd2005l.budgetcopilot.bank.open
 import io.github.jd2005l.budgetcopilot.demo.Demo
 import io.github.jd2005l.budgetcopilot.money.AccountFacts
 import io.github.jd2005l.budgetcopilot.money.Cents
-import io.github.jd2005l.budgetcopilot.money.Kind
 import io.github.jd2005l.budgetcopilot.money.asExact
 import io.github.jd2005l.budgetcopilot.money.facts
 import io.github.jd2005l.budgetcopilot.money.safeToSpend
+import io.github.jd2005l.budgetcopilot.money.withoutNumbers
 import java.io.IOException
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
@@ -48,8 +48,8 @@ val HOW_TO_ANSWER = """
 """.trimIndent()
 
 fun moneyFacts(data: MoneyData, today: LocalDate): String = facts(
-    data.accounts.map { (kind, a) ->
-        AccountFacts(if (kind == Kind.CHEQUING) "Chequing" else "Credit card", a.balance?.let(::Cents), a.balanceDay?.let(LocalDate::ofEpochDay), a.entries.map { it.open() })
+    data.accounts.filter { it.entries.isNotEmpty() || it.balance != null }.map { a ->
+        AccountFacts(if (a.name.startsWith(a.kind.label)) a.name else "${withoutNumbers(a.name)} (${a.kind.label.lowercase()})", a.balance?.let(::Cents), a.balanceDay?.let(LocalDate::ofEpochDay), a.entries.map { it.open() })
     },
     today,
 )

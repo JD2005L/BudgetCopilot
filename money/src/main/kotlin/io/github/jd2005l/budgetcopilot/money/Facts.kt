@@ -22,12 +22,12 @@ fun facts(accounts: List<AccountFacts>, today: LocalDate): String = buildString 
         appendLine("There are no transactions in the app yet.")
         return@buildString
     }
-    appendLine("A payment from chequing to the credit card, or between accounts, is not spending: it shows up in both accounts.")
+    appendLine("A payment to a card, or a move between accounts, is not spending: it shows up in both accounts.")
     val since = today.minusDays(DAYS)
     for (a in accounts) {
         val recent = a.entries.filter { it.date >= since }.sortedByDescending { it.date }
         appendLine()
-        appendLine("## ${a.name}")
+        appendLine("## ${withoutNumbers(a.name)}")
         a.balance?.let { appendLine("Balance: ${it.asExact()}" + (a.balanceOn?.let { d -> " on $d" } ?: "")) }
         if (recent.isEmpty()) {
             appendLine("No transactions in the last $DAYS days.")

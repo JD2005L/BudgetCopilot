@@ -1,0 +1,5 @@
+Every bank account now has its own place: chequing, savings, credit cards, lines of credit and loans, as many as you have.
+You say which accounts you have once. The bank guide then names the one to open next, and each download goes to its own account.
+You can name, add and remove accounts under Your accounts. Everything already imported stays where it was.
+The last four digits of an account number are kept, encrypted on this phone, to tell two accounts apart. They are never sent anywhere.
+No phone permissions or internet addresses were added.

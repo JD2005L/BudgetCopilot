@@ -27,6 +27,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.jd2005l.budgetcopilot.bank.BANK_APP
 import io.github.jd2005l.budgetcopilot.bank.Money
+import io.github.jd2005l.budgetcopilot.bank.withSpace
+import io.github.jd2005l.budgetcopilot.money.Kind
+import io.github.jd2005l.budgetcopilot.ui.AccountPlaces
 import io.github.jd2005l.budgetcopilot.bank.PhoneSetting
 import io.github.jd2005l.budgetcopilot.bank.Question
 import io.github.jd2005l.budgetcopilot.bank.Visit
@@ -51,16 +54,32 @@ fun bankGuide(money: Money) = Guide(
             "start",
             Block.MAIN,
             { "Let's fetch your transactions from Scotiabank." },
-            { "It takes about ten minutes this first time. Any dates are fine." },
+            { "It takes about ten minutes this first time. If the bank asks for dates, choose the longest it offers." },
             { BigIcon(Icons.down, Look.colors.main) },
             { "Next" },
             act = {
                 Visit.begin()
+                // The two most people have. The next step adds or takes away.
+                if (money.data.accounts.isEmpty()) money.change { it.withSpace(Kind.CHEQUING).withSpace(Kind.CARD) }
                 Done.Next
             },
             help = Help(
                 "Your bank can save a list of your transactions as a file. This guide helps you get that file, and the app reads it.",
                 "Press the X to stop. Nothing has started yet.",
+            ),
+        ),
+        Step(
+            "accounts",
+            Block.IN,
+            { "Make a place for each account you have there." },
+            { "Tap to add one. Give each the name the bank shows, so it's easy to spot." },
+            { AccountPlaces(money) },
+            { if (money.data.accounts.size == 1) "Next, with 1 account" else "Next, with ${money.data.accounts.size} accounts" },
+            act = { if (money.data.accounts.isEmpty()) Done.Problem("Add at least one account first.") else Done.Next },
+            wordsFirst = true,
+            help = Help(
+                "The guide visits each of these in turn, and keeps their transactions apart. You can have more than one of a kind.",
+                "Not sure? Leave Chequing and Credit card. You can add more later under Your bank, and skip any of them on the way.",
             ),
         ),
         Step(
@@ -269,8 +288,8 @@ private fun BarPicture() {
         BlockCard(c, Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Step 2 of 7", style = Type.small, color = c.soft)
-                    Text("Tap your chequing account", style = Type.strong, color = c.on)
+                    Text("Step 2 of 6", style = Type.small, color = c.soft)
+                    Text("Tap Chequing", style = Type.strong, color = c.on)
                 }
                 Text("Done", style = Type.strong, color = Look.colors.press.on, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Look.colors.press.fill).padding(horizontal = 16.dp, vertical = 12.dp))
             }

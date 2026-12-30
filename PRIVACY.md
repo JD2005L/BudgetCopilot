@@ -46,7 +46,7 @@ The app can also tell whether two other apps are on your phone, and no others: C
 
 Your settings and how far you got in a guide, in the app's private storage.
 
-Your balances, transactions, bank alerts and the notes for the results page are in one encrypted file. Its key is made inside your phone and can't leave it. **Remove everything from my bank** in the app deletes it. The files you downloaded from the bank stay in your phone's Downloads folder until you delete them; the app only reads them.
+Your balances, transactions, the names you gave your accounts, bank alerts and the notes for the results page are in one encrypted file. Its key is made inside your phone and can't leave it. If a downloaded file has an account's number in it, only the last four digits are kept there, to tell two accounts apart. **Remove everything from my bank** in the app deletes it. The files you downloaded from the bank stay in your phone's Downloads folder until you delete them; the app only reads them.
 
 Your ChatGPT sign-in and your chat are in two more files, encrypted the same way. Your ChatGPT password isn't in them. **Sign out** and **Clear my chat**, in Settings under ChatGPT, empty them.
 

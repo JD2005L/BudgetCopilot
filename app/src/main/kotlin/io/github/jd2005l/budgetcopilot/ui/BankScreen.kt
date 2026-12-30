@@ -22,7 +22,6 @@ import io.github.jd2005l.budgetcopilot.bank.Alert
 import io.github.jd2005l.budgetcopilot.bank.MoneyData
 import io.github.jd2005l.budgetcopilot.bank.results
 import io.github.jd2005l.budgetcopilot.money.Cents
-import io.github.jd2005l.budgetcopilot.money.Kind
 import io.github.jd2005l.budgetcopilot.money.asExact
 import io.github.jd2005l.budgetcopilot.money.readAlert
 import java.time.Instant
@@ -33,18 +32,18 @@ import java.util.Locale
 
 private val shortDay = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
 
-class BankActions(val onFetch: () -> Unit, val onAlerts: () -> Unit, val onResults: () -> Unit, val onForget: () -> Unit)
+class BankActions(val onFetch: () -> Unit, val onAlerts: () -> Unit, val onResults: () -> Unit, val onAccounts: () -> Unit, val onForget: () -> Unit)
 
 /** What came from the bank, next to the ways of getting more. */
 @Composable
 fun BankScreen(data: MoneyData, alertsOn: Boolean, a: BankActions) {
     var sure by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        data.accounts[Kind.CHEQUING]?.let { AccountCard("Chequing", it, Look.colors.income) }
-        data.accounts[Kind.CARD]?.let { AccountCard("Credit card", it, Look.colors.bill) }
+        data.accounts.filter { it.entries.isNotEmpty() || it.balance != null }.forEach { AccountCard(it, if (it.kind.owed) Look.colors.bill else Look.colors.income) }
         if (data.alerts.isNotEmpty()) AlertsCard(data.alerts)
         Group {
-            OpenRow(if (data.accounts.isEmpty()) "Import from Scotiabank" else "Get newer transactions", "Step by step, on the bank's own page", a.onFetch)
+            OpenRow(if (!data.hasEntries) "Import from Scotiabank" else "Get newer transactions", "Step by step, on the bank's own page", a.onFetch)
+            OpenRow("Your accounts", if (data.accounts.isEmpty()) "Make a place for each one" else data.accounts.joinToString { it.name }, a.onAccounts)
             OpenRow("Bank alerts", if (alertsOn) "On. Purchases show up here on their own." else "See purchases the moment they happen", a.onAlerts)
         }
         if (!data.isEmpty) Group {
@@ -69,14 +68,14 @@ private fun Line(name: String, day: String, amount: String?, paint: Paint) {
 }
 
 @Composable
-private fun AccountCard(title: String, a: Account, paint: Paint) {
+private fun AccountCard(a: Account, paint: Paint) {
     BlockCard(paint, Modifier.fillMaxWidth(), corner = 32) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(title, style = Type.name, color = paint.on, modifier = Modifier.semantics { heading() })
+            Text(a.name + (a.ending?.let { ", ending $it" } ?: ""), style = Type.name, color = paint.on, modifier = Modifier.semantics { heading() })
             a.balance?.let {
                 Column {
-                    Text(Cents(it).asExact(), style = Type.total, color = paint.on)
-                    Text("Balance" + (a.balanceDay?.let { d -> " on ${LocalDate.ofEpochDay(d).format(shortDay)}" } ?: ""), style = Type.small, color = paint.soft)
+                    Text((if (a.kind.owed) Cents(Math.abs(it)) else Cents(it)).asExact(), style = Type.total, color = paint.on)
+                    Text((if (a.kind.owed) "Owed" else "Balance") + (a.balanceDay?.let { d -> " on ${LocalDate.ofEpochDay(d).format(shortDay)}" } ?: ""), style = Type.small, color = paint.soft)
                 }
             }
             a.entries.take(5).forEach { Line(it.name, LocalDate.ofEpochDay(it.day).format(shortDay) + if (it.pending) ", pending" else "", Cents(it.cents).asExact(), paint) }

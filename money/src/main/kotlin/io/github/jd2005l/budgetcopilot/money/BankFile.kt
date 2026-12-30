@@ -9,8 +9,15 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeFormatterBuilder
 import java.util.Locale
 
-/** The two accounts the app knows about. */
-enum class Kind { CHEQUING, CARD }
+/** The kinds of account a bank has. [owed] means its balance is money owed, not money to spend. */
+enum class Kind(val label: String, val owed: Boolean) {
+    CHEQUING("Chequing", false),
+    SAVINGS("Savings", false),
+    CARD("Credit card", true),
+    LINE("Line of credit", true),
+    LOAN("Loan or mortgage", true),
+    OTHER("Other account", false),
+}
 
 /** One line of a statement. Money leaving is negative, whichever way round the bank wrote it. */
 data class Entry(
@@ -28,6 +35,8 @@ data class Statement(
     val entries: List<Entry>,
     val balance: Cents? = null,
     val balanceOn: LocalDate? = null,
+    /** The last four digits of the account number, if the file has it. The rest is dropped here. */
+    val ending: String? = null,
 )
 
 enum class Format { OFX, CSV }
@@ -96,8 +105,12 @@ private fun readOfx(text: String): BankFile {
             "BANKTRANLIST" -> endLine()
             "LEDGERBAL" -> balance = !closing
             "AVAILBAL" -> balance = false
-            "ACCTTYPE" -> if (value.equals("CHECKING", true)) now = now?.copy(kind = Kind.CHEQUING)
-                else if (value.equals("CREDITLINE", true)) now = now?.copy(kind = Kind.CARD)
+            "ACCTID" -> if (line == null) now = now?.copy(ending = now?.ending ?: value.filter(Char::isDigit).takeLast(4).takeIf { it.length == 4 })
+            "ACCTTYPE" -> if (line == null) when (value.uppercase()) {
+                "CHECKING" -> now = now?.copy(kind = Kind.CHEQUING)
+                "SAVINGS", "MONEYMRKT" -> now = now?.copy(kind = Kind.SAVINGS)
+                "CREDITLINE" -> now = now?.copy(kind = Kind.LINE)
+            }
             "BALAMT" -> if (balance) now = now?.copy(balance = money(value))
             "DTASOF" -> if (balance) now = now?.copy(balanceOn = ofxDate(value))
             else -> if (!closing) line?.putIfAbsent(tag, value)
@@ -200,7 +213,7 @@ private fun readCsv(text: String, asked: Kind?): BankFile {
             }
             signed -> written
             typed -> if (direction(r.getOrNull(at.type!!)) > 0) size else Cents(-size.value)
-            asked == Kind.CARD -> Cents(-written.value)
+            asked?.owed == true -> Cents(-written.value)
             else -> written
         }
         if (date == null || amount == null) {
@@ -215,7 +228,7 @@ private fun readCsv(text: String, asked: Kind?): BankFile {
     if (at.amount != null) notes += when {
         signed -> "signs used as written"
         typed -> "no signs, so the type column decided"
-        asked == Kind.CARD -> "no signs, so card amounts were taken as purchases"
+        asked?.owed == true -> "no signs, so card amounts were taken as purchases"
         else -> "no signs and no type column, so every amount was taken as money in"
     }
     // The balance beside the newest line; within one day, whichever end of the file is newest.

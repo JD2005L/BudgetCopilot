@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -46,9 +47,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val READ = "file read"
+private const val TWICE = "the same list again"
 private const val BIGGEST = 10 * 1024 * 1024
-
-val Kind.label get() = if (this == Kind.CARD) "credit card" else "chequing"
 
 private class Arrived(val file: BankFile?, val problem: String?, val about: String)
 
@@ -71,34 +71,52 @@ private fun take(ctx: Context, uri: Uri, type: String?, asked: Kind?): Arrived {
     }
 }
 
-private fun put(ctx: Context, file: BankFile, asked: Kind): Int {
+private class Outcome(val added: Int, val into: List<String>)
+
+/** Files each statement under its account, making a place for one the app hasn't met. */
+private fun put(file: BankFile, asked: String?): Outcome {
     var added = 0
+    val into = mutableListOf<String>()
     App.instance.money.change { before ->
-        file.statements.fold(before) { data, s -> add(data, s.kind ?: asked, s).also { added += it.second }.first }
+        file.statements.fold(before) { data, s ->
+            val ready = if (place(data, asked, s) != null) data else data.withSpace(s.kind ?: Kind.OTHER)
+            val id = place(ready, asked, s) ?: return@fold data
+            add(ready, id, s).also {
+                added += it.second
+                into += it.first.account(id)!!.name
+            }.first
+        }
     }
-    return added
+    return Outcome(added, into.distinct())
 }
 
 private fun count(n: Int) = if (n == 1) "1 transaction" else "$n transactions"
 
 /** During a visit a file goes straight to the account the bar is on, and the bar moves on. */
 private suspend fun duringVisit(ctx: Context, step: VisitStep, uri: Uri, type: String?) {
+    val money = App.instance.money
+    val asked = money.data.account(step.account)
     val (words, how) = withContext(Dispatchers.IO) {
         val a = try {
-            take(ctx, uri, type, step.kind)
+            take(ctx, uri, type, asked?.kind)
         } catch (e: IOException) {
             Arrived(null, "That file couldn't be opened. Download it again.", "couldn't be opened: ${e.javaClass.simpleName}")
         } catch (e: SecurityException) {
             Arrived(null, "That file couldn't be opened. Download it again.", "couldn't be opened: ${e.javaClass.simpleName}")
         }
-        val added = a.file?.let { put(ctx, it, step.kind ?: Kind.CHEQUING) }
-        App.instance.money.change { it.copy(check = it.check.copy(files = it.check.files + "${step.name}: ${a.about}\nnew entries: ${added ?: "none"}")) }
-        val found = a.file?.statements?.sumOf { it.entries.size }
-        (if (found != null) "Got it. ${count(found)}." else a.problem!!) to if (found != null) READ else "file not read"
+        val twice = a.file?.statements?.firstNotNullOfOrNull { alreadyIn(money.data, asked?.id, it) }
+        val out = if (twice == null) a.file?.let { put(it, asked?.id) } else null
+        money.change { it.copy(check = it.check.copy(files = it.check.files + "${step.key}: ${a.about}\nnew entries: ${out?.added ?: if (twice != null) "none, the same list as ${twice.id}" else "none"}")) }
+        when {
+            twice != null -> "That was ${twice.name} again. Open ${asked?.name ?: "the next account"} first." to TWICE
+            out != null -> "Got it. ${count(a.file!!.statements.sumOf { it.entries.size })}" + (if (asked != null && out.into != listOf(asked.name)) " for ${out.into.joinToString()}" else "") + "." to READ
+            else -> a.problem!! to "file not read"
+        }
     }
-    val onTheBar = step.wants != null && how == READ
+    val onTheBar = step.wantsFile && (how == READ || how == TWICE)
     if (!onTheBar) Toast.makeText(ctx, words, Toast.LENGTH_LONG).show()
-    if (step.wants != null) Visit.moveOn(ctx, how, step, if (onTheBar) words else "")
+    if (how == TWICE && step.wantsFile) Visit.show(ctx, words)
+    else if (step.wantsFile) Visit.moveOn(ctx, how, step, if (onTheBar) words else "")
 }
 
 @Composable
@@ -149,17 +167,30 @@ class FileActivity : ComponentActivity() {
                     "Add ${count(file.statements.sumOf { it.entries.size })}?",
                     "Anything the app already has is left out, so nothing is counted twice.",
                 ) {
-                    fun put(kind: Kind) {
+                    fun add(into: Account?, kind: Kind?) {
                         // Read again for the account just named: a card's file can write its signs the other way round.
                         lifecycleScope.launch {
-                            val added = withContext(Dispatchers.IO) { put(this@FileActivity, take(this@FileActivity, uri, intent.type, kind).file ?: file, kind) }
-                            Toast.makeText(this@FileActivity, if (added == 0) "Nothing new in that file." else "${count(added)} added.", Toast.LENGTH_LONG).show()
+                            val out = withContext(Dispatchers.IO) {
+                                val known = into?.id ?: kind?.let { k ->
+                                    val before = App.instance.money.data.accounts.map { it.id }
+                                    App.instance.money.change { it.withSpace(k) }
+                                    App.instance.money.data.accounts.first { it.id !in before }.id
+                                }
+                                put(take(this@FileActivity, uri, intent.type, into?.kind ?: kind).file ?: file, known)
+                            }
+                            Toast.makeText(this@FileActivity, if (out.added == 0) "Nothing new in that file." else "${count(out.added)} added.", Toast.LENGTH_LONG).show()
                             Visit.front(this@FileActivity)
                             finish()
                         }
                     }
-                    if (file.statements.all { it.kind != null }) BigButton("Add them", { put(Kind.CHEQUING) })
-                    else Kind.entries.forEach { k -> BigButton("They're from my ${k.label}", { put(k) }) }
+                    val data = App.instance.money.data
+                    var another by remember { mutableStateOf(data.accounts.isEmpty()) }
+                    if (file.statements.all { it.kind != null || place(data, null, it) != null }) BigButton("Add them", { add(null, null) })
+                    else {
+                        data.accounts.forEach { a -> BigButton("They're from ${a.name}", { add(a, null) }) }
+                        if (another) Kind.entries.forEach { k -> BigButton(if (data.accounts.isEmpty()) k.label else "New: ${k.label}", { add(null, k) }, paint = Look.colors.dark) }
+                        else QuietButton("They're from another account", { another = true }, Modifier.fillMaxWidth())
+                    }
                     QuietButton("Leave it", ::finish, Modifier.fillMaxWidth())
                 }
             }
@@ -190,9 +221,9 @@ class StuckActivity : ComponentActivity() {
             BudgetTheme(App.instance.prefs.motion) {
                 Sheet(step.say, step.help) {
                     BigButton("Back to the bank", ::finish)
-                    if (step.wants != null) QuietButton("It downloaded, but nothing happened", { pick.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth())
-                    if (step != VisitStep.SIGN_IN) QuietButton(
-                        if (step.wants != null) "It isn't there. Skip it" else "Skip this",
+                    if (step.wantsFile) QuietButton("It downloaded, but nothing happened", { pick.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth())
+                    if (step.task != Task.SIGN_IN) QuietButton(
+                        if (step.wantsFile) "It isn't there. Skip it" else "Skip this",
                         {
                             Visit.moveOn(this, Visit.SKIPPED, step)
                             finish()

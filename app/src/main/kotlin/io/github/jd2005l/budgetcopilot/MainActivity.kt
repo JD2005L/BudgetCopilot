@@ -66,6 +66,7 @@ import io.github.jd2005l.budgetcopilot.ai.moneyFacts
 import io.github.jd2005l.budgetcopilot.guide.CHATGPT
 import io.github.jd2005l.budgetcopilot.guide.UPDATE
 import io.github.jd2005l.budgetcopilot.guide.chatGptGuide
+import io.github.jd2005l.budgetcopilot.ui.AccountsScreen
 import io.github.jd2005l.budgetcopilot.ui.AskActions
 import io.github.jd2005l.budgetcopilot.ui.AskFirst
 import io.github.jd2005l.budgetcopilot.ui.AskScreen
@@ -219,7 +220,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), GOALS("Goals"), ASK("Ask") }
-    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT") }
+    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts") }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
@@ -284,7 +285,7 @@ class MainActivity : ComponentActivity() {
                     }
                     if (now.id == WELCOME) {
                         prefs.welcomed = true
-                        if (!prefs.demo && money.data.accounts.isEmpty()) start(BANK)
+                        if (!prefs.demo && !money.data.hasEntries) start(BANK)
                     }
                     pages = if (now.id == BANK || now.id == ALERTS) listOf(Page.BANK) else emptyList()
                     tab = Tab.HOME
@@ -303,9 +304,9 @@ class MainActivity : ComponentActivity() {
 
         val importing = left?.first?.id == BANK
         val bank = BankCard(
-            has = money.data.accounts.isNotEmpty(),
+            has = money.data.hasEntries,
             started = importing,
-            newest = money.data.accounts.values.flatMap { it.entries }.maxOfOrNull { it.day }
+            newest = money.data.accounts.flatMap { it.entries }.maxOfOrNull { it.day }
                 ?.let { "The newest is from ${LocalDate.ofEpochDay(it).format(DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH))}." },
             onImport = { if (importing) running = BANK else start(BANK) },
             onSee = { pages = listOf(Page.BANK) },
@@ -318,7 +319,7 @@ class MainActivity : ComponentActivity() {
             val asking = page == null && tab == Tab.ASK && (app.chatGpt.signedIn || app.chat.problem?.fix == Fix.SIGN_IN)
             val typing = WindowInsets.isImeVisible
             if (asking) AskScreen(
-                app.chat, prefs.demo, money.data.accounts.isNotEmpty(),
+                app.chat, prefs.demo, money.data.hasEntries,
                 AskActions(
                     onImport = bank.onImport,
                     onSignIn = {
@@ -347,7 +348,7 @@ class MainActivity : ComponentActivity() {
                     }
                     when (page) {
                         Page.SETTINGS -> SettingsScreen(
-                            prefs.lock, prefs.demo, prefs.motion, prefs.lookForUpdates, money.data.accounts.isNotEmpty(), Colours.of(prefs.colours), app.chatGpt.saved,
+                            prefs.lock, prefs.demo, prefs.motion, prefs.lookForUpdates, money.data.hasEntries, Colours.of(prefs.colours), app.chatGpt.saved,
                             updateLine = when {
                                 updates.looking -> "Checking"
                                 updates.ready != null -> "Version ${updates.ready?.versionName} is ready. See what's new."
@@ -388,7 +389,7 @@ class MainActivity : ComponentActivity() {
                         Page.WHO -> WhoScreen(prefs.lock, prefs.lookForUpdates, !money.data.isEmpty, alertsOn, app.chatGpt.signedIn, app.chat.talk.lines.isNotEmpty())
                         Page.BANK -> BankScreen(
                             money.data, alertsOn,
-                            BankActions({ start(BANK) }, { start(ALERTS) }, { pages = pages + Page.RESULTS }, { money.forget() }),
+                            BankActions({ start(BANK) }, { start(ALERTS) }, { pages = pages + Page.RESULTS }, { pages = pages + Page.ACCOUNTS }, { money.forget() }),
                         )
                         Page.CHATGPT -> ChatGptScreen(
                             app.chatGpt.saved, app.chat.talk.lines.isNotEmpty(),
@@ -404,6 +405,7 @@ class MainActivity : ComponentActivity() {
                                 onForgetChat = { app.chat.forget() },
                             ),
                         )
+                        Page.ACCOUNTS -> AccountsScreen(money)
                         Page.COLOURS -> ColoursScreen(Colours.of(prefs.colours)) { prefs.colours = it.name }
                         Page.RESULTS -> ResultsScreen(money.data, ::share)
                         null -> when (tab) {

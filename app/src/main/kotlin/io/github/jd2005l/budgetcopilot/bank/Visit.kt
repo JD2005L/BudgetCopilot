@@ -21,8 +21,6 @@ import io.github.jd2005l.budgetcopilot.BuildConfig
 import io.github.jd2005l.budgetcopilot.MainActivity
 import io.github.jd2005l.budgetcopilot.R
 import io.github.jd2005l.budgetcopilot.guide.Done
-import io.github.jd2005l.budgetcopilot.money.Format
-import io.github.jd2005l.budgetcopilot.money.Kind
 import io.github.jd2005l.budgetcopilot.ui.Colours
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.MainScope
@@ -30,19 +28,30 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
+enum class Task { SIGN_IN, OPEN, CSV, OFX }
+
 /** One thing to do on the bank's page. The bar shows [say]; [help] is behind "Stuck?". */
-enum class VisitStep(val say: String, val kind: Kind?, val wants: Format?, val help: String) {
-    SIGN_IN("Sign in the way you always do", null, null, "This is Scotiabank's own page in Chrome. BudgetCopilot can't see what you type there. If the bank sends you a code, type it in as usual."),
-    CHEQUING("Tap your chequing account", Kind.CHEQUING, null, "You want the page that lists that account's transactions."),
-    CHEQUING_CSV("Tap Download, pick CSV, then Open", Kind.CHEQUING, Format.CSV, DOWNLOAD_HELP),
-    CHEQUING_OFX("Again: pick Quicken (QFX) if it's listed", Kind.CHEQUING, Format.OFX, QUICKEN_HELP),
-    CARD("Go back, then tap your credit card", Kind.CARD, null, "You want the page that lists the card's transactions. If you have no credit card with this bank, skip it and the next two."),
-    CARD_CSV("Tap Download, pick CSV, then Open", Kind.CARD, Format.CSV, DOWNLOAD_HELP),
-    CARD_OFX("Again: pick Quicken (QFX) if it's listed", Kind.CARD, Format.OFX, QUICKEN_HELP),
+data class VisitStep(val task: Task, val account: String?, val say: String, val help: String) {
+    /** Holds no name someone typed, so it can go on the results page. */
+    val key get() = if (account == null) task.name else "$task $account"
+
+    /** A download moves the bar on by itself. */
+    val wantsFile get() = task == Task.CSV || task == Task.OFX
+}
+
+/** Signing in, then each account in turn. The second kind of file is only asked for once, to see which says more. */
+fun visitSteps(accounts: List<Account>): List<VisitStep> = buildList {
+    add(VisitStep(Task.SIGN_IN, null, "Sign in the way you always do", "This is Scotiabank's own page in Chrome. BudgetCopilot can't see what you type there. If the bank sends you a code, type it in as usual."))
+    accounts.forEachIndexed { i, a ->
+        val open = if (i == 0) "Tap ${a.name}" else "Go back, then tap ${a.name}"
+        add(VisitStep(Task.OPEN, a.id, open, "You want the page that lists the transactions of this one account. The bank may call it something else. If you don't have it, or it lists nothing, skip it."))
+        add(VisitStep(Task.CSV, a.id, "Tap Download, pick CSV, then Open", DOWNLOAD_HELP))
+        if (i == 0) add(VisitStep(Task.OFX, a.id, "Again: pick Quicken (QFX) if it's listed", QUICKEN_HELP))
+    }
 }
 
 private const val DOWNLOAD_HELP =
-    "Look near the top of the transactions for Download, Export or an arrow pointing down. If it isn't there, press the three dots at the top right of Chrome, tick Desktop site, and look again. If your phone asks which app opens the file, choose BudgetCopilot. Any dates will do; the last 30 days are plenty."
+    "Look near the top of the transactions for Download, Export or an arrow pointing down. If it isn't there, press the three dots at the top right of Chrome, tick Desktop site, and look again. If your phone asks which app opens the file, choose BudgetCopilot. If it asks for dates, choose the longest it offers: a few months shows which bills and pay come back. If Chrome shows its list of downloads instead of Open, tap the one at the top."
 private const val QUICKEN_HELP =
     "Some banks also offer a file for Quicken or Money, called QFX or OFX. It says more than a CSV does. If it isn't on the list, skip this: that is worth knowing too."
 
@@ -64,9 +73,11 @@ object Visit {
     private val main = MainScope()
     private var link: CustomTabsServiceConnection? = null
 
+    private val steps get() = visitSteps(app.money.data.accounts)
+
     /** The step the bar is on, or null when no visit is under way. */
     val step: VisitStep?
-        get() = app.prefs.visitStep?.let { at -> VisitStep.entries.find { it.name == at } }
+        get() = app.prefs.visitStep?.let { at -> steps.find { it.key == at } }
             ?.takeIf { System.currentTimeMillis() - app.prefs.visitAt in 0..LASTS_MS }
 
     val finished get() = app.prefs.visitStep == OVER
@@ -77,7 +88,7 @@ object Visit {
     }
 
     suspend fun open(activity: Activity): Done {
-        if (step == null) go(VisitStep.entries.first())
+        if (step == null) go(steps.first())
         connect(activity) ?: return Done.Problem("This part needs Chrome, and it isn't answering. Open Chrome once, then try again.")
         val colours = CustomTabColorSchemeParams.Builder().setToolbarColor(palette(activity).main.fill.toArgb()).build()
         CustomTabsIntent.Builder(session)
@@ -95,14 +106,21 @@ object Visit {
     fun moveOn(ctx: Context, how: String, from: VisitStep? = step, news: String = "") {
         val was = from ?: return
         val took = (System.currentTimeMillis() - app.prefs.visitAt) / 1000
-        app.money.change { it.copy(check = it.check.copy(steps = it.check.steps + (was.name to "$how, $took s"))) }
-        val next = VisitStep.entries.getOrNull(was.ordinal + 1 + if (was == VisitStep.CARD && how == SKIPPED) 2 else 0)
+        app.money.change { it.copy(check = it.check.copy(steps = it.check.steps + (was.key to "$how, $took s"))) }
+        val next = steps.drop(steps.indexOfFirst { it.key == was.key } + 1)
+            .firstOrNull { !(was.task == Task.OPEN && how == SKIPPED) || it.account != was.account }
         if (next == null) {
             stop(ctx)
             return
         }
         go(next)
+        show(ctx, news)
+    }
+
+    /** Puts the bar's step on it again, with [news] above. */
+    fun show(ctx: Context, news: String) {
         said = news
+        val now = step
         // Chrome only takes a new bar while its page is showing, which can be a moment after the "Stuck?" page closes.
         // If it never does, Android closed the page in the background, and the guide takes over.
         main.launch {
@@ -110,7 +128,7 @@ object Visit {
                 if (session?.setSecondaryToolbarViews(bar(app), BUTTONS, taps(app)) == true) return@launch
                 delay(200)
             }
-            if (step == next) front(ctx)
+            if (step == now) front(ctx)
         }
     }
 
@@ -120,7 +138,7 @@ object Visit {
     }
 
     private fun go(s: VisitStep) {
-        app.prefs.visitStep = s.name
+        app.prefs.visitStep = s.key
         app.prefs.visitAt = System.currentTimeMillis()
     }
 
@@ -133,8 +151,8 @@ object Visit {
     }
 
     private fun bar(ctx: Context) = RemoteViews(ctx.packageName, R.layout.bar).apply {
-        val s = step ?: VisitStep.entries.first()
-        setTextViewText(R.id.count, "$said Step ${s.ordinal + 1} of ${VisitStep.entries.size}".trim())
+        val s = step ?: steps.first()
+        setTextViewText(R.id.count, "$said Step ${steps.indexOf(s) + 1} of ${steps.size}".trim())
         setTextViewText(R.id.say, s.say)
         val c = palette(ctx)
         setInt(R.id.bar, "setBackgroundColor", c.main.fill.toArgb())
@@ -144,7 +162,7 @@ object Visit {
         setTextColor(R.id.done, c.press.on.toArgb())
         setColorStateList(R.id.done, "setBackgroundTintList", ColorStateList.valueOf(c.press.fill.toArgb()))
         // A file moves the bar on by itself, so those steps have nothing to press.
-        setViewVisibility(R.id.done, if (s.wants == null) View.VISIBLE else View.GONE)
+        setViewVisibility(R.id.done, if (!s.wantsFile) View.VISIBLE else View.GONE)
     }
 
     private fun taps(ctx: Context) =
