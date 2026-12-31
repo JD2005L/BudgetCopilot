@@ -1,5 +1,18 @@
 package io.github.jd2005l.budgetcopilot.ui
 
+import io.github.jd2005l.budgetcopilot.bank.STAYS
+import io.github.jd2005l.budgetcopilot.bank.free
+import io.github.jd2005l.budgetcopilot.bank.goalsIn
+import io.github.jd2005l.budgetcopilot.bank.homeless
+import io.github.jd2005l.budgetcopilot.bank.movedTo
+import io.github.jd2005l.budgetcopilot.bank.now
+import io.github.jd2005l.budgetcopilot.bank.savingPlaces
+import io.github.jd2005l.budgetcopilot.bank.tidy
+import io.github.jd2005l.budgetcopilot.bank.wentTo
+import io.github.jd2005l.budgetcopilot.bank.whereTo
+import io.github.jd2005l.budgetcopilot.money.asExact
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -67,7 +80,18 @@ private fun dayWords(on: LocalDate, today: LocalDate) =
 private fun Goal.short(data: MoneyData, today: LocalDate): Long =
     if (paused) left(today) else maxOf(0, left(today) - each * paydays(data.goalPay(today), today, LocalDate.ofEpochDay(by!!)).size)
 
-internal fun Goal.plan(data: MoneyData, today: LocalDate): String = when {
+internal fun Goal.plan(data: MoneyData, today: LocalDate): String = planned(data, today) + changed(today)?.let { " $it" }.orEmpty()
+
+/** What the app changed by itself in the last two weeks. */
+private fun Goal.changed(today: LocalDate): String? {
+    fun lately(day: Long) = day > today.toEpochDay() - 14
+    return listOfNotNull(
+        if (lost > 0 && lately(lostDay)) "${Cents(lost).asDollars()} came off, because there is less in the account." else null,
+        if (was > 0 && lately(wasDay) && was != each && !paused && left(today) > 0) "Each payday went from ${Cents(was).asDollars()} to ${Cents(each).asDollars()} to ${if (each > was) "still get there" else "fit what's left"}." else null,
+    ).takeIf { it.isNotEmpty() }?.joinToString(" ")
+}
+
+private fun Goal.planned(data: MoneyData, today: LocalDate): String = when {
     tfsa != null -> when {
         paused -> "Paused. Nothing is added for now."
         target > 0 && saved >= target -> "You've reached it."
@@ -118,7 +142,8 @@ fun GoalBlock(g: Goal, plan: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun GoalsScreen(data: MoneyData, today: LocalDate, spare: Cents, onSpare: () -> Unit, onAdd: () -> Unit, onOpen: (String) -> Unit) {
+fun GoalsScreen(money: Money, today: LocalDate, spare: Cents, onSpare: () -> Unit, onAdd: () -> Unit, onKeep: () -> Unit, onOpen: (String) -> Unit) {
+    val data = money.data
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         ScreenTitle("Goals")
         if (spare >= Cents.dollars(50)) ActionCard("About ${spare.asDollars()} to spare", "After bills, goals and what you usually spend.", "See where", onSpare)
@@ -132,6 +157,8 @@ fun GoalsScreen(data: MoneyData, today: LocalDate, spare: Cents, onSpare: () -> 
             BigButton("Start a goal", onAdd)
             return@Column
         }
+        if (data.homeless().isNotEmpty()) ActionCard("Where do you keep your savings?", "Then the app can follow the account, and keep your goals right.", "Say", onKeep)
+        WhereTo(money, today)
         val (long, soon) = data.goals.partition { it.sort == Sort.LONG || it.tfsa != null }
         @Composable
         fun part(title: String, list: List<Goal>) {
@@ -146,6 +173,7 @@ fun GoalsScreen(data: MoneyData, today: LocalDate, spare: Cents, onSpare: () -> 
         // What comes first is on top; what has no day comes last.
         part("Coming up", soon.sortedBy { it.by ?: Long.MAX_VALUE })
         part("Long term", long)
+        Places(money, today, onKeep)
         val kept = data.goals.sumOf { it.kept }
         if (kept > 0) Text("${Cents(kept).asDollars()} of this is in your chequing account. Your number leaves it alone.", Modifier.padding(horizontal = 6.dp), style = Type.small, color = Look.colors.quiet)
         data.savingsIdea(today)?.let { (title, text) ->
@@ -194,8 +222,9 @@ fun GoalScreen(money: Money, id: String, today: LocalDate, onChange: () -> Unit,
             BigButton("Take back", { move(-1) }, Modifier.weight(1f), paint = Look.colors.dark)
         }
         Group {
-            if (g.kept > 0) OpenRow("I moved it to my savings account", "${Cents(g.kept).asDollars()} is still in chequing. Tap once you've moved it.") {
-                money.change { d -> d.goal(id) { it.copy(kept = 0, moved = it.moved + it.kept) } }
+            val place = g.into?.let(money.data::account)
+            if (g.kept > 0 && g.into != STAYS) OpenRow("I moved it to ${place?.called ?: "my savings account"}", "${Cents(g.kept).asDollars()} is still in chequing. Tap once you've moved it.") {
+                money.change { d -> if (place != null) d.movedTo(place.id, g.kept, today, only = id) else d.goal(id) { it.copy(kept = 0, moved = it.moved + it.kept) } }
             }
             if ((g.sort == Sort.DAY || g.sort == Sort.EVENT) && g.saved > 0) OpenRow(
                 "It's bought and paid for",
@@ -211,6 +240,53 @@ fun GoalScreen(money: Money, id: String, today: LocalDate, onChange: () -> Unit,
                     onGone()
                     money.change { d -> d.copy(goals = d.goals.filter { it.id != id }) }
                 }
+            }
+        }
+    }
+}
+
+/** Money that left chequing without saying where to. Which account it went to can't be told from here, so it's asked. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WhereTo(money: Money, today: LocalDate) {
+    val (moves, places) = remember(money.data, today) { money.data.whereTo(today) } ?: return
+    val m = moves.last()
+    BlockCard(Look.colors.bill, Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("${m.amount.asExact()} left chequing on ${m.day.format(monthDay)}. Where did it go?", style = Type.strong, color = Look.colors.bill.on)
+            Text("The bank calls it ${tidy(m.name)}." + if (moves.size > 1) " ${moves.size - 1} more after this." else "", style = Type.small, color = Look.colors.bill.soft)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                places.forEach { a -> SmallButton(a.called, { money.change { it.wentTo(m, a.id, today) } }, Look.colors.dark) }
+                SmallButton("Somewhere else", { money.change { it.wentTo(m, STAYS, today) } }, Look.colors.dark)
+            }
+        }
+    }
+}
+
+/** The accounts goals are in: how much of it is for them, and what is free. */
+@Composable
+private fun Places(money: Money, today: LocalDate, onKeep: () -> Unit) {
+    val data = money.data
+    val places = data.savingPlaces().filter { data.goalsIn(it.id).isNotEmpty() }
+    if (places.isEmpty()) return
+    Text("Where it is", style = Type.name)
+    Group {
+        places.forEach { a ->
+            val goals = data.goalsIn(a.id)
+            val free = data.free(a)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).semantics(mergeDescendants = true) { }) {
+                Text(a.called + (a.now?.let { ", ${Cents(it).asDollars()}" } ?: ""), style = Type.strong)
+                Text(
+                    if (free == null) "Its balance isn't known yet, so what's in it can't be counted."
+                    else (if (goals.sumOf { it.moved } == 0L) "None of it is for ${goals.joinToString { it.name }} yet." else "${Cents(goals.sumOf { it.moved }).asDollars()} of it is for ${goals.joinToString { it.name }}.") + if (free > 0) " ${Cents(free).asDollars()} is free." else "",
+                    style = Type.small, color = Look.colors.quiet,
+                )
+            }
+            // An account with nothing to download is only as right as the last balance typed.
+            if (a.entries.isEmpty()) OpenRow(if (a.balance == null) "Type its balance" else "Update its balance", a.balanceDay?.let { "Last on ${LocalDate.ofEpochDay(it).format(monthDay)}" } ?: "Then the app follows it", onKeep)
+            val next = goals.filter { it.left(today) > 0 }.minByOrNull { it.by ?: Long.MAX_VALUE }
+            if (free != null && free >= 5_00 && next != null) minOf(free, next.left(today)).let { c ->
+                OpenRow("Count ${Cents(c).asDollars()} toward ${next.name}", "It's in ${a.called} already, and not for a goal yet") { money.change { d -> d.goal(next.id) { it.copy(moved = it.moved + c) } } }
             }
         }
     }

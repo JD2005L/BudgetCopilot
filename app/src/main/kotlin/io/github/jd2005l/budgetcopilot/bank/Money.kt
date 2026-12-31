@@ -74,6 +74,13 @@ data class Account(
     val skip: Boolean = false,
     /** What someone calls it themselves. [name] is what to look for at the bank. */
     val nick: String? = null,
+    /** Its balance when the goals in it were last looked at. */
+    val goalsSeen: Long? = null,
+    /** Moved here from chequing, as someone said on [comingDay], and not in [balance] yet. */
+    val coming: Long = 0,
+    val comingDay: Long = 0,
+    /** The part of it that was typed, and hasn't been seen leaving chequing. */
+    val tapped: Long = 0,
 ) {
     val called get() = nick ?: name
 
@@ -166,6 +173,18 @@ data class Goal(
     val tfsa: Tfsa? = null,
     /** Adds nothing while a card is being cleared, and goes on by itself after that. */
     val waits: Boolean = false,
+    /** The account it is put away in, or [STAYS]. Null: nobody has been asked. */
+    val into: String? = null,
+    /** The day that was said. */
+    val intoDay: Long? = null,
+    /** What someone wants each payday to add at least. Null: not known, from before 0.16.0. */
+    val chosen: Long? = null,
+    /** What [each] was before the app last changed it, and when. */
+    val was: Long = 0,
+    val wasDay: Long = 0,
+    /** Taken off again on [lostDay], because the account had less in it. */
+    val lost: Long = 0,
+    val lostDay: Long = 0,
 ) {
     val saved get() = kept + moved
 
@@ -245,6 +264,8 @@ data class MoneyData(
     /** Spent more than that, and nobody has said yet how to make it up. */
     val slip: Slip? = null,
     val catchUp: CatchUp? = null,
+    /** What was said about transfers out of chequing. */
+    val sent: List<Sent> = emptyList(),
     /** When something was last suggested, so that it doesn't keep coming back. */
     val offered: Map<String, Long> = emptyMap(),
 ) {
@@ -439,7 +460,7 @@ private fun MoneyData.withGoals(today: LocalDate): MoneyData {
         if (since.isEmpty()) g
         else g.copy(kept = g.kept + if (rests(g)) 0 else minOf(g.left(today), g.each * since.size), counted = minOf(now, since.max()))
     }
-    return if (next == goals) this else copy(goals = next)
+    return (if (next == goals) this else copy(goals = next)).withPlaces(today).withEach(pay, today)
 }
 
 fun MoneyData.goal(id: String, how: (Goal) -> Goal) = copy(goals = goals.map { if (it.id == id) how(it) else it })

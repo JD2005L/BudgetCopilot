@@ -54,7 +54,10 @@ class GoalsTest {
         val paused = data.copy(goals = data.goals.map { it.copy(paused = true) }).paid(payday).settled(payday)
         assertEquals(100_00, paused.goals.single().kept)
         val on = paused.copy(goals = paused.goals.map { it.copy(paused = false) })
-        assertEquals(on.goals, on.settled(payday.plusDays(1)).goals)
+        val after = on.settled(payday.plusDays(1)).goals.single()
+        assertEquals("nothing is added for the time it was paused", 100_00, after.kept)
+        assertEquals("the paydays that are left add more, so it still gets there", 60_00, after.each)
+        assertEquals(50_00, after.was)
     }
 
     @Test fun theLastPaydayAddsOnlyWhatIsLeft() {

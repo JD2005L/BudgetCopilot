@@ -1,0 +1,6 @@
+Each goal can now be tied to the account you keep it in. Several goals can share one. The first screen asks about the goals you already have.
+The app compares the account with its goals. If a transfer was missed or money was taken out, each payday adds a bit more, so you still get there by the date. It says what changed and why.
+When money leaves chequing without saying where it went, the app asks. After two of the same answer it knows by itself.
+Money moved to savings no longer counts as spending.
+Goals shows what each account holds, how much of it is for goals and how much is free. An account with nothing to download has a button to update its balance.
+No phone permissions or internet addresses were added.

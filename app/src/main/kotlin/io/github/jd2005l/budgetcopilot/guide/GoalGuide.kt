@@ -55,6 +55,7 @@ fun goalGuide(money: Money): Guide {
         val by = g.by
         g.copy(each = (if (by == null) easyAmount(Cents(g.left(today())), pay) else eachPayday(Cents(g.left(today())), pay, today(), LocalDate.ofEpochDay(by))).value)
     }
+    fun needed() = draft().let { g -> g.by?.let { eachPayday(Cents(g.left(today())), money.data.goalPay(today()), today(), LocalDate.ofEpochDay(it)).value } }
     val typed = mutableMapOf<String, String>()
     fun start(id: String, cents: Long) = typed.getOrPut(id) { if (cents == 0L) "" else plain(cents) }
     /** An amount from the page, once it is one. */
@@ -118,6 +119,17 @@ fun goalGuide(money: Money): Guide {
                 help = Help("The app splits this into small amounts.", "Not sure? Type something small, like 200. You can change it later."),
             ),
             Step(
+                "where",
+                Block.IN,
+                { "Where will you keep it?" },
+                { "The app follows what's in that account. Several goals can share one." },
+                { KeepIn(money, draft().into) { to -> set { it.copy(into = to, intoDay = today().toEpochDay()) } } },
+                { "Next" },
+                act = { if (draft().into == null) Done.Problem("Tap one first. You can change it later.") else Done.Next },
+                wordsFirst = true,
+                help = Help("When money is taken out, or a transfer is missed, the app sees it and changes what each payday adds.", "Not sure yet? Leave it in chequing. It's kept out of your number all the same."),
+            ),
+            Step(
                 "have",
                 Block.IN,
                 { "Have you put some away for it already?" },
@@ -164,7 +176,8 @@ fun goalGuide(money: Money): Guide {
                 { if (changing) "Save" else "Start saving" },
                 act = {
                     take("each", 1_00) { c ->
-                        set { it.copy(each = c) }
+                        // More than it takes is kept to; otherwise the app keeps it right by itself.
+                        set { g -> g.copy(each = c, chosen = c.takeIf { g.by == null || it != needed() } ?: 0, was = 0, lost = 0) }
                         money.change { it.withDraft(today()) }
                     }
                 },

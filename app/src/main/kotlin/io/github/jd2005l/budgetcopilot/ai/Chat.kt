@@ -76,7 +76,8 @@ private fun goalFacts(data: MoneyData, today: LocalDate): String? = data.goals.t
     // The name of a plan for a child is often the child's.
     "${if (g.resp != null) "RESP" else withoutNumbers(g.name)}: ${Cents(g.saved).asExact()}" + (if (g.target > 0) " of ${Cents(g.target).asExact()}, " else ", ") +
         (g.grant(today)?.let { r -> "an education savings plan (RESP)" + (g.room(today)?.let { ", ${it.left.asExact()} may still go in, ever" } ?: "") + ", basic grant expected for this year ${r.coming.asExact()}, up to ${r.more.asExact()} more if ${r.put.asExact()} more goes in this year, " } ?: g.tfsa?.let { t -> "a tax-free savings account" + (if (t.seen == null) " whose value isn't known" else "") + (g.room(today)?.let { ", room left this year ${it.left.asExact()}, January 1 adds ${it.january.asExact()}" } ?: ", room not known") + ", " } ?: "") +
-        (if (g.paused) "paused" else if (data.rests(g)) "waiting until a card is clear" else "${Cents(g.each).asExact()} more each payday") + (g.by?.let { ", wanted by ${LocalDate.ofEpochDay(it)}" } ?: "")
+        (if (g.paused) "paused" else if (data.rests(g)) "waiting until a card is clear" else "${Cents(g.each).asExact()} more each payday") + (g.by?.let { ", wanted by ${LocalDate.ofEpochDay(it)}" } ?: "") +
+        (if (g.tfsa == null && g.moved > 0) ", ${Cents(g.moved).asExact()} of it in savings and the rest in chequing" else "")
 }
 
 private fun accountFacts(data: MoneyData, today: LocalDate): String = facts(

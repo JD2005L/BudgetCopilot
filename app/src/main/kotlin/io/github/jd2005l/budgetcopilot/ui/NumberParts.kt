@@ -1,5 +1,7 @@
 package io.github.jd2005l.budgetcopilot.ui
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +36,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import io.github.jd2005l.budgetcopilot.bank.CardDue
 import io.github.jd2005l.budgetcopilot.bank.Figures
@@ -256,17 +260,20 @@ fun readTyped(text: String): Long? = text.replace(Regex("[$,\\s]"), "").takeIf {
 fun AmountField(label: String, start: String, focus: Boolean = false, onChange: (String) -> Unit) {
     val first = remember { FocusRequester() }
     if (focus) LaunchedEffect(Unit) { first.requestFocus() }
-    var words by remember { mutableStateOf(start) }
+    // The cursor starts after what is there already, so typing adds to it and doesn't land in front.
+    var words by remember { mutableStateOf(TextFieldValue(start, TextRange(start.length))) }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Look.colors.card).padding(horizontal = 20.dp, vertical = 18.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Look.colors.card)
+            // The sign and the edges are part of the field to anyone tapping it.
+            .pointerInput(Unit) { detectTapGestures { first.requestFocus() } }.padding(horizontal = 20.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text("$", style = Type.figure, color = Look.colors.quiet)
         BasicTextField(
             words,
             {
-                words = it.take(12)
-                onChange(words)
+                if (it.text.length <= 12) words = it
+                onChange(words.text)
             },
             Modifier.fillMaxWidth().focusRequester(first).semantics { contentDescription = label },
             singleLine = true,

@@ -5,6 +5,7 @@ import io.github.jd2005l.budgetcopilot.bank.Goal
 import io.github.jd2005l.budgetcopilot.bank.MoneyData
 import io.github.jd2005l.budgetcopilot.bank.Plan
 import io.github.jd2005l.budgetcopilot.bank.Put
+import io.github.jd2005l.budgetcopilot.bank.STAYS
 import io.github.jd2005l.budgetcopilot.bank.SavedEntry
 import io.github.jd2005l.budgetcopilot.bank.Sort
 import io.github.jd2005l.budgetcopilot.bank.Tfsa
@@ -42,8 +43,8 @@ object Demo {
                 Account(card.filter { it.day <= day }.sortedBy { it.day }, -470_00, day, "CARD-1", Kind.CARD, "Visa", checked = day, dueDay = today.plusDays(12).dayOfMonth),
             ),
             plan = Plan(ready = true),
-            goals = listOfNotNull(Goal("goal-1", "A weekend away", 600_00, payday.plusWeeks(18).toEpochDay(), each = 50_00, kept = 100_00, counted = day, sort = Sort.EVENT),
-                Goal("goal-2", "Sam's birthday", 80_00, payday.plusWeeks(7).toEpochDay(), each = 15_00, kept = 30_00, counted = day, sort = Sort.DAY).takeIf { more },
+            goals = listOfNotNull(Goal("goal-1", "A weekend away", 600_00, payday.plusWeeks(18).toEpochDay(), each = 50_00, kept = 100_00, counted = day, sort = Sort.EVENT, into = STAYS, chosen = 0),
+                Goal("goal-2", "Sam's birthday", 80_00, payday.plusWeeks(7).toEpochDay(), each = 15_00, kept = 30_00, counted = day, sort = Sort.DAY, into = STAYS, chosen = 0).takeIf { more },
                 Goal("goal-3", "TFSA", 5_000_00, each = 25_00, kept = 125_00, moved = 1_140_00, counted = day, sort = Sort.TFSA,
                     tfsa = Tfsa(6_000_00, today.year, listOf(Put(today.withDayOfYear(1).toEpochDay(), 400_00, within = true)), day - 20, 38_00, since = day - 20, first = day - 90)).takeIf { more }),
         ).tfsaCounted(today)

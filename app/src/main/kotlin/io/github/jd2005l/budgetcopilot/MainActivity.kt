@@ -90,7 +90,12 @@ import io.github.jd2005l.budgetcopilot.guide.GOAL
 import io.github.jd2005l.budgetcopilot.guide.Guide
 import io.github.jd2005l.budgetcopilot.guide.GuidePlace
 import io.github.jd2005l.budgetcopilot.guide.LINK
+import io.github.jd2005l.budgetcopilot.guide.KEEP
 import io.github.jd2005l.budgetcopilot.guide.LATE_PAY
+import io.github.jd2005l.budgetcopilot.guide.WHERE
+import io.github.jd2005l.budgetcopilot.guide.keepGuide
+import io.github.jd2005l.budgetcopilot.bank.homeless
+import io.github.jd2005l.budgetcopilot.bank.whereTo
 import io.github.jd2005l.budgetcopilot.guide.NEW_PAY
 import io.github.jd2005l.budgetcopilot.guide.NUMBER
 import io.github.jd2005l.budgetcopilot.guide.payGuide
@@ -297,6 +302,7 @@ class MainActivity : ComponentActivity() {
         NUMBER -> numberGuide(shown)
         GOAL -> goalGuide(shown)
         NEW_PAY -> payGuide(shown)
+        KEEP -> keepGuide(shown)
         CATCH_UP -> catchUpGuide(shown)
         CLEAR -> clearGuide(shown, clearing)
         SPARE -> spareGuide(shown)
@@ -459,7 +465,7 @@ class MainActivity : ComponentActivity() {
                         if (prefs.shade != null) shade(Shade.of(prefs.shade))
                         updates.scheduleDailyLook()
                     }
-                    if (now.id == GOAL) {
+                    if (now.id == GOAL || now.id == KEEP) {
                         pages = emptyList()
                         tab = Tab.GOALS
                         return@GuideScreen
@@ -496,6 +502,7 @@ class MainActivity : ComponentActivity() {
             money.change { it.copy(draft = Goal(target = target, sort = sort, tfsa = tfsa, name = tfsa?.fund?.label.orEmpty())) }
             start(GOAL)
         }
+        val where = remember(money.data, today) { money.data.whereTo(today)?.first?.size ?: 0 }
         val uncounted = remember(money.data, today) { if (money.data.plan.ready) money.data.uncounted()?.takeIf { !offeredLately(money.data.offered, it.name, today, 60) } else null }
         val payer = remember(money.data, today) { if (money.data.plan.ready) money.data.payers(today).firstOrNull() else null }
         val late = remember(money.data, today) { if (money.data.plan.ready) money.data.latePay(today) else null }
@@ -523,6 +530,14 @@ class MainActivity : ComponentActivity() {
                 start(CLEAR)
             }
             !prefs.demo && weekIsDue(money.data, today) -> HomeAction("Your week, in two minutes", "How it went and what's coming.", "Look") { start(WEEK) }
+            money.data.plan.ready && money.data.homeless().isNotEmpty() && !offeredLately(money.data.offered, KEEP, today) -> HomeAction("Where do you keep your savings?", "Then your goals follow what's really in the account.", "Say") {
+                offer(KEEP)
+                start(KEEP)
+            }
+            money.data.plan.ready && where > 0 && !offeredLately(money.data.offered, WHERE, today, 3) -> HomeAction(if (where == 1) "Did a transfer go to savings?" else "Did $where transfers go to savings?", "Say which account, and your goals are right again.", "Look") {
+                offer(WHERE)
+                tab = Tab.GOALS
+            }
             uncounted != null -> HomeAction("Keep count of your ${uncounted.label}?", if (uncounted == Fund.RESP) "See how much grant can still come this year." else "See how much may still go in this year.", "Look") {
                 offer(uncounted.name)
                 if (uncounted == Fund.RESP) newGoal(sort = Sort.RESP, tfsa = Tfsa(resp = Resp())) else newGoal(sort = Sort.TFSA, tfsa = Tfsa())
@@ -674,7 +689,7 @@ class MainActivity : ComponentActivity() {
                             Tab.BILLS -> BillsScreen(bank, prefs.demo, { start(NUMBER) }) {
                                 RealBills(money.data, figures, today, ::openRegular, { pages = listOf(Page.MISSING) }, ::openCard) { pages = listOf(Page.RENEWS) }
                             }
-                            Tab.GOALS -> GoalsScreen(money.data, today, remember(money.data, today) { money.data.toSpare(today) }, { offer(SPARE); start(SPARE) }, { pages = listOf(Page.ADD) }) { goal = it; pages = listOf(Page.GOAL) }
+                            Tab.GOALS -> GoalsScreen(money, today, remember(money.data, today) { money.data.toSpare(today) }, { offer(SPARE); start(SPARE) }, { pages = listOf(Page.ADD) }, { start(KEEP) }) { goal = it; pages = listOf(Page.GOAL) }
                             Tab.ASK -> AskFirst { start(CHATGPT) }
                         }
                     }
