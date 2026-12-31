@@ -188,8 +188,10 @@ internal fun headerRow(rows: List<List<String>>): Int =
 
 private fun readCsv(text: String, asked: Kind?): BankFile {
     val rows = csvRows(text)
-    if (rows.none { r -> r.any(::looksLikeDate) }) throw UnreadableFile("no dates inside")
     val header = headerRow(rows)
+    // Only the names of the columns: an account where nothing has happened.
+    if (header >= 0 && rows.drop(header + 1).all { r -> r.all(String::isBlank) }) return BankFile(Format.CSV, listOf(Statement(null, emptyList())), 0, listOf("no transactions inside"))
+    if (rows.none { r -> r.any(::looksLikeDate) }) throw UnreadableFile("no dates inside")
     val body = rows.drop(header + 1)
     val notes = mutableListOf<String>()
     val at = (if (header >= 0) named(rows[header]) else null) ?: guessed(body).also { notes += "columns guessed from their contents" }

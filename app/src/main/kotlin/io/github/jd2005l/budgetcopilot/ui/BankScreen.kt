@@ -39,11 +39,11 @@ class BankActions(val onFetch: () -> Unit, val onAlerts: () -> Unit, val onResul
 fun BankScreen(data: MoneyData, alertsOn: Boolean, a: BankActions) {
     var sure by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        data.accounts.filter { it.entries.isNotEmpty() || it.balance != null }.forEach { AccountCard(it, if (it.kind.owed) Look.colors.bill else Look.colors.income) }
+        data.accounts.filter { it.linked }.forEach { AccountCard(it, if (it.kind.owed) Look.colors.bill else Look.colors.income) }
         if (data.alerts.isNotEmpty()) AlertsCard(data.alerts)
         Group {
             OpenRow(if (!data.hasEntries) "Import from Scotiabank" else "Get newer transactions", "Step by step, on the bank's own page", a.onFetch)
-            OpenRow("Your accounts", if (data.accounts.isEmpty()) "Make a place for each one" else data.accounts.joinToString { it.name }, a.onAccounts)
+            OpenRow("Add or change accounts", if (data.accounts.isEmpty()) "Make a place for each one" else data.accounts.joinToString { it.called }, a.onAccounts)
             OpenRow("Bank alerts", if (alertsOn) "On. Purchases show up here on their own." else "See purchases the moment they happen", a.onAlerts)
         }
         if (!data.isEmpty) Group {
@@ -71,7 +71,7 @@ private fun Line(name: String, day: String, amount: String?, paint: Paint) {
 private fun AccountCard(a: Account, paint: Paint) {
     BlockCard(paint, Modifier.fillMaxWidth(), corner = 32) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(a.name + (a.ending?.let { ", ending $it" } ?: ""), style = Type.name, color = paint.on, modifier = Modifier.semantics { heading() })
+            Text(a.called + (a.ending?.let { ", ending $it" } ?: ""), style = Type.name, color = paint.on, modifier = Modifier.semantics { heading() })
             a.balance?.let {
                 Column {
                     Text((if (a.kind.owed) Cents(Math.abs(it)) else Cents(it)).asExact(), style = Type.total, color = paint.on)
@@ -79,7 +79,7 @@ private fun AccountCard(a: Account, paint: Paint) {
                 }
             }
             a.entries.take(5).forEach { Line(it.name, LocalDate.ofEpochDay(it.day).format(shortDay) + if (it.pending) ", pending" else "", Cents(it.cents).asExact(), paint) }
-            Text("${a.entries.size} in all" + (a.entries.lastOrNull()?.let { ", back to ${LocalDate.ofEpochDay(it.day).format(shortDay)}" } ?: ""), style = Type.small, color = paint.soft)
+            Text(if (a.entries.isEmpty()) "No transactions so far" else "${a.entries.size} in all" + (a.entries.lastOrNull()?.let { ", back to ${LocalDate.ofEpochDay(it.day).format(shortDay)}" } ?: ""), style = Type.small, color = paint.soft)
         }
     }
 }

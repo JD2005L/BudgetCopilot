@@ -2,6 +2,8 @@
 <resources>
     <string name="app_name">BudgetCopilot</string>
     <string name="bar_done">Done</string>
+    <string name="bar_no_file">No file</string>
+    <string name="bar_type">Type it</string>
     <string name="bar_stuck">Stuck?</string>
     <string name="widget_about">What you can spend each day</string>
     <string name="widget_top">You can spend</string>

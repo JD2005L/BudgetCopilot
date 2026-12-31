@@ -92,7 +92,7 @@ fun MoneyData.toSpare(today: LocalDate): Cents {
 /** The best place first: a card costs the most, then what has a day, then something to fall back on. */
 fun MoneyData.places(today: LocalDate): List<Place> {
     val cards = accounts.filter { it.kind == Kind.CARD && (it.carried ?: 0) > it.aside }.sortedBy { it.carried }
-        .map { Place(card = it.id, name = it.name, why = "What stays on a card costs interest, so this comes first.", most = it.carried!! - it.aside) }
+        .map { Place(card = it.id, name = it.called, why = "What stays on a card costs interest, so this comes first.", most = it.carried!! - it.aside) }
     val fund = goals.find { it.name == JUST_IN_CASE }
     val month = monthOfBills(today)
     fun of(g: Goal, why: String) = Place(goal = g.id, name = g.name, why = why, most = g.left(today))
@@ -125,7 +125,7 @@ fun MoneyData.savingsIdea(today: LocalDate): Pair<String, String>? {
     fun d(c: Long) = Cents(c).asDollars()
     if (debt != null) return if (put < 100_00) null else {
         val all = put >= debt.carried!!
-        "Your savings could ${if (all) "clear" else "bring down"} ${debt.name}" to
+        "Your savings could ${if (all) "clear" else "bring down"} ${debt.called}" to
             "There's ${d(put)} in savings and ${d(debt.carried)} left on the card. What stays on a card usually costs more than savings earn. Keep a little for a surprise."
     }
     val room = goals.find { it.tfsa != null }?.let { it.room(today)?.left?.value } ?: return null

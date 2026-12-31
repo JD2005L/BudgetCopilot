@@ -124,12 +124,12 @@ fun clearGuide(money: Money, id: String?): Guide? {
     val owed = Cents(a.carried ?: Math.abs(a.balance ?: 0))
     return Guide(
         CLEAR,
-        "clearing ${a.name}",
+        "clearing ${a.called}",
         listOf(
             Step(
                 "wait",
                 Block.BILL,
-                { "Let other saving wait until ${a.name} is clear?" },
+                { "Let other saving wait until ${a.called} is clear?" },
                 { "What stays on a card usually costs more than savings earn. It goes on by itself afterwards." },
                 { Pick(listOf(true, false), wait, { if (it) "Yes, the card first" else "No, do both" }, { if (it) "Waits: ${waiting.joinToString { g -> g.name }}" else "The card takes longer" }) { wait = it; speeds = null } },
                 { "Next" },
@@ -140,7 +140,7 @@ fun clearGuide(money: Money, id: String?): Guide? {
             Step(
                 "speed",
                 Block.BILL,
-                { "Let's clear the ${owed.asDollars()} on ${a.name}." },
+                { "Let's clear the ${owed.asDollars()} on ${a.called}." },
                 { if ((speeds ?: work()).isEmpty()) "There isn't room for more than your bills right now. Keep paying at least the card's minimum, and try this again after payday." else "Set aside by itself, before your number is worked out. Pick a speed." },
                 {
                     val all = speeds ?: work()

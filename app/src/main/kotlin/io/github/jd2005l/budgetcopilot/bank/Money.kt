@@ -59,7 +59,19 @@ data class Account(
     val aside: Long = 0,
     /** Paydays through this day have been counted. */
     val counted: Long = 0,
-)
+    /** The bank has nothing to download for it. It is linked all the same, by typing its balance. */
+    val noFile: Boolean = false,
+    /** Left out of the visits to the bank, because someone turned it off there. */
+    val skip: Boolean = false,
+    /** What someone calls it themselves. [name] is what to look for at the bank. */
+    val nick: String? = null,
+) {
+    val called get() = nick ?: name
+
+
+    /** False for a place that was only just made, with nothing known about it. */
+    val linked get() = entries.isNotEmpty() || noFile || balance != null
+}
 
 /** What someone has said about pay or a bill, by its key (see [keyOf][io.github.jd2005l.budgetcopilot.money.keyOf]). */
 @Serializable
@@ -200,7 +212,7 @@ data class MoneyData(
     val offered: Map<String, Long> = emptyMap(),
 ) {
     val isEmpty get() = this == MoneyData()
-    val hasEntries get() = accounts.any { it.entries.isNotEmpty() }
+    val hasEntries get() = accounts.any { it.entries.isNotEmpty() || it.noFile }
 
     fun account(id: String?) = accounts.find { it.id == id }
 
@@ -259,27 +271,38 @@ fun add(data: MoneyData, id: String, s: Statement, today: LocalDate? = null): Pa
         balanceDay = if (newer) on else old.balanceDay,
         ending = old.ending ?: s.ending,
         checked = today?.toEpochDay() ?: old.checked,
+        noFile = all.isEmpty(),
     ).carrying(old.carried?.let { c -> minOf(c, lowest(Math.abs(balance ?: c), old, if (all.size > have.size) all else emptyList())) })
     return data.copy(accounts = data.accounts.map { if (it.id == id) account else it }) to maxOf(0, all.size - have.size)
 }
 
+/** Someone looked, and the bank has nothing to download for it, or nothing new. */
+fun MoneyData.nothingIn(id: String, today: LocalDate) =
+    copy(accounts = accounts.map { if (it.id == id) it.copy(noFile = it.entries.isEmpty(), checked = today.toEpochDay()) else it })
+
+/** One added later says nothing yet, so the number stays as it is until it is linked. */
+private fun MoneyData.counts(a: Account) = a.linked || !plan.ready
+
 /** The accounts the daily amount is made of. One whose balance nobody knows is in there too, because it would change it. */
-fun MoneyData.pots(): List<Pot> = accounts.map { a ->
+fun MoneyData.pots(): List<Pot> = accounts.filter { counts(it) }.map { a ->
     Pot(
         a.entries.map { it.open() },
         a.balance?.let(::Cents),
-        LocalDate.ofEpochDay(maxOf(a.balanceDay ?: 0, a.entries.maxOfOrNull { it.day } ?: 0, a.checked ?: 0)),
+        LocalDate.ofEpochDay(if (a.skip) maxOf(a.known, accounts.filter { !it.skip }.maxOfOrNull { it.known } ?: 0) else a.known),
         a.kind,
         a.carried?.let(::Cents),
         planned = a.each > 0,
     )
 }
 
+/** Everything up to this day is known. For one that is left out of the visits, nothing is taken to have changed since. */
+private val Account.known get() = maxOf(balanceDay ?: 0, entries.maxOfOrNull { it.day } ?: 0, checked ?: 0)
+
 /** When this card has to be paid, once someone has said which day. */
 fun MoneyData.due(a: Account, today: LocalDate): Due? = a.dueDay?.let {
     // The very same entries, because that is how moves are told apart.
     val pots = pots()
-    cardDue(it, pots[accounts.indexOf(a)].entries, moves(pots), today)
+    cardDue(it, accounts.filter { counts(it) }.indexOf(a).let { i -> if (i < 0) emptyList() else pots[i].entries }, moves(pots), today)
 }
 
 /** A card that has to be paid in the next days, with no payment seen. */
@@ -288,11 +311,11 @@ data class CardDue(val id: String, val name: String, val on: LocalDate, /** All 
 fun MoneyData.cardsDue(today: LocalDate): List<CardDue> = accounts.mapNotNull { a ->
     // Nothing owed, nothing to pay. What is owed can have either sign: banks write it with a minus, people without.
     if (a.balance == 0L) null
-    else due(a, today)?.takeIf { it.paid == null && it.on <= today.plusDays(4) }?.let { CardDue(a.id, a.name, it.on, a.toPay()?.takeIf { p -> p > Cents.ZERO }) }
+    else due(a, today)?.takeIf { it.paid == null && it.on <= today.plusDays(4) }?.let { CardDue(a.id, a.called, it.on, a.toPay()?.takeIf { p -> p > Cents.ZERO }) }
 }
 
 /** Accounts that have to have a balance before there can be a number. */
-fun MoneyData.unknown(): List<Account> = accounts.filter { (it.kind == Kind.CHEQUING || it.kind == Kind.CARD) && it.balance == null }
+fun MoneyData.unknown(): List<Account> = accounts.filter { (it.kind == Kind.CHEQUING || it.kind == Kind.CARD) && it.balance == null && counts(it) }
 
 /** What the screens show: everything regular that was found, what is left after someone's corrections, and the number. */
 class Figures(val found: List<Regular>, val outlook: Outlook?)

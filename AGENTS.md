@@ -9,4 +9,6 @@
 - Money is `Cents`, never a floating-point number, and is never rounded up. The arithmetic lives in `money/` with tests.
 - A new year's TFSA limit reaches `limits/tfsa.txt` by itself: `.github/workflows/tfsa-limits.yml` copies it from the CRA's own table, and the app reads it from there. When that workflow fails, look at the CRA's page and correct `tools/tfsa-limits.py`. A release may move the years in that file into `Tfsa.kt`. Never guess a limit.
 - A new internet address or permission goes into `PRIVACY.md` and the lists in `tools/` in the same change, and onto the "Who can see my data" screen.
+- A new feature also goes over what is already in the app: after an update, old transactions and settings get the same treatment as new ones. Nothing saved is lost or reset, and every new saved field has a default.
+- An update that skips versions shows everything new since the installed one (`Release.since`).
 - Check changes to a screen in light, dark and large text.

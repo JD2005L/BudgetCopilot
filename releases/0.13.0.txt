@@ -1,0 +1,8 @@
+An account with no download or no transactions can be linked now: type the balance the bank shows. On the bank's page, that's No file on the bar.
+Skipped one before? The app shows it on the first screen, so you can link it now.
+Setting up asks about one kind of account at a time, and whether there are any more of that kind.
+Add an account whenever you like: when you get newer transactions, or under Settings, Your Scotiabank transactions. Your number stays as it is until the new one is linked.
+Give any account a nickname. The app uses it everywhere, and still shows the bank's name when you're on the bank's page.
+Getting newer transactions lets you pick which accounts to visit, and remembers it.
+If you skip a version, the next update shows everything that's new since the one you have.
+No phone permissions or internet addresses were added.

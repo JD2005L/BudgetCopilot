@@ -11,6 +11,10 @@ import io.github.jd2005l.budgetcopilot.bank.MoneyData
 import io.github.jd2005l.budgetcopilot.bank.add
 import io.github.jd2005l.budgetcopilot.bank.alreadyIn
 import io.github.jd2005l.budgetcopilot.bank.place
+import io.github.jd2005l.budgetcopilot.bank.nothingIn
+import io.github.jd2005l.budgetcopilot.bank.pots
+import io.github.jd2005l.budgetcopilot.bank.unknown
+import io.github.jd2005l.budgetcopilot.bank.stepAfter
 import io.github.jd2005l.budgetcopilot.bank.visitSteps
 import io.github.jd2005l.budgetcopilot.bank.withSpace
 import io.github.jd2005l.budgetcopilot.money.asExact
@@ -100,6 +104,49 @@ class BankTest {
         val steps = visitSteps(three.accounts)
         assertEquals(listOf("SIGN_IN", "OPEN CHEQUING-1", "CSV CHEQUING-1", "OFX CHEQUING-1", "OPEN CHEQUING-2", "CSV CHEQUING-2"), steps.map { it.key }.take(6))
         assertEquals(10, steps.size)
+        val none = visitSteps(three.nothingIn("CHEQUING-1", LocalDate.of(2026, 12, 20)).accounts.map { if (it.id == "SAVINGS-1") it.copy(nick = "Trip") else it })
+        assertEquals("one without a download only has its balance looked at", listOf("SIGN_IN", "OPEN CHEQUING-1", "BALANCE CHEQUING-1", "OPEN CHEQUING-2", "CSV CHEQUING-2", "OFX CHEQUING-2"), none.map { it.key }.take(6))
+        assertTrue(none.any { "Savings, your Trip" in it.say })
+    }
+
+    @Test fun theBarGoesOnAfterAnAccountWithoutADownload() {
+        val csv = visitSteps(three.accounts).first { it.key == "CSV CHEQUING-2" }
+        val after = visitSteps(three.nothingIn("CHEQUING-2", LocalDate.of(2026, 12, 20)).accounts)
+        assertEquals("OPEN SAVINGS-1", stepAfter(after, csv, wholeAccount = true)?.key)
+        val last = after.last()
+        assertEquals("OPEN CARD-1", after[after.size - 2].key)
+        assertEquals(null, stepAfter(after, last, wholeAccount = true))
+        assertEquals("OPEN CHEQUING-1", stepAfter(after, after[0], wholeAccount = false)?.key)
+        assertEquals("skipping one", "OPEN CHEQUING-2", stepAfter(after, after[1], wholeAccount = true)?.key)
+    }
+
+    @Test fun aNicknameIsWhatTheAppCallsIt() {
+        val a = Account(id = "SAVINGS-1", kind = Kind.SAVINGS, name = "Savings")
+        assertEquals("Savings", a.called)
+        assertEquals("Trip", a.copy(nick = "Trip").called)
+    }
+
+    @Test fun anAccountWithNothingInItIsLinked() {
+        val today = LocalDate.of(2026, 12, 20)
+        val d = three.nothingIn("SAVINGS-1", today)
+        assertTrue(d.account("SAVINGS-1")!!.linked && d.hasEntries && !d.account("CARD-1")!!.linked)
+        val later = add(d, "SAVINGS-1", Statement(null, listOf(e(19, 500, "Interest"))), today).first.account("SAVINGS-1")!!
+        assertTrue(!later.noFile && later.linked)
+        assertEquals("with some there already, it only means nothing new", false, MoneyData(accounts = listOf(later)).nothingIn("SAVINGS-1", today).account("SAVINGS-1")!!.noFile)
+        assertTrue("an empty file says the same", add(three, "SAVINGS-1", Statement(null, emptyList()), today).first.account("SAVINGS-1")!!.linked)
+    }
+
+    @Test fun addingAnAccountLaterLeavesTheNumberAlone() {
+        val today = LocalDate.of(2026, 12, 20)
+        val a = Account(listOf(SavedEntry(today.toEpochDay(), -500, "Cafe")), 90_000, today.toEpochDay(), "CHEQUING-1", Kind.CHEQUING, "Chequing", checked = today.toEpochDay())
+        val ready = MoneyData(accounts = listOf(a), plan = Plan(ready = true))
+        val number = ready.figures(today).outlook!!.perDay
+        val more = ready.withSpace(Kind.CARD).withSpace(Kind.CHEQUING)
+        assertEquals(number, more.figures(today).outlook!!.perDay)
+        assertTrue(more.unknown().isEmpty())
+        assertEquals("once it is linked, its balance matters", listOf("CARD-1"), more.nothingIn("CARD-1", today).unknown().map { it.id })
+        assertEquals("before there is a number, every one is asked about", 1, MoneyData().withSpace(Kind.CARD).unknown().size)
+        assertEquals("one that isn't visited doesn't hold the rest back", today.plusDays(9), ready.copy(accounts = listOf(a, a.copy(id = "CHEQUING-2", checked = today.plusDays(9).toEpochDay())).mapIndexed { i, it -> if (i == 0) it.copy(skip = true) else it }).pots()[0].knownTo)
     }
 
     @Test fun chatGptIsToldTheNumberOnTheScreen() {

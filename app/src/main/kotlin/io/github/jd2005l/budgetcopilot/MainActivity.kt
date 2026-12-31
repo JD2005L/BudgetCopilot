@@ -85,7 +85,9 @@ import io.github.jd2005l.budgetcopilot.guide.CHATGPT
 import io.github.jd2005l.budgetcopilot.guide.GOAL
 import io.github.jd2005l.budgetcopilot.guide.Guide
 import io.github.jd2005l.budgetcopilot.guide.GuidePlace
+import io.github.jd2005l.budgetcopilot.guide.LINK
 import io.github.jd2005l.budgetcopilot.guide.NUMBER
+import io.github.jd2005l.budgetcopilot.guide.linkGuide
 import io.github.jd2005l.budgetcopilot.guide.UPDATE
 import io.github.jd2005l.budgetcopilot.guide.WEEK
 import io.github.jd2005l.budgetcopilot.guide.WELCOME
@@ -281,6 +283,7 @@ class MainActivity : ComponentActivity() {
         }.takeIf { app.updates.ready != null }
         BANK -> bankGuide(app.money)
         ALERTS -> alertsGuide(app.money)
+        LINK -> linkGuide(app.money, linking)
         NUMBER -> numberGuide(shown)
         GOAL -> goalGuide(shown)
         CATCH_UP -> catchUpGuide(shown)
@@ -299,6 +302,9 @@ class MainActivity : ComponentActivity() {
 
     /** The card a plan is being made for. Null: the one that comes first. */
     private var clearing: String? = null
+
+    /** The account whose balance is being typed. Null: each one that isn't linked. */
+    private var linking: String? = null
 
     /** Made-up money while looking around, otherwise the real thing. */
     private val shown get() = if (app.prefs.demo) app.practice() else app.money
@@ -454,6 +460,12 @@ class MainActivity : ComponentActivity() {
                         if (!app.money.data.plan.ready || app.money.data.unknown().isNotEmpty()) start(NUMBER) else afterBank?.let { start(it) }
                         afterBank = null
                     }
+                    if (now.id == LINK) {
+                        pages = if (linking != null) listOf(Page.SETTINGS, Page.BANK, Page.ACCOUNTS) else emptyList()
+                        linking = null
+                        if (app.money.data.plan.ready && app.money.data.unknown().isNotEmpty()) start(NUMBER)
+                        return@GuideScreen
+                    }
                     pages = if (now.id == ALERTS) listOf(Page.BANK) else emptyList()
                     tab = Tab.HOME
                 },
@@ -468,8 +480,15 @@ class MainActivity : ComponentActivity() {
         val action = when {
             figures.outlook?.let(money.data::behind) != null -> HomeAction("About ${Cents(money.data.slip!!.over).nearestDollars()} over your number", "Pick how to make it up. Every bill is still covered.", "See how", first = true) { start(CATCH_UP) }
             left != null && left.first.id != BANK && (left.first.id != NUMBER || figures.outlook != null) && (left.first.id != GOAL || money.data.draft != null) -> HomeAction("Pick up where you left off", "You were partway through ${left.first.name}.", "Go on") { running = left.first.id }
+            !prefs.demo && money.data.plan.ready && money.data.accounts.any { !it.linked } && !offeredLately(money.data.offered, LINK, today) -> money.data.accounts.filter { !it.linked }.let { new ->
+                HomeAction(if (new.size == 1) "${new[0].called} isn't linked yet" else "${new.size} accounts aren't linked yet", "No download at the bank? Its balance is enough.", "Link") {
+                    offer(LINK)
+                    linking = null
+                    start(LINK)
+                }
+            }
             updates.remind(today) -> HomeAction("An update is ready", "See what's new, then decide.", "Look") { running = UPDATE }
-            money.data.plan.ready && money.data.toClear() != null && figures.outlook != null && !offeredLately(money.data.offered, CLEAR, today) -> HomeAction("Let's clear ${money.data.toClear()!!.name}", "What stays on a card costs interest. A plan clears it bit by bit.", "Make a plan") {
+            money.data.plan.ready && money.data.toClear() != null && figures.outlook != null && !offeredLately(money.data.offered, CLEAR, today) -> HomeAction("Let's clear ${money.data.toClear()!!.called}", "What stays on a card costs interest. A plan clears it bit by bit.", "Make a plan") {
                 offer(CLEAR)
                 clearing = null
                 start(CLEAR)
@@ -607,7 +626,7 @@ class MainActivity : ComponentActivity() {
                                 onForgetChat = { app.chat.forget() },
                             ),
                         )
-                        Page.ACCOUNTS -> AccountsScreen(app.money)
+                        Page.ACCOUNTS -> AccountsScreen(app.money, { start(BANK) }) { linking = it; start(LINK) }
                         Page.REGULAR -> RegularScreen(money, regular, figures, today) { pages = pages.dropLast(1) }
                         Page.MISSING -> MissingScreen(money, figures, ::openRegular)
                         Page.COLOURS -> ColoursScreen(Colours.of(prefs.colours), Shade.of(prefs.shade), ::pick, ::shade)
@@ -622,8 +641,8 @@ class MainActivity : ComponentActivity() {
                         Page.REMINDERS -> RemindersScreen(prefs, nudges) { scope.launch { nudges = askForNudges(); if (!nudges) openNudgeSetting() } }
                         null -> when (tab) {
                             Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, figures.outlook?.takeIf { money.data.plan.ready && money.data.hasEntries }, money.data.goals.isNotEmpty(), NumberActions(money.data.cardsDue(today), ::openCard, ::openRegular, { pages = listOf(Page.AFFORD) }, { tab = Tab.GOALS },
-                                money.data.accounts.filter { it.plans && it.aside >= 5_00 }.map { CardDue(it.id, it.name, today, it.toPay()) }, { clearing = it; start(CLEAR) },
-                                money.data.accounts.filter { it.kind == Kind.CARD && it.carried == null && (it.balance ?: 0) != 0L }.map { it.id to it.name },
+                                money.data.accounts.filter { it.plans && it.aside >= 5_00 }.map { CardDue(it.id, it.called, today, it.toPay()) }, { clearing = it; start(CLEAR) },
+                                money.data.accounts.filter { it.kind == Kind.CARD && it.carried == null && (it.balance ?: 0) != 0L }.map { it.id to it.called },
                                 Cents(money.data.accounts.filter { it.kind == Kind.SAVINGS && !it.isTfsa }.sumOf { maxOf(0, it.balance ?: 0) }), figures.outlook?.let(money.data::behind) != null), { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true }, { start(RESTORE) })
                             Tab.BILLS -> BillsScreen(bank, prefs.demo, { start(NUMBER) }) {
                                 RealBills(money.data, figures, today, ::openRegular, { pages = listOf(Page.MISSING) }, ::openCard) { pages = listOf(Page.RENEWS) }

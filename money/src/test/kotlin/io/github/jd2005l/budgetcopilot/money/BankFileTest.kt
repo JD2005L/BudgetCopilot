@@ -76,6 +76,10 @@ class BankFileTest {
         for (junk in listOf("", "<html><body>Sign in</body></html>", "%PDF-1.7", "a,b\nc,d")) assertThrows(junk, UnreadableFile::class.java) { read(junk) }
     }
 
+    @Test fun aListWithNothingInItIsStillAList() {
+        for (empty in listOf("Date,Description,Amount", "Date,Description,Amount\n,,\n")) assertEquals(emptyList<Entry>(), read(empty).statements.single().entries)
+    }
+
     @Test fun amountsHoweverTheyAreWritten() {
         val same = listOf("-1234.56", "-$1,234.56", "($1,234.56)", "1,234.56-", "\u22121 234,56", "-1234.560")
         for (s in same) assertEquals(s, Cents(-123456), money(s))

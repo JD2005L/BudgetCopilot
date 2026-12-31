@@ -192,10 +192,14 @@ private fun ChangesPicture(updates: Updates, activity: Activity, onConnect: (() 
     LaunchedEffect(r.versionName) { onSeen() }
     val c = Look.colors.income
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        r.changes.forEach {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.check, null, Modifier.padding(top = 2.dp).size(22.dp), tint = c.on)
-                Text(it, style = Type.lead, color = c.on)
+        val all = r.since(BuildConfig.VERSION_NAME)
+        all.forEachIndexed { i, one ->
+            if (all.size > 1) Text(if (i == 0) "Newest" else "Also new, from ${one.versionName}", Modifier.padding(top = if (i == 0) 0.dp else 10.dp), style = Type.name, color = c.on)
+            one.changes.forEach {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(Icons.check, null, Modifier.padding(top = 2.dp).size(22.dp), tint = c.on)
+                    Text(it, style = Type.lead, color = c.on)
+                }
             }
         }
         BlockCard(Paint(Look.colors.card, Look.colors.ink, Look.colors.quiet), Modifier.fillMaxWidth().padding(top = 8.dp)) {

@@ -108,7 +108,7 @@ fun CardRows(data: MoneyData, today: LocalDate, onCard: (String) -> Unit) {
     val cards = data.accounts.filter { it.kind == Kind.CARD }
     if (cards.isEmpty()) return
     Text(if (cards.size == 1) "Card payment" else "Card payments", style = Type.name, modifier = Modifier.padding(top = 4.dp))
-    Group { cards.forEach { a -> OpenRow(a.name, data.dueLine(a, today)) { onCard(a.id) } } }
+    Group { cards.forEach { a -> OpenRow(a.called, data.dueLine(a, today)) { onCard(a.id) } } }
 }
 
 /** The days of a month, to tap one. */
@@ -162,7 +162,7 @@ fun CardScreen(money: Money, id: String, today: LocalDate, onClear: () -> Unit, 
         val pay = a.toPay()
         BlockCard(c, Modifier.fillMaxWidth(), corner = 32, padding = PaddingValues(24.dp)) {
             Column(Modifier.semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(if (pay == null) "${Cents(a.carried ?: 0).asDollars()} stays on ${a.name}" else if (a.plans && pay == Cents.ZERO) "${Cents(a.carried!!).asDollars()} to clear on ${a.name}" else "Pay ${pay.asExact()} to ${a.name}", style = Type.say, color = c.on)
+                Text(if (pay == null) "${Cents(a.carried ?: 0).asDollars()} stays on ${a.called}" else if (a.plans && pay == Cents.ZERO) "${Cents(a.carried!!).asDollars()} to clear on ${a.called}" else "Pay ${pay.asExact()} to ${a.called}", style = Type.say, color = c.on)
                 Text(
                     when {
                         a.plans && pay == Cents.ZERO -> "${Cents(a.each).asDollars()} is set aside for it each payday. If its due date comes first, pay at least the minimum."

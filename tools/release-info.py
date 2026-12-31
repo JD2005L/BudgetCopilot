@@ -32,6 +32,13 @@ def changes(name):
     return lines
 
 
+def earlier(name):
+    """The versions before this one, newest first, for a phone that skipped some."""
+    number = lambda v: tuple(map(int, v.split(".")))
+    names = sorted((f.stem for f in (root / "releases").glob("*.txt") if number(f.stem) < number(name)), key=number, reverse=True)
+    return [{"versionName": n, "changes": changes(n)} for n in names[:20]]
+
+
 def main():
     code, name = version()
     if sys.argv[1:2] == ["check"] and len(sys.argv) == 3:
@@ -51,6 +58,7 @@ def main():
             "size": len(apk),
             "commit": commit,
             "changes": changes(name),
+            "earlier": earlier(name),
             "publishedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
         (out / "release.json").write_text(json.dumps(info, indent=2) + "\n")

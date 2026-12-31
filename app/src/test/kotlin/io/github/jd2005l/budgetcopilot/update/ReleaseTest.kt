@@ -70,4 +70,10 @@ class ReleaseTest {
         assertTrue(LaterRule.remind(null, 7, today))
         assertTrue(LaterRule.remind("junk", 7, today))
     }
+
+    @Test fun skippedVersionsAreAnnouncedToo() {
+        val r = Release(versionName = "0.14.0", changes = listOf("D", "Same"), earlier = listOf(Earlier("0.13.0", listOf("C", "Same")), Earlier("0.12.0", listOf("B")), Earlier("0.9.0", listOf("A"))))
+        assertEquals(listOf("0.14.0" to listOf("D", "Same"), "0.13.0" to listOf("C"), "0.12.0" to listOf("B")), r.since("0.10.0").map { it.versionName to it.changes })
+        assertEquals(1, r.since("0.13.0").size)
+    }
 }

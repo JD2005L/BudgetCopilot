@@ -19,7 +19,24 @@ data class Release(
     val commit: String = "",
     /** What changed, in plain words, one sentence each. */
     val changes: List<String> = emptyList(),
-)
+    /** The same for the versions before it, newest first. */
+    val earlier: List<Earlier> = emptyList(),
+) {
+    /** Everything new since the version on this phone, for each version, newest first. A line that comes back is only said once. */
+    fun since(installed: String): List<Earlier> {
+        val said = mutableSetOf<String>()
+        return (listOf(Earlier(versionName, changes)) + earlier.filter { newer(it.versionName, installed) })
+            .map { e -> e.copy(changes = e.changes.filter(said::add)) }.filter { it.changes.isNotEmpty() }
+    }
+}
+
+@Serializable
+data class Earlier(val versionName: String = "", val changes: List<String> = emptyList())
+
+private fun newer(a: String, b: String): Boolean {
+    val (x, y) = listOf(a, b).map { v -> v.split('.').map { it.toIntOrNull() ?: return false } }
+    return x.zip(y).firstOrNull { it.first != it.second }?.let { it.first > it.second } ?: false
+}
 
 /** The announcement or the download can't be trusted. [message] is for the screen. */
 class BadRelease(message: String) : Exception(message)

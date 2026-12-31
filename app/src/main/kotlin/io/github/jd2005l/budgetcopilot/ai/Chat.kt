@@ -62,7 +62,7 @@ fun moneyFacts(data: MoneyData, today: LocalDate): String {
 
 /** What the app is already doing about cards and overspending, so that an answer fits with it. */
 private fun planFacts(data: MoneyData, o: Outlook?): String? = (data.accounts.filter { it.kind == Kind.CARD && it.balance != null }.map { a ->
-    withoutNumbers(a.name) + when {
+    withoutNumbers(a.called) + when {
         a.plans -> ": being cleared, ${Cents(a.carried!!).asExact()} to go, ${Cents(a.each).asExact()} set aside each payday, ${a.toPay()!!.asExact()} to pay now."
         a.carried != null -> ": ${Cents(a.carried).asExact()} stays on it and there is no plan to clear it yet. The app has one, on the card's page under Bills."
         else -> ": paid in full every month. All of it is already left out of the daily amount."
@@ -80,7 +80,7 @@ private fun goalFacts(data: MoneyData, today: LocalDate): String? = data.goals.t
 
 private fun accountFacts(data: MoneyData, today: LocalDate): String = facts(
     data.accounts.filter { it.entries.isNotEmpty() || it.balance != null }.map { a ->
-        AccountFacts(if (a.name.startsWith(a.kind.label)) a.name else "${withoutNumbers(a.name)} (${a.kind.label.lowercase()})", a.balance?.let(::Cents), a.balanceDay?.let(LocalDate::ofEpochDay), a.entries.map { it.open() })
+        AccountFacts(if (a.called.startsWith(a.kind.label)) withoutNumbers(a.called) else "${withoutNumbers(a.called)} (${a.kind.label.lowercase()})", a.balance?.let(::Cents), a.balanceDay?.let(LocalDate::ofEpochDay), a.entries.map { it.open() })
     },
     today,
 )

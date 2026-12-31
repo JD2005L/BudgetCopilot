@@ -64,7 +64,7 @@ val HOW_TO_REVIEW = """
 
 fun reviewMessage(from: String, to: String, notes: List<String>, c: Changes) = buildString {
     appendLine("The update goes from $from to $to.")
-    appendLine("The newest version's own release notes say the following. If versions were skipped, theirs are among the changes, under releases/.")
+    appendLine("The release notes of every version since then say the following.")
     notes.forEach { appendLine("- $it") }
     if (c.leftOut.isNotEmpty()) appendLine("These changed files were too big to include. Say that you haven't read them: ${c.leftOut.joinToString()}")
     appendLine("The changes follow, up to the end of this message.")
@@ -122,7 +122,7 @@ class Reviews(private val gpt: ChatGpt) {
     }
 
     private suspend fun read(r: Release, c: Changes) {
-        text = gpt.ask(HOW_TO_REVIEW, listOf(Said(true, reviewMessage(BuildConfig.VERSION_NAME, r.versionName, r.changes, c)))) { text = it }
+        text = gpt.ask(HOW_TO_REVIEW, listOf(Said(true, reviewMessage(BuildConfig.VERSION_NAME, r.versionName, r.since(BuildConfig.VERSION_NAME).flatMap { it.changes }, c)))) { text = it }
     }
 
     /** Only what this app found itself, so it holds even if the AI gets it wrong. */

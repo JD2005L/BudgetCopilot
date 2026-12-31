@@ -9,7 +9,7 @@ import java.time.LocalDate
 import kotlin.math.abs
 
 /** An account that is a TFSA itself, going by the name someone gave it. */
-val Account.isTfsa get() = saysTfsa(name)
+val Account.isTfsa get() = saysTfsa(name) || saysTfsa(nick.orEmpty())
 
 /** Money in the imported transactions that went into the TFSA or came out, and what might have. */
 fun MoneyData.tfsaMoves(always: Set<String> = emptySet()): TfsaMoves {

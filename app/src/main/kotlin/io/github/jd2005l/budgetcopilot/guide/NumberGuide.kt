@@ -28,10 +28,13 @@ const val NUMBER = "number"
 fun numberGuide(money: Money): Guide {
     fun found(income: Boolean) = money.data.figures(LocalDate.now()).found.filter { it.income == income }
     val typed = mutableMapOf<String, String>()
+    val missing = money.data.unknown()
+    // An account was added to a number that is there already: only what is new gets asked.
+    val short = money.data.plan.ready && missing.isNotEmpty()
     return Guide(
         NUMBER,
         "working out your number",
-        listOf(
+        (if (short) emptyList() else listOf(
             Step(
                 "pay",
                 Block.IN,
@@ -52,10 +55,10 @@ fun numberGuide(money: Money): Guide {
                 wordsFirst = true,
                 help = Help("Money for these is set aside before your number is worked out, so they never come as a surprise.", "Is one missing? Add it later under Bills, with Something missing."),
             ),
-        ) + money.data.unknown().map { balance(money, it, typed) } +
-            money.data.accounts.filter { it.kind == Kind.CARD }.map { paidOff(money, it) } +
-            listOf(
-                Step(
+        )) + missing.map { balance(money, it, typed) } +
+            (if (short) missing else money.data.accounts).filter { it.kind == Kind.CARD }.map { paidOff(money, it) } +
+            listOfNotNull(
+                if (short) null else Step(
                     "cushion",
                     Block.PRESS,
                     { "How much should stay untouched, just in case?" },
@@ -85,12 +88,12 @@ fun numberGuide(money: Money): Guide {
 private fun balance(money: Money, a: Account, typed: MutableMap<String, String>) = Step(
     "balance-${a.id}",
     Block.IN,
-    { if (a.kind.owed) "${a.name}: how much is owed right now?" else "${a.name}: how much is in it right now?" },
-    { "The bank's file didn't say. Look in the Scotiabank app, and type it here. From then on the app keeps up by itself." },
-    { AmountField(if (a.kind.owed) "Amount owed" else "Balance", typed[a.id].orEmpty()) { typed[a.id] = it } },
+    { if (a.kind.owed) "${a.called}: how much is owed right now?" else "${a.called}: how much is in it right now?" },
+    { if (a.noFile) "There were no transactions to tell. If it's at zero, leave the 0. Otherwise look in the Scotiabank app, and type what it says." else "The bank's file didn't say. Look in the Scotiabank app, and type it here. From then on the app keeps up by itself." },
+    { AmountField(if (a.kind.owed) "Amount owed" else "Balance", typed[a.id] ?: if (a.noFile) "0" else "") { typed[a.id] = it } },
     { "Next" },
     act = {
-        val cents = readTyped(typed[a.id].orEmpty())
+        val cents = readTyped(typed[a.id] ?: if (a.noFile) "0" else "")
         if (cents == null) Done.Problem("Type an amount, like 420.50. If it's empty, type 0.")
         else {
             money.change { it.balanceIs(a.id, cents, LocalDate.now()) }
@@ -101,14 +104,14 @@ private fun balance(money: Money, a: Account, typed: MutableMap<String, String>)
     wordsFirst = true,
     help = Help(
         if (a.kind.owed) "What is owed on a card is already spent, so it comes off your number." else "Your number starts from what is in here.",
-        "Don't use this account? Type 0, or remove it under Your bank, Your accounts.",
+        "Don't use this account? Type 0, or remove it under Settings, Your Scotiabank transactions.",
     ),
 )
 
 private fun paidOff(money: Money, a: Account) = Step(
     "card-${a.id}",
     Block.BILL,
-    { "${a.name}: do you pay it all off each month?" },
+    { "${a.called}: do you pay it all off each month?" },
     { "Paying all of it means no interest, so that's what the app aims for. If that isn't possible yet, it helps you clear it." },
     { PaidOff(money, a.id) },
     { "Next" },

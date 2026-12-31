@@ -22,7 +22,7 @@ enum class Question(val ask: String, val choices: List<String>, val many: Boolea
 fun results(data: MoneyData): String = buildList {
     add("BudgetCopilot ${BuildConfig.VERSION_NAME} bank check, Android ${Build.VERSION.RELEASE}")
     add("\nSteps")
-    visitSteps(data.accounts).forEach { add("${it.key}: ${data.check.steps[it.key] ?: "not reached"}") }
+    visitSteps(data.accounts.filter { !it.skip }).forEach { add("${it.key}: ${data.check.steps[it.key] ?: "not reached"}") }
     add("\nAnswers")
     Question.entries.forEach { add("${it.name}: ${data.check.answers[it.name] ?: "not answered"}") }
     data.check.files.forEachIndexed { i, f -> add("\nFile ${i + 1}\n$f") }

@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -36,7 +37,9 @@ import io.github.jd2005l.budgetcopilot.money.UnreadableFile
 import io.github.jd2005l.budgetcopilot.money.describe
 import io.github.jd2005l.budgetcopilot.money.hide
 import io.github.jd2005l.budgetcopilot.money.readBankFile
+import io.github.jd2005l.budgetcopilot.ui.AmountField
 import io.github.jd2005l.budgetcopilot.ui.BigButton
+import io.github.jd2005l.budgetcopilot.ui.readTyped
 import io.github.jd2005l.budgetcopilot.ui.BudgetTheme
 import io.github.jd2005l.budgetcopilot.ui.Look
 import io.github.jd2005l.budgetcopilot.ui.QuietButton
@@ -48,6 +51,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val READ = "file read"
+private const val BLANK = "an empty file"
 private const val TWICE = "the same list again"
 private const val BIGGEST = 10 * 1024 * 1024
 
@@ -60,6 +64,7 @@ private fun take(ctx: Context, uri: Uri, type: String?, asked: Kind?): Arrived {
         ?.use { if (it.moveToFirst()) it.getString(0) else null }
     val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readNBytes(BIGGEST + 1) } ?: throw IOException("nothing there")
     val head = "${hide(name ?: "no name")}, type ${type ?: ctx.contentResolver.getType(uri)}, ${bytes.size} bytes"
+    if (bytes.all { it <= 32 }) return Arrived(null, "That file has nothing in it. Try again, or tap No file.", "$head\n$BLANK")
     if (bytes.size > BIGGEST) return Arrived(null, "That file is too big to be a list of transactions.", head)
     return try {
         val f = readBankFile(bytes, asked)
@@ -84,7 +89,7 @@ private fun put(file: BankFile, asked: String?, today: LocalDate? = null): Outco
             val id = place(ready, asked, s) ?: return@fold data
             add(ready, id, s, today).also {
                 added += it.second
-                into += it.first.account(id)!!.name
+                into += it.first.account(id)!!.called
             }.first
         }
     }
@@ -109,14 +114,16 @@ private suspend fun duringVisit(ctx: Context, step: VisitStep, uri: Uri, type: S
         val out = if (twice == null) a.file?.let { put(it, asked?.id, LocalDate.now()) } else null
         money.change { it.copy(check = it.check.copy(files = it.check.files + "${step.key}: ${a.about}\nnew entries: ${out?.added ?: if (twice != null) "none, the same list as ${twice.id}" else "none"}")) }
         when {
-            twice != null -> "That was ${twice.name} again. Open ${asked?.name ?: "the next account"} first." to TWICE
-            out != null -> "Got it. ${count(a.file!!.statements.sumOf { it.entries.size })}" + (if (asked != null && out.into != listOf(asked.name)) " for ${out.into.joinToString()}" else "") + "." to READ
+            twice != null -> "That was ${twice.called} again. Open ${asked?.called ?: "the next account"} first." to TWICE
+            out != null && a.file!!.statements.all { it.entries.isEmpty() } -> "No transactions in it. ${out.into.joinToString()} is linked." to Visit.NO_FILE
+            out != null -> "Got it. ${count(a.file!!.statements.sumOf { it.entries.size })}" + (if (asked != null && out.into != listOf(asked.called)) " for ${out.into.joinToString()}" else "") + "." to READ
+            a.about.endsWith(BLANK) -> a.problem!! to BLANK
             else -> a.problem!! to "file not read"
         }
     }
-    val onTheBar = step.wantsFile && (how == READ || how == TWICE)
+    val onTheBar = step.wantsFile && (how == READ || how == TWICE || how == BLANK || how == Visit.NO_FILE)
     if (!onTheBar) Toast.makeText(ctx, words, Toast.LENGTH_LONG).show()
-    if (how == TWICE && step.wantsFile) Visit.show(ctx, words)
+    if ((how == TWICE || how == BLANK) && step.wantsFile) Visit.show(ctx, words)
     else if (step.wantsFile) Visit.moveOn(ctx, how, step, if (onTheBar) words else "")
 }
 
@@ -188,7 +195,7 @@ class FileActivity : ComponentActivity() {
                     var another by remember { mutableStateOf(data.accounts.isEmpty()) }
                     if (file.statements.all { it.kind != null || place(data, null, it) != null }) BigButton("Add them", { add(null, null) })
                     else {
-                        data.accounts.forEach { a -> BigButton("They're from ${a.name}", { add(a, null) }) }
+                        data.accounts.forEach { a -> BigButton("They're from ${a.called}", { add(a, null) }) }
                         if (another) Kind.entries.forEach { k -> BigButton(if (data.accounts.isEmpty()) k.label else "New: ${k.label}", { add(null, k) }, paint = Look.colors.dark) }
                         else QuietButton("They're from another account", { another = true }, Modifier.fillMaxWidth())
                     }
@@ -218,13 +225,34 @@ class StuckActivity : ComponentActivity() {
             finish()
             return
         }
+        val account = App.instance.money.data.account(step.account)
         setContent {
             BudgetTheme(App.instance.prefs.motion) {
-                Sheet(step.say, step.help) {
+                var typing by rememberSaveable { mutableStateOf(intent.getBooleanExtra(TYPE, false)) }
+                var words by rememberSaveable { mutableStateOf("") }
+                var problem by remember { mutableStateOf<String?>(null) }
+                if (typing && account != null) Sheet(
+                    if (account.kind.owed) "How much is owed on ${account.called}?" else "How much is in ${account.called}?",
+                    "Copy the amount the bank shows. That links it, with no download needed. It's fine if it has no transactions.",
+                ) {
+                    AmountField(if (account.kind.owed) "Amount owed" else "Balance", words, focus = true) { words = it; problem = null }
+                    problem?.let { Text(it, style = Type.strong) }
+                    BigButton("Link it", {
+                        val cents = readTyped(words)
+                        if (cents == null) problem = "Type an amount, like 420.50. If it's empty, type 0."
+                        else {
+                            Visit.noFile(this, step, cents)
+                            finish()
+                        }
+                    })
+                    if (step.task == Task.BALANCE) QuietButton("There's a download for it now", { Visit.hasFile(this, step); finish() }, Modifier.fillMaxWidth())
+                    QuietButton("Back to the bank", ::finish, Modifier.fillMaxWidth())
+                } else Sheet(step.say, step.help) {
                     BigButton("Back to the bank", ::finish)
                     if (step.wantsFile) QuietButton("It downloaded, but nothing happened", { pick.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth())
+                    if (step.task == Task.OPEN || step.task == Task.CSV) QuietButton("There's no download for this one", { typing = true }, Modifier.fillMaxWidth())
                     if (step.task != Task.SIGN_IN) QuietButton(
-                        if (step.wantsFile) "It isn't there. Skip it" else "Skip this",
+                        if (step.wantsFile) "I can't find it. Skip it" else "Skip this account",
                         {
                             Visit.moveOn(this, Visit.SKIPPED, step)
                             finish()
@@ -242,5 +270,10 @@ class StuckActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    companion object {
+        /** Opens on typing a balance, instead of the help. */
+        const val TYPE = "type"
     }
 }

@@ -29,7 +29,15 @@ import io.github.jd2005l.budgetcopilot.bank.BANK_APP
 import io.github.jd2005l.budgetcopilot.bank.Money
 import io.github.jd2005l.budgetcopilot.bank.withSpace
 import io.github.jd2005l.budgetcopilot.money.Kind
-import io.github.jd2005l.budgetcopilot.ui.AccountPlaces
+import io.github.jd2005l.budgetcopilot.bank.balanceIs
+import io.github.jd2005l.budgetcopilot.bank.nothingIn
+import io.github.jd2005l.budgetcopilot.ui.AmountField
+import io.github.jd2005l.budgetcopilot.ui.KindPlaces
+import io.github.jd2005l.budgetcopilot.ui.many
+import io.github.jd2005l.budgetcopilot.ui.one
+import io.github.jd2005l.budgetcopilot.ui.readTyped
+import java.time.LocalDate
+import io.github.jd2005l.budgetcopilot.ui.VisitPlaces
 import io.github.jd2005l.budgetcopilot.bank.PhoneSetting
 import io.github.jd2005l.budgetcopilot.bank.Question
 import io.github.jd2005l.budgetcopilot.bank.Visit
@@ -41,6 +49,7 @@ import io.github.jd2005l.budgetcopilot.ui.Type
 
 const val BANK = "bank"
 const val ALERTS = "alerts"
+const val LINK = "link"
 
 @Composable
 private fun card() = Paint(Look.colors.card, Look.colors.ink, Look.colors.quiet)
@@ -54,34 +63,42 @@ fun bankGuide(money: Money) = Guide(
             "start",
             Block.MAIN,
             { "Let's fetch your transactions from Scotiabank." },
-            { if (money.data.plan.ready) "It's quicker than the first time. If the bank asks for dates, the last month is plenty, unless it has been longer." else "It takes about ten minutes this first time. If the bank asks for dates, choose the longest it offers." },
+            { "It takes about ten minutes this first time. If the bank asks for dates, choose the longest it offers." },
             { BigIcon(Icons.down, Look.colors.main) },
             { "Next" },
             act = {
                 Visit.begin()
-                // The two most people have. The next step adds or takes away.
+                // The two most people have. The next steps add or take away.
                 if (money.data.accounts.isEmpty()) money.change { it.withSpace(Kind.CHEQUING).withSpace(Kind.CARD) }
                 Done.Next
             },
+            notNeeded = { money.data.plan.ready },
             help = Help(
                 "Your bank can save a list of your transactions as a file. This guide helps you get that file, and the app reads it.",
                 "Press the X to stop. Nothing has started yet.",
             ),
         ),
+    ) + Kind.entries.map { kindStep(money, it) } + listOf(
         Step(
             "accounts",
             Block.IN,
-            { "Make a place for each account you have there." },
-            { "Tap to add one. Give each the name the bank shows, so it's easy to spot." },
-            { AccountPlaces(money) },
-            { if (money.data.accounts.size == 1) "Next, with 1 account" else "Next, with ${money.data.accounts.size} accounts" },
-            act = { if (money.data.accounts.isEmpty()) Done.Problem("Add at least one account first.") else Done.Next },
-            // Another account goes in under Your bank, any time.
-            notNeeded = { money.data.plan.ready },
+            { "Which accounts are we fetching?" },
+            { "If the bank asks for dates, the last month is plenty, unless it has been longer. For a new account, choose the longest." },
+            { VisitPlaces(money) },
+            { money.data.accounts.count { !it.skip }.let { if (it == 1) "Next, with 1 account" else "Next, with $it accounts" } },
+            act = {
+                if (money.data.accounts.none { !it.skip }) Done.Problem("Turn on at least one account first.")
+                else {
+                    Visit.begin()
+                    Done.Next
+                }
+            },
+            // The first time, all of them are visited.
+            notNeeded = { !money.data.plan.ready },
             wordsFirst = true,
             help = Help(
-                "The guide visits each of these in turn, and keeps their transactions apart. You can have more than one of a kind.",
-                "Not sure? Leave Chequing and Credit card. You can add more later under Your bank, and skip any of them on the way.",
+                "The guide visits each of these in turn, and keeps their transactions apart.",
+                "Turn off one that never changes, and it's left out until you turn it on again. A new account goes in with Add an account.",
             ),
         ),
         Step(
@@ -115,6 +132,56 @@ fun bankGuide(money: Money) = Guide(
         ),
     ),
 )
+
+/** One kind of account at a time, until there are no more of it. */
+private fun kindStep(money: Money, kind: Kind) = Step(
+    "accounts-${kind.name.lowercase()}",
+    Block.IN,
+    { if (money.data.accounts.none { it.kind == kind }) "Do you have ${kind.one} there?" else "Any more ${kind.many}?" },
+    { if (money.data.accounts.none { it.kind == kind }) "It counts even with no transactions yet." else "Use the name the bank shows, so it's easy to spot. The nickname is what this app calls it." },
+    { KindPlaces(money, kind) },
+    { if (money.data.accounts.none { it.kind == kind }) "No" else "No, that's all" },
+    act = { if (kind == Kind.entries.last() && money.data.accounts.isEmpty()) Done.Problem("Add at least one account first. Go back with a swipe, or add one here.") else Done.Next },
+    notNeeded = { money.data.plan.ready },
+    wordsFirst = true,
+    help = Help(
+        "The guide visits each account in turn, and keeps their transactions apart. You can have more than one of a kind.",
+        "Not sure? Go on. You can add more at any time under Settings, Your Scotiabank transactions.",
+    ),
+)
+
+/** Linking accounts that have nothing to download: their balance is enough. [id] is one to update. */
+fun linkGuide(money: Money, id: String?): Guide? {
+    val which = id?.let { listOfNotNull(money.data.account(it)) } ?: money.data.accounts.filter { !it.linked }
+    if (which.isEmpty()) return null
+    val typed = mutableMapOf<String, String>()
+    return Guide(
+        LINK,
+        "linking an account",
+        which.map { a ->
+            Step(
+                "link-${a.id}",
+                if (a.kind.owed) Block.BILL else Block.IN,
+                { if (a.kind.owed) "How much is owed on ${a.called}?" else "How much is in ${a.called}?" },
+                { "Type what the bank shows. That links it, with no download needed." },
+                { AmountField(if (a.kind.owed) "Amount owed" else "Balance", typed[a.id].orEmpty(), focus = true) { typed[a.id] = it } },
+                { "Link it" },
+                act = {
+                    val cents = readTyped(typed[a.id].orEmpty())
+                    if (cents == null) Done.Problem("Type an amount, like 420.50. If it's empty, type 0.")
+                    else {
+                        val today = LocalDate.now()
+                        money.change { it.nothingIn(a.id, today).balanceIs(a.id, cents, today) }
+                        Done.Next
+                    }
+                },
+                skip = "Not now",
+                wordsFirst = true,
+                help = Help("Some accounts have nothing to download. The balance is enough to count them.", "It's in the Scotiabank app, on its first screen. Don't have this account? Press Not now, then remove it under Settings, Your Scotiabank transactions."),
+            )
+        },
+    )
+}
 
 /** Letting the app read the bank app's purchase alerts. Each phone setting opens by itself and comes back by itself. */
 fun alertsGuide(money: Money) = Guide(

@@ -16,7 +16,7 @@ That is the whole list. The app never contacts your bank.
 
 ## What ChatGPT gets
 
-**When you send a question:** your question and up to 19 messages before it, your balances, and the last four months of transactions with their dates, names and amounts, along with sums the app made from them: your daily amount, the pay and bills it expects, your plans to clear a card, whether more was spent than the daily amount and how it is being made up, your savings goals, and what your TFSA is worth and how much may still go in. Any run of four or more digits in a name is taken out first, because it could be an account or card number (`facts` in [`Facts.kt`](money/src/main/kotlin/io/github/jd2005l/budgetcopilot/money/Facts.kt)). While made-up numbers are on, only those are sent.
+**When you send a question:** your question and up to 19 messages before it, your balances with the names or nicknames you gave the accounts, and the last four months of transactions with their dates, names and amounts, along with sums the app made from them: your daily amount, the pay and bills it expects, your plans to clear a card, whether more was spent than the daily amount and how it is being made up, your savings goals, and what your TFSA is worth and how much may still go in. Any run of four or more digits in a name is taken out first, because it could be an account or card number (`facts` in [`Facts.kt`](money/src/main/kotlin/io/github/jd2005l/budgetcopilot/money/Facts.kt)). While made-up numbers are on, only those are sent.
 
 **When you open an update:** the public source changes between your version and the new one, and its release notes. Nothing about you or your money (`reviewMessage` in [`Review.kt`](app/src/main/kotlin/io/github/jd2005l/budgetcopilot/ai/Review.kt)).
 

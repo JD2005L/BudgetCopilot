@@ -22,13 +22,14 @@ import io.github.jd2005l.budgetcopilot.MainActivity
 import io.github.jd2005l.budgetcopilot.R
 import io.github.jd2005l.budgetcopilot.guide.Done
 import io.github.jd2005l.budgetcopilot.ui.Colours
+import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-enum class Task { SIGN_IN, OPEN, CSV, OFX }
+enum class Task { SIGN_IN, OPEN, CSV, OFX, BALANCE }
 
 /** One thing to do on the bank's page. The bar shows [say]; [help] is behind "Stuck?". */
 data class VisitStep(val task: Task, val account: String?, val say: String, val help: String) {
@@ -42,16 +43,25 @@ data class VisitStep(val task: Task, val account: String?, val say: String, val 
 /** Signing in, then each account in turn. The second kind of file is only asked for once, to see which says more. */
 fun visitSteps(accounts: List<Account>): List<VisitStep> = buildList {
     add(VisitStep(Task.SIGN_IN, null, "Sign in the way you always do", "This is Scotiabank's own page in Chrome. BudgetCopilot can't see what you type there. If the bank sends you a code, type it in as usual."))
+    val first = accounts.find { !it.noFile }
     accounts.forEachIndexed { i, a ->
-        val open = if (i == 0) "Tap ${a.name}" else "Go back, then tap ${a.name}"
-        add(VisitStep(Task.OPEN, a.id, open, "You want the page that lists the transactions of this one account. The bank may call it something else. If you don't have it, or it lists nothing, skip it."))
-        add(VisitStep(Task.CSV, a.id, "Tap Download, pick CSV, then Open", DOWNLOAD_HELP))
-        if (i == 0) add(VisitStep(Task.OFX, a.id, "Again: pick Quicken (QFX) if it's listed", QUICKEN_HELP))
+        val it = a.name + (a.nick?.let { n -> ", your $n" } ?: "")
+        add(VisitStep(Task.OPEN, a.id, if (i == 0) "Tap $it" else "Go back, then tap $it", "You want the page of this one account. The bank may call it something else. If you don't have it, skip it. If it lists nothing, that's fine: tap Done."))
+        if (a.noFile) add(VisitStep(Task.BALANCE, a.id, "Tap Type it, and copy the balance", "Last time there was nothing to download for this one, so its balance is enough. If the page has a Download now, tap Type it: the way to use it is there."))
+        else add(VisitStep(Task.CSV, a.id, "Tap Download, pick CSV, then Open", DOWNLOAD_HELP))
+        if (a === first) add(VisitStep(Task.OFX, a.id, "Again: pick Quicken (QFX) if it's listed", QUICKEN_HELP))
     }
 }
 
+/** What comes after [was], or after everything about its account. An account that turned out to have no download has other steps than before. */
+fun stepAfter(steps: List<VisitStep>, was: VisitStep, wholeAccount: Boolean): VisitStep? {
+    val at = if (wholeAccount && was.account != null) steps.indexOfLast { it.account == was.account }
+        else steps.indexOfFirst { it.key == was.key }.takeIf { it >= 0 } ?: steps.indexOfLast { it.account == was.account }
+    return steps.getOrNull(at + 1)
+}
+
 private const val DOWNLOAD_HELP =
-    "Look near the top of the transactions for Download, Export or an arrow pointing down. If it isn't there, press the three dots at the top right of Chrome, tick Desktop site, and look again. If your phone asks which app opens the file, choose BudgetCopilot. If it asks for dates, choose the longest it offers: a few months shows which bills and pay come back. If Chrome shows its list of downloads instead of Open, tap the one at the top."
+    "No Download anywhere? Some accounts don't have one. Tap No file, and type the balance instead. Otherwise, look near the top of the transactions for Download, Export or an arrow pointing down. If it isn't there, press the three dots at the top right of Chrome, tick Desktop site, and look again. If your phone asks which app opens the file, choose BudgetCopilot. If it asks for dates, choose the longest it offers: a few months shows which bills and pay come back. If Chrome shows its list of downloads instead of Open, tap the one at the top."
 private const val QUICKEN_HELP =
     "Some banks also offer a file for Quicken or Money, called QFX or OFX. It says more than a CSV does. If it isn't on the list, skip this: that is worth knowing too."
 
@@ -73,7 +83,7 @@ object Visit {
     private val main = MainScope()
     private var link: CustomTabsServiceConnection? = null
 
-    private val steps get() = visitSteps(app.money.data.accounts)
+    private val steps get() = visitSteps(app.money.data.accounts.filter { !it.skip })
 
     /** The step the bar is on, or null when no visit is under way. */
     val step: VisitStep?
@@ -107,14 +117,28 @@ object Visit {
         val was = from ?: return
         val took = (System.currentTimeMillis() - app.prefs.visitAt) / 1000
         app.money.change { it.copy(check = it.check.copy(steps = it.check.steps + (was.key to "$how, $took s"))) }
-        val next = steps.drop(steps.indexOfFirst { it.key == was.key } + 1)
-            .firstOrNull { !(was.task == Task.OPEN && how == SKIPPED) || it.account != was.account }
+        val next = stepAfter(steps, was, wholeAccount = how == NO_FILE || (was.task == Task.OPEN && how == SKIPPED))
         if (next == null) {
             stop(ctx)
             return
         }
         go(next)
         show(ctx, news)
+    }
+
+    /** Nothing to download for it: it is linked with the balance that was typed, if there was one. */
+    fun noFile(ctx: Context, from: VisitStep, cents: Long?) {
+        val a = from.account?.let(app.money.data::account) ?: return
+        val today = LocalDate.now()
+        app.money.change { d -> d.nothingIn(a.id, today).let { if (cents == null) it else it.balanceIs(a.id, cents, today) } }
+        moveOn(ctx, NO_FILE, from, "${a.called} is linked.")
+    }
+
+    /** The bank has a download for it after all. */
+    fun hasFile(ctx: Context, from: VisitStep) {
+        app.money.change { d -> d.copy(accounts = d.accounts.map { if (it.id == from.account) it.copy(noFile = false) else it }) }
+        steps.find { it.task == Task.CSV && it.account == from.account }?.let(::go)
+        show(ctx, "")
     }
 
     /** Puts the bar's step on it again, with [news] above. */
@@ -161,8 +185,9 @@ object Visit {
         setTextColor(R.id.stuck, c.main.on.toArgb())
         setTextColor(R.id.done, c.press.on.toArgb())
         setColorStateList(R.id.done, "setBackgroundTintList", ColorStateList.valueOf(c.press.fill.toArgb()))
-        // A file moves the bar on by itself, so those steps have nothing to press.
-        setViewVisibility(R.id.done, if (!s.wantsFile) View.VISIBLE else View.GONE)
+        // A file moves the bar on by itself, so those steps only have a button for when there is nothing to download.
+        setViewVisibility(R.id.done, if (s.task != Task.OFX) View.VISIBLE else View.GONE)
+        setTextViewText(R.id.done, ctx.getString(when (s.task) { Task.CSV -> R.string.bar_no_file; Task.BALANCE -> R.string.bar_type; else -> R.string.bar_done }))
     }
 
     private fun taps(ctx: Context) =
@@ -189,6 +214,7 @@ object Visit {
     }
 
     const val SKIPPED = "skipped"
+    const val NO_FILE = "nothing to download"
     private const val OVER = "over"
     private val BUTTONS = intArrayOf(R.id.done, R.id.stuck)
 }
@@ -200,8 +226,10 @@ object Visit {
 class BarReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.getIntExtra(CustomTabsIntent.EXTRA_REMOTEVIEWS_CLICKED_ID, 0)) {
-            R.id.done -> Visit.moveOn(ctx, "done")
-            R.id.stuck -> ctx.startActivity(Intent(ctx, StuckActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            R.id.done -> if (Visit.step?.task == Task.CSV || Visit.step?.task == Task.BALANCE) ctx.startActivity(sheet(ctx).putExtra(StuckActivity.TYPE, true)) else Visit.moveOn(ctx, "done")
+            R.id.stuck -> ctx.startActivity(sheet(ctx))
         }
     }
+
+    private fun sheet(ctx: Context) = Intent(ctx, StuckActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 }
