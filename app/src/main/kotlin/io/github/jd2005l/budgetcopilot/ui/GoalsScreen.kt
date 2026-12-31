@@ -38,6 +38,8 @@ import io.github.jd2005l.budgetcopilot.bank.Sort
 import io.github.jd2005l.budgetcopilot.bank.figures
 import io.github.jd2005l.budgetcopilot.bank.goal
 import io.github.jd2005l.budgetcopilot.bank.goalPay
+import io.github.jd2005l.budgetcopilot.bank.rests
+import io.github.jd2005l.budgetcopilot.bank.savingsIdea
 import io.github.jd2005l.budgetcopilot.bank.spent
 import io.github.jd2005l.budgetcopilot.bank.withDraft
 import io.github.jd2005l.budgetcopilot.money.Cents
@@ -70,6 +72,7 @@ internal fun Goal.plan(data: MoneyData, today: LocalDate): String = when {
         target > 0 && saved >= target -> "You've reached it."
         left(today) == 0L -> "This year's room is used up. January 1 brings more."
         each == 0L -> "Nothing is set aside by itself."
+        data.rests(this) -> "Waits until your card is clear, then goes on by itself."
         else -> "${Cents(each).asDollars()} each ${paydayWord(data, today)}." +
             (if (target > 0) doneBy(Cents(target - saved), Cents(each), data.goalPay(today), today)?.let { " At that pace, around ${it.about(today)}." } ?: "" else "")
     }
@@ -83,6 +86,8 @@ internal fun Goal.plan(data: MoneyData, today: LocalDate): String = when {
         }
     }
     left(today) == 0L -> "You have all of it."
+    each == 0L -> "Nothing is added by itself. Put some in whenever you can."
+    data.rests(this) && !paused -> "Waits until your card is clear, then goes on by itself."
     paused -> "Paused. Nothing is added for now."
     else -> "${Cents(each).asDollars()} each ${paydayWord(data, today)}." +
         (doneBy(Cents(left(today)), Cents(each), data.goalPay(today), today)?.let { " Done around ${it.about(today)}." } ?: "")
@@ -112,9 +117,10 @@ fun GoalBlock(g: Goal, plan: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun GoalsScreen(data: MoneyData, today: LocalDate, onAdd: () -> Unit, onOpen: (String) -> Unit) {
+fun GoalsScreen(data: MoneyData, today: LocalDate, spare: Cents, onSpare: () -> Unit, onAdd: () -> Unit, onOpen: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         ScreenTitle("Goals")
+        if (spare >= Cents.dollars(50)) ActionCard("About ${spare.asDollars()} to spare", "After bills, goals and what you usually spend.", "See where", onSpare)
         if (data.goals.isEmpty()) {
             BlockCard(Look.colors.income, Modifier.fillMaxWidth(), corner = 32, padding = PaddingValues(24.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -141,6 +147,14 @@ fun GoalsScreen(data: MoneyData, today: LocalDate, onAdd: () -> Unit, onOpen: (S
         part("Long term", long)
         val kept = data.goals.sumOf { it.kept }
         if (kept > 0) Text("${Cents(kept).asDollars()} of this is in your chequing account. Your number leaves it alone.", Modifier.padding(horizontal = 6.dp), style = Type.small, color = Look.colors.quiet)
+        data.savingsIdea(today)?.let { (title, text) ->
+            BlockCard(Look.colors.bill, Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(title, style = Type.strong, color = Look.colors.bill.on)
+                    Text(text, style = Type.small, color = Look.colors.bill.soft)
+                }
+            }
+        }
         BigButton("Add a goal", onAdd)
     }
 }

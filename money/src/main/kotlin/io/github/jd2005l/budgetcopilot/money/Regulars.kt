@@ -24,7 +24,11 @@ class Pot(
     val kind: Kind = Kind.CHEQUING,
     /** For a card that isn't paid off each month: what was already owed. Only what goes above it counts. Null: all of it does. */
     val carried: Cents? = null,
-)
+    /** For a card with something [carried]: money is set aside to clear it, so a payment to it isn't a bill as well. */
+    val planned: Boolean = false,
+) {
+    internal val settled get() = carried == null || planned
+}
 
 /** Pay or a bill that comes back, and what is expected of it next time. Amounts are without a sign. */
 data class Regular(
@@ -72,8 +76,8 @@ internal fun guess(amounts: List<Cents>, income: Boolean): Cents {
     else Cents((a[ceil((a.size - 1) * 0.75).toInt()] + 99) / 100 * 100)
 }
 
-/** Money moved between someone's own accounts, or paid to a card whose whole balance is counted already. */
-fun moves(pots: List<Pot>): Set<Entry> {
+/** Money moved between someone's own accounts, or paid to a card whose whole balance is counted already. With [all], also into savings or to a loan. */
+fun moves(pots: List<Pot>, all: Boolean = false): Set<Entry> {
     val out = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Entry, Boolean>())
     for (from in pots) for (to in pots) if (from !== to) {
         val waiting = to.entries.filter { it.amount > Cents.ZERO }.toMutableList()
@@ -81,14 +85,14 @@ fun moves(pots: List<Pot>): Set<Entry> {
             val other = waiting.find { it.amount.value == -e.amount.value && abs(DAYS.between(it.date, e.date)) <= 5 } ?: continue
             waiting -= other
             out += other
-            if (to.kind == Kind.CHEQUING || (to.kind == Kind.CARD && to.carried == null)) out += e
+            if (all || to.kind == Kind.CHEQUING || (to.kind == Kind.CARD && to.settled)) out += e
         }
     }
     return out
 }
 
-private val TO_A_CARD = Regex("visa|mastercard|master card|credit card", RegexOption.IGNORE_CASE)
-private val WITH_A_CARD = Regex("debit|purchase|point of sale", RegexOption.IGNORE_CASE)
+internal val TO_A_CARD = Regex("visa|mastercard|master card|credit card", RegexOption.IGNORE_CASE)
+internal val WITH_A_CARD = Regex("debit|purchase|point of sale", RegexOption.IGNORE_CASE)
 
 /**
  * What could be pay or a bill, by its key, for each account. Only chequing and cards: that is where
@@ -96,7 +100,7 @@ private val WITH_A_CARD = Regex("debit|purchase|point of sale", RegexOption.IGNO
  */
 fun candidates(pots: List<Pot>): List<Pair<Pot, Map<String, List<Entry>>>> {
     val moved = moves(pots)
-    val cardsCounted = pots.any { it.kind == Kind.CARD && it.carried == null }
+    val cardsCounted = pots.any { it.kind == Kind.CARD && it.settled }
     return pots.filter { it.kind == Kind.CHEQUING || it.kind == Kind.CARD }.map { pot ->
         pot to pot.entries
             .filter { it !in moved && it.amount != Cents.ZERO }

@@ -186,7 +186,7 @@ private fun What(now: String, ideas: List<String>, onName: (String) -> Unit) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         WordField("Name", name, "Or type it here", onChange = ::put)
-        Pick(ideas, name.takeIf { it in ideas }, { it }, ::put)
+        Pick(ideas, name.takeIf { it in ideas }, { it }, onPick = ::put)
     }
 }
 
@@ -196,5 +196,5 @@ private fun When(now: Long?, long: Boolean, onPick: (Long?) -> Unit) {
     // The end of a month, so that it reads as a month.
     val ends = (if (long) listOf(12L, 24L, 36L, 60L, 120L) else listOf(3L, 6L, 9L, 12L, 18L)).map { n -> today.plusMonths(n).let { it.withDayOfMonth(it.lengthOfMonth()) }.toEpochDay() }
     val all = (ends + listOfNotNull(now)).distinct().sorted()
-    Pick<Long?>(listOf(null) + all, now, { if (it == null) "No rush" else "By the end of ${LocalDate.ofEpochDay(it).format(month)}" }, onPick)
+    Pick<Long?>(listOf(null) + all, now, { if (it == null) "No rush" else "By the end of ${LocalDate.ofEpochDay(it).format(month)}" }, onPick = onPick)
 }

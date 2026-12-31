@@ -5,9 +5,10 @@ import java.time.temporal.ChronoUnit.DAYS
 
 /** The daily amount and what it is made of. */
 class Outlook(
-    val perDay: Cents,
-    /** What is left until [payday], for the days from today. */
-    val total: Cents,
+    /** The most that can be spent each day with every bill still covered. */
+    val most: Cents,
+    /** Days from today until [payday]. */
+    private val left: Long,
     /** The next pay that is expected. Null when no regular pay is known; the amount then has to last [LASTS] days. */
     val payday: Expected?,
     /** Bills to come, soonest first. */
@@ -26,9 +27,21 @@ class Outlook(
     val saved: Cents = Cents.ZERO,
     /** The day the amount has to last until: the tightest payday ahead, or the end of what is looked at. */
     val through: LocalDate = knownTo,
+    /** The money there would be just before each payday ahead, with nothing spent from [start]. */
+    internal val points: List<Pair<LocalDate, Cents>> = emptyList(),
+    internal val start: LocalDate = knownTo.plusDays(1),
+    pull: Pull? = null,
 ) {
+    /** Catching up, until it is done. */
+    val pull: Pull? = pull?.takeIf { it.days > 0 && most < it.usual && it.low < most }
+    val perDay: Cents get() = pull?.low ?: most
+    /** What is left until [payday], for the days from today, or for the days of catching up. */
+    val total: Cents get() = Cents(perDay.value * minOf(left, pull?.days ?: left))
     val isShort get() = short > Cents.ZERO
 }
+
+/** Spending less for a few days on purpose, to be back at the [usual] amount sooner. */
+class Pull(val usual: Cents, val low: Cents, /** Still to go, from today. */ val days: Long, /** Behind, and since the last download: taken as kept to. */ val done: Long)
 
 const val LASTS = 30L
 private const val AHEAD = 45L
@@ -49,20 +62,21 @@ fun missingBalance(pots: List<Pot>): Pot? = pots.find { (it.kind == Kind.CHEQUIN
  */
 fun outlook(
     pots: List<Pot>, regulars: List<Regular>, cushion: Cents, today: LocalDate,
-    savings: List<Saving> = emptyList(), spend: Cents = Cents.ZERO, on: LocalDate = today,
+    savings: List<Saving> = emptyList(), spend: Cents = Cents.ZERO, on: LocalDate = today, pull: Pull? = null,
 ): Outlook? {
     val chequing = pots.filter { it.kind == Kind.CHEQUING }
     val cards = pots.filter { it.kind == Kind.CARD }
     if (chequing.isEmpty() || missingBalance(pots) != null) return null
     val knownTo = chequing.minOf { it.knownTo }
     // Spending since the last download isn't known. Counting the days from there takes it that the daily amount was kept to.
-    val start = minOf(today, knownTo.plusDays(1))
+    val first = minOf(today, knownTo.plusDays(1))
+    val start = first.plusDays(pull?.done ?: 0)
     val owed = cards.map { c ->
         // A card's file writes what is owed with either sign.
         val o = Cents(Math.abs(c.balance!!.value))
         maxOf(Cents.ZERO, o - (c.carried ?: Cents.ZERO))
     }.total()
-    val cash = chequing.map { it.balance!! }.total() - owed - cushion - savings.map { it.held }.total()
+    val cash = chequing.map { it.balance!! }.total() - owed - cushion - savings.map { it.held }.total() - Cents((pull?.low?.value ?: 0) * (pull?.done ?: 0))
 
     val end = maxOf(today, start).plusDays(AHEAD)
     val all = regulars.flatMap { r -> r.expected(end) }
@@ -88,20 +102,20 @@ fun outlook(
         cash - aside(day) - (if (on < day) spend else Cents.ZERO) + pay.filter { moment(it) < day }.map { it.amount }.total() - bills.filter { moment(it) < day }.map { it.amount }.total(),
     )
     val points = if (pay.isEmpty()) listOf(point(start.plusDays(LASTS))) else (pay.map(::moment) + end).filter { it > start }.distinct().sorted().map(::point)
-    val first = points.first()
+    val next = points.first()
     val tight = points.minBy { it.perDay }
     val perDay = Cents(maxOf(0, tight.perDay))
-    val left = DAYS.between(maxOf(today, start), first.day).coerceAtLeast(1)
-    val held = maxOf(Cents.ZERO, first.money - Cents(perDay.value * first.days))
+    val left = DAYS.between(maxOf(today, start), next.day).coerceAtLeast(1)
+    val held = maxOf(Cents.ZERO, next.money - Cents(perDay.value * next.days))
     val low = points.minBy { it.money }.takeIf { it.money < Cents.ZERO }
     return Outlook(
-        perDay = perDay,
-        total = Cents(perDay.value * left),
+        most = perDay,
+        left = left,
         payday = pay.firstOrNull(),
         bills = bills,
         pay = pay,
-        held = if (tight === first) Cents.ZERO else held,
-        heldFor = if (tight === first) null else bills.filter { moment(it) >= first.day && moment(it) < tight.day }.maxByOrNull { it.amount },
+        held = if (tight === next) Cents.ZERO else held,
+        heldFor = if (tight === next) null else bills.filter { moment(it) >= next.day && moment(it) < tight.day }.maxByOrNull { it.amount },
         short = low?.let { Cents(-it.money.value) } ?: Cents.ZERO,
         shortBy = low?.day,
         news = regulars.filter { r ->
@@ -109,7 +123,10 @@ fun outlook(
             g != null && r.seen.last().date > r.knownTo.minusDays(10) && Math.abs(Math.abs(r.seen.last().amount.value) - g.value) >= 300
         }.sortedByDescending { it.seen.last().date },
         knownTo = knownTo,
-        saved = savings.map { it.held }.total(),
+        saved = savings.filter { it.goal }.map { it.held }.total(),
         through = tight.day,
+        points = points.map { it.day to it.money },
+        start = start,
+        pull = pull,
     )
 }

@@ -41,8 +41,8 @@ fun AffordScreen(data: MoneyData, number: Outlook, today: LocalDate, onSave: (Lo
             return@Column
         }
         val a = remember(price, data, today) { afford(number, today) { on -> data.figures(today, Cents(price), on).outlook!! } }
-        val was = number.perDay.asDollars()
-        val now = a.after.perDay.asDollars()
+        val was = number.most.asDollars()
+        val now = a.after.most.asDollars()
         val (paint, title, text) = when (a.answer) {
             Answer.YES -> Triple(
                 Look.colors.income, "Yes, you can",
@@ -59,7 +59,7 @@ fun AffordScreen(data: MoneyData, number: Outlook, today: LocalDate, onSave: (Lo
         BlockCard(paint, Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, corner = 32, padding = PaddingValues(24.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(title, style = Type.say, color = paint.on)
-                Text(text, style = Type.body, color = paint.soft)
+                Text(if (number.pull != null && (a.answer == Answer.YES || a.answer == Answer.TIGHT)) "Every bill is still covered. You're catching up for now, so this would make that take longer." else text, style = Type.body, color = paint.soft)
             }
         }
         if (a.answer == Answer.NO || a.answer == Answer.LATER) BigButton("Save for it instead", { onSave(price) }, paint = Look.colors.dark)

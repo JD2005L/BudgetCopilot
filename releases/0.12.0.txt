@@ -1,0 +1,8 @@
+Your number now takes in everything the app knows: every account you brought in, bills, cards, goals and what you usually spend.
+Spent more than your number? The app notices and offers two ways back, gradual or faster. Each shows the daily amount and the day it ends.
+Credit cards are for paying in full every month, so all that is owed comes off your number.
+Can't clear a card this month? Pick a speed, and part of each payday is set aside for it. Bills shows how much to pay.
+Savings goals can wait while a card is being cleared.
+Plenty in your accounts? The app suggests where some of it could go: a card first, then something for just in case, then your goals. It never moves money itself.
+If you connected ChatGPT, your questions now also send your card plans and any overspending, so its answers fit with them.
+No phone permissions or internet addresses were added.

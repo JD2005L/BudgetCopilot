@@ -11,6 +11,12 @@ import io.github.jd2005l.budgetcopilot.bank.counted
 import io.github.jd2005l.budgetcopilot.bank.figures
 import io.github.jd2005l.budgetcopilot.bank.open
 import io.github.jd2005l.budgetcopilot.money.AccountFacts
+import io.github.jd2005l.budgetcopilot.bank.behind
+import io.github.jd2005l.budgetcopilot.bank.plans
+import io.github.jd2005l.budgetcopilot.bank.rests
+import io.github.jd2005l.budgetcopilot.bank.toPay
+import io.github.jd2005l.budgetcopilot.money.Kind
+import io.github.jd2005l.budgetcopilot.money.Outlook
 import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.asExact
 import io.github.jd2005l.budgetcopilot.money.facts
@@ -51,13 +57,25 @@ val HOW_TO_ANSWER = """
 fun moneyFacts(data: MoneyData, today: LocalDate): String {
     val f = data.figures(today)
     val number = f.outlook?.takeIf { data.plan.ready }?.let { numberFacts(it, data.counted(f.found)) }
-    return listOfNotNull(accountFacts(data, today), number, goalFacts(data, today)).joinToString("\n")
+    return listOfNotNull(accountFacts(data, today), number, planFacts(data, f.outlook), goalFacts(data, today)).joinToString("\n")
 }
+
+/** What the app is already doing about cards and overspending, so that an answer fits with it. */
+private fun planFacts(data: MoneyData, o: Outlook?): String? = (data.accounts.filter { it.kind == Kind.CARD && it.balance != null }.map { a ->
+    withoutNumbers(a.name) + when {
+        a.plans -> ": being cleared, ${Cents(a.carried!!).asExact()} to go, ${Cents(a.each).asExact()} set aside each payday, ${a.toPay()!!.asExact()} to pay now."
+        a.carried != null -> ": ${Cents(a.carried).asExact()} stays on it and there is no plan to clear it yet. The app has one, on the card's page under Bills."
+        else -> ": paid in full every month. All of it is already left out of the daily amount."
+    }
+} + listOfNotNull(
+    o?.pull?.let { "Catching up after spending more: ${it.low.asExact()} a day for ${it.days} more days, then back to about ${it.usual.asExact()}." },
+    o?.let(data::behind)?.let { "${Cents(it.over).asExact()} more was spent than the daily amount from ${LocalDate.ofEpochDay(it.from)} to ${LocalDate.ofEpochDay(it.to)}. The app offers a gradual and a faster way to make it up." },
+)).takeIf { it.isNotEmpty() }?.joinToString("\n", "Plans in the app. The aim is to pay every card in full each month and carry nothing over:\n")
 
 private fun goalFacts(data: MoneyData, today: LocalDate): String? = data.goals.takeIf { it.isNotEmpty() }?.joinToString("\n", "Saving for:\n") { g ->
     "${withoutNumbers(g.name)}: ${Cents(g.saved).asExact()}" + (if (g.target > 0) " of ${Cents(g.target).asExact()}, " else ", ") +
         (g.tfsa?.let { t -> "a tax-free savings account" + (if (t.seen == null) " whose value isn't known" else "") + (g.room(today)?.let { ", room left this year ${it.left.asExact()}, January 1 adds ${it.january.asExact()}" } ?: ", room not known") + ", " } ?: "") +
-        (if (g.paused) "paused" else "${Cents(g.each).asExact()} more each payday") + (g.by?.let { ", wanted by ${LocalDate.ofEpochDay(it)}" } ?: "")
+        (if (g.paused) "paused" else if (data.rests(g)) "waiting until a card is clear" else "${Cents(g.each).asExact()} more each payday") + (g.by?.let { ", wanted by ${LocalDate.ofEpochDay(it)}" } ?: "")
 }
 
 private fun accountFacts(data: MoneyData, today: LocalDate): String = facts(

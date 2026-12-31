@@ -65,7 +65,18 @@ import io.github.jd2005l.budgetcopilot.bank.Goal
 import io.github.jd2005l.budgetcopilot.bank.PhoneSetting
 import io.github.jd2005l.budgetcopilot.bank.Sort
 import io.github.jd2005l.budgetcopilot.bank.Tfsa
+import io.github.jd2005l.budgetcopilot.bank.CardDue
+import io.github.jd2005l.budgetcopilot.bank.behind
 import io.github.jd2005l.budgetcopilot.bank.cardsDue
+import io.github.jd2005l.budgetcopilot.bank.isTfsa
+import io.github.jd2005l.budgetcopilot.bank.plans
+import io.github.jd2005l.budgetcopilot.bank.toClear
+import io.github.jd2005l.budgetcopilot.bank.toPay
+import io.github.jd2005l.budgetcopilot.bank.toSpare
+import io.github.jd2005l.budgetcopilot.money.Cents
+import io.github.jd2005l.budgetcopilot.money.Kind
+import io.github.jd2005l.budgetcopilot.money.asDollars
+import io.github.jd2005l.budgetcopilot.money.nearestDollars
 import io.github.jd2005l.budgetcopilot.bank.figures
 import io.github.jd2005l.budgetcopilot.bank.unknown
 import io.github.jd2005l.budgetcopilot.guide.ALERTS
@@ -102,6 +113,13 @@ import io.github.jd2005l.budgetcopilot.ui.line
 import io.github.jd2005l.budgetcopilot.ui.BankActions
 import io.github.jd2005l.budgetcopilot.backup.Backups
 import io.github.jd2005l.budgetcopilot.guide.BACKUP
+import io.github.jd2005l.budgetcopilot.guide.CATCH_UP
+import io.github.jd2005l.budgetcopilot.guide.CLEAR
+import io.github.jd2005l.budgetcopilot.guide.SPARE
+import io.github.jd2005l.budgetcopilot.guide.catchUpGuide
+import io.github.jd2005l.budgetcopilot.guide.clearGuide
+import io.github.jd2005l.budgetcopilot.guide.offeredLately
+import io.github.jd2005l.budgetcopilot.guide.spareGuide
 import io.github.jd2005l.budgetcopilot.guide.Done
 import io.github.jd2005l.budgetcopilot.guide.RESTORE
 import io.github.jd2005l.budgetcopilot.guide.backupGuide
@@ -265,6 +283,9 @@ class MainActivity : ComponentActivity() {
         ALERTS -> alertsGuide(app.money)
         NUMBER -> numberGuide(shown)
         GOAL -> goalGuide(shown)
+        CATCH_UP -> catchUpGuide(shown)
+        CLEAR -> clearGuide(shown, clearing)
+        SPARE -> spareGuide(shown)
         WEEK -> weekGuide(shown) {
             afterBank = WEEK
             app.prefs.openGuide = null
@@ -275,6 +296,9 @@ class MainActivity : ComponentActivity() {
         RESTORE -> restoreGuide(app.backups, { !app.money.data.isEmpty }) { askForFile { pickFile.launch(arrayOf("*/*")) } }
         else -> null
     }
+
+    /** The card a plan is being made for. Null: the one that comes first. */
+    private var clearing: String? = null
 
     /** Made-up money while looking around, otherwise the real thing. */
     private val shown get() = if (app.prefs.demo) app.practice() else app.money
@@ -438,15 +462,27 @@ class MainActivity : ComponentActivity() {
         }
 
         val figures = remember(money.data, today) { money.data.figures(today) }
+        val spare = remember(money.data, today) { if (offeredLately(money.data.offered, SPARE, today) || (figures.outlook?.knownTo ?: today) < today.minusDays(5)) Cents.ZERO else money.data.toSpare(today) }
+        fun offer(what: String) = money.change { it.copy(offered = it.offered + (what to today.toEpochDay())) }
         val left = GuidePlace.read(prefs.openGuide)?.let { place -> guide(place.guide)?.let { it to place } }
         val action = when {
+            figures.outlook?.let(money.data::behind) != null -> HomeAction("About ${Cents(money.data.slip!!.over).nearestDollars()} over your number", "Pick how to make it up. Every bill is still covered.", "See how", first = true) { start(CATCH_UP) }
             left != null && left.first.id != BANK && (left.first.id != NUMBER || figures.outlook != null) && (left.first.id != GOAL || money.data.draft != null) -> HomeAction("Pick up where you left off", "You were partway through ${left.first.name}.", "Go on") { running = left.first.id }
             updates.remind(today) -> HomeAction("An update is ready", "See what's new, then decide.", "Look") { running = UPDATE }
+            money.data.plan.ready && money.data.toClear() != null && figures.outlook != null && !offeredLately(money.data.offered, CLEAR, today) -> HomeAction("Let's clear ${money.data.toClear()!!.name}", "What stays on a card costs interest. A plan clears it bit by bit.", "Make a plan") {
+                offer(CLEAR)
+                clearing = null
+                start(CLEAR)
+            }
             !prefs.demo && weekIsDue(money.data, today) -> HomeAction("Your week, in two minutes", "How it went and what's coming.", "Look") { start(WEEK) }
             !prefs.demo && app.backups.place?.failed != null && app.backups.stale() -> HomeAction("Your backup needs a look", "It hasn't been saved for a few days.", "Look") { pages = listOf(Page.SETTINGS, Page.BACKUP) }
             !prefs.demo && money.data.plan.ready && !app.backups.on && !prefs.backupOffered -> HomeAction("Keep a backup", "If you lose this phone, you'd get everything back.", "Set up") {
                 prefs.backupOffered = true
                 start(BACKUP)
+            }
+            spare >= Cents.dollars(50) -> HomeAction("About ${spare.asDollars()} to spare", "That's after bills, goals and what you usually spend. Give it a job?", "See where") {
+                offer(SPARE)
+                start(SPARE)
             }
             prefs.demo -> HomeAction("These numbers are made up", "Look around. Nothing here is real.", "Clear") { prefs.demo = false }
             else -> null
@@ -576,7 +612,7 @@ class MainActivity : ComponentActivity() {
                         Page.MISSING -> MissingScreen(money, figures, ::openRegular)
                         Page.COLOURS -> ColoursScreen(Colours.of(prefs.colours), Shade.of(prefs.shade), ::pick, ::shade)
                         Page.RESULTS -> ResultsScreen(app.money.data, ::share)
-                        Page.CARD -> CardScreen(money, card, today) { pages = pages.dropLast(1) }
+                        Page.CARD -> CardScreen(money, card, today, { clearing = card; start(CLEAR) }) { pages = pages.dropLast(1) }
                         Page.BACKUP -> BackupScreen(app.backups, { start(BACKUP) }, { start(RESTORE) }) { !phoneHasLock(this@MainActivity) || confirmItsYou(this@MainActivity, "Show your recovery code") }
                         Page.RENEWS -> SubscriptionsScreen(money.data, figures.found, today, ::openRegular)
                         Page.WIDGET -> WidgetScreen(widgetWords(app.money.data, today, prefs.lock && !prefs.widgetShows), widget, NumberWidget.canAdd(this@MainActivity), prefs.lock, prefs.widgetShows, { NumberWidget.add(this@MainActivity) }) { prefs.widgetShows = it; NumberWidget.refresh(this@MainActivity) }
@@ -585,11 +621,14 @@ class MainActivity : ComponentActivity() {
                         Page.GOAL -> GoalScreen(money, goal, today, { money.change { d -> d.copy(draft = d.goals.find { it.id == goal }) }; start(GOAL) }, { pages = pages.dropLast(1) })
                         Page.REMINDERS -> RemindersScreen(prefs, nudges) { scope.launch { nudges = askForNudges(); if (!nudges) openNudgeSetting() } }
                         null -> when (tab) {
-                            Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, figures.outlook?.takeIf { money.data.plan.ready && money.data.hasEntries }, money.data.goals.isNotEmpty(), NumberActions(money.data.cardsDue(today), ::openCard, ::openRegular, { pages = listOf(Page.AFFORD) }, { tab = Tab.GOALS }), { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true }, { start(RESTORE) })
+                            Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, figures.outlook?.takeIf { money.data.plan.ready && money.data.hasEntries }, money.data.goals.isNotEmpty(), NumberActions(money.data.cardsDue(today), ::openCard, ::openRegular, { pages = listOf(Page.AFFORD) }, { tab = Tab.GOALS },
+                                money.data.accounts.filter { it.plans && it.aside >= 5_00 }.map { CardDue(it.id, it.name, today, it.toPay()) }, { clearing = it; start(CLEAR) },
+                                money.data.accounts.filter { it.kind == Kind.CARD && it.carried == null && (it.balance ?: 0) != 0L }.map { it.id to it.name },
+                                Cents(money.data.accounts.filter { it.kind == Kind.SAVINGS && !it.isTfsa }.sumOf { maxOf(0, it.balance ?: 0) }), figures.outlook?.let(money.data::behind) != null), { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true }, { start(RESTORE) })
                             Tab.BILLS -> BillsScreen(bank, prefs.demo, { start(NUMBER) }) {
                                 RealBills(money.data, figures, today, ::openRegular, { pages = listOf(Page.MISSING) }, ::openCard) { pages = listOf(Page.RENEWS) }
                             }
-                            Tab.GOALS -> GoalsScreen(money.data, today, { pages = listOf(Page.ADD) }) { goal = it; pages = listOf(Page.GOAL) }
+                            Tab.GOALS -> GoalsScreen(money.data, today, remember(money.data, today) { money.data.toSpare(today) }, { offer(SPARE); start(SPARE) }, { pages = listOf(Page.ADD) }) { goal = it; pages = listOf(Page.GOAL) }
                             Tab.ASK -> AskFirst { start(CHATGPT) }
                         }
                     }

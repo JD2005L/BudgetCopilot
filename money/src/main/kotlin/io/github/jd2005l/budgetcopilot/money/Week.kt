@@ -5,15 +5,39 @@ import java.time.LocalDate
 /** Seven days of spending, without bills, card payments or money moved between accounts. */
 class Week(val to: LocalDate, val spent: Cents, /** The seven days before it. Null when not all of them are known. */ val before: Cents?)
 
+/** Everything that was bought: no bills, nothing paid to a card, nothing moved between accounts or into savings. [not] are keys that aren't spending either. */
+fun spending(pots: List<Pot>, regulars: List<Regular>, not: Set<String> = emptySet()): List<Entry> {
+    val bills = regulars.map { it.key }.toSet() + not
+    val moved = moves(pots, all = true)
+    return candidates(pots).flatMap { it.second.entries }.filter { (key, _) -> key[0] == '-' && key !in bills }.flatMap { it.value }
+        .filter { it !in moved && !saysTfsa(it.name) && !(TO_A_CARD in it.name && WITH_A_CARD !in it.name) }
+}
+
+/** What was spent after [after], through [to]. */
+fun List<Entry>.between(after: LocalDate, to: LocalDate) = Cents(-filter { it.date > after && it.date <= to }.map { it.amount }.total().value)
+
+/** Spending is known up to this day in every account it happens in. */
+fun spendingKnownTo(pots: List<Pot>): LocalDate? = pots.filter { (it.kind == Kind.CHEQUING || it.kind == Kind.CARD) && it.entries.isNotEmpty() }.minOfOrNull { it.knownTo }
+
+private const val USUAL = 28L
+
+/** A usual day of spending, from the last four weeks. Null when those aren't all known. */
+fun usualDay(pots: List<Pot>, regulars: List<Regular>, not: Set<String> = emptySet()): Cents? {
+    val to = spendingKnownTo(pots) ?: return null
+    // A card with next to nothing on it is little used, rather than not known for long enough.
+    val first = pots.filter { (it.kind == Kind.CHEQUING && it.entries.isNotEmpty()) || (it.kind == Kind.CARD && it.entries.size >= 5) }.maxOfOrNull { p -> p.entries.minOf { it.date } }
+    if (first == null || first > to.minusDays(USUAL - 1)) return null
+    return Cents(spending(pots, regulars, not).between(to.minusDays(USUAL), to).value / USUAL)
+}
+
 /** The last seven days that are known for every account that is spent from. */
 fun lastWeek(pots: List<Pot>, regulars: List<Regular>): Week? {
     val used = pots.filter { (it.kind == Kind.CHEQUING || it.kind == Kind.CARD) && it.entries.isNotEmpty() }
     if (used.isEmpty()) return null
     val to = used.minOf { it.knownTo }
     val first = used.maxOf { p -> p.entries.minOf { it.date } }
-    val bills = regulars.map { it.key }.toSet()
-    val all = candidates(pots).flatMap { it.second.entries }.filter { (key, _) -> key[0] == '-' && key !in bills }.flatMap { it.value }
-    fun spent(last: LocalDate) = Cents(-all.filter { it.date > last.minusDays(7) && it.date <= last }.map { it.amount }.total().value)
+    val all = spending(pots, regulars)
+    fun spent(last: LocalDate) = all.between(last.minusDays(7), last)
     return Week(to, spent(to), spent(to.minusDays(7)).takeIf { first <= to.minusDays(13) })
 }
 

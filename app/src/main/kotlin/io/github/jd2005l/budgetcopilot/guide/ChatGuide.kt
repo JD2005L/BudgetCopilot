@@ -38,7 +38,7 @@ private fun SentPicture() {
     val c = Look.colors.bill
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         for ((what, sent) in listOf(
-            "Your question" to true, "Balances, savings goals, your TFSA, and the last four months of transactions: dates, shops and amounts" to true,
+            "Your question" to true, "Balances, card plans, any overspending, savings goals, your TFSA, and the last four months of transactions: dates, shops and amounts" to true,
             "Account and card numbers" to false, "Your bank sign-in" to false,
         )) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Icon(if (sent) Icons.check else Icons.close, if (sent) "Sent" else "Not sent", Modifier.size(28.dp), tint = c.on)

@@ -53,6 +53,12 @@ data class Account(
     val carried: Long? = null,
     /** For a card: the day of the month it has to be paid by. */
     val dueDay: Int? = null,
+    /** For a card with something [carried]: what each payday sets aside to clear it. 0 while there is no plan. */
+    val each: Long = 0,
+    /** Set aside for that and still in chequing. */
+    val aside: Long = 0,
+    /** Paydays through this day have been counted. */
+    val counted: Long = 0,
 )
 
 /** What someone has said about pay or a bill, by its key (see [keyOf][io.github.jd2005l.budgetcopilot.money.keyOf]). */
@@ -117,6 +123,8 @@ data class Goal(
     val paused: Boolean = false,
     val sort: Sort = Sort.THING,
     val tfsa: Tfsa? = null,
+    /** Adds nothing while a card is being cleared, and goes on by itself after that. */
+    val waits: Boolean = false,
 ) {
     val saved get() = kept + moved
 
@@ -183,6 +191,13 @@ data class MoneyData(
     val told: Map<String, Long> = emptyMap(),
     /** When the weekly look was last done. It starts counting once there is a number. */
     val weekDone: Long? = null,
+    /** The number that was being followed, and through which day spending has been held against it. */
+    val pace: Pace? = null,
+    /** Spent more than that, and nobody has said yet how to make it up. */
+    val slip: Slip? = null,
+    val catchUp: CatchUp? = null,
+    /** When something was last suggested, so that it doesn't keep coming back. */
+    val offered: Map<String, Long> = emptyMap(),
 ) {
     val isEmpty get() = this == MoneyData()
     val hasEntries get() = accounts.any { it.entries.isNotEmpty() }
@@ -244,8 +259,7 @@ fun add(data: MoneyData, id: String, s: Statement, today: LocalDate? = null): Pa
         balanceDay = if (newer) on else old.balanceDay,
         ending = old.ending ?: s.ending,
         checked = today?.toEpochDay() ?: old.checked,
-        carried = old.carried?.let { minOf(it, Math.abs(balance ?: it)) },
-    )
+    ).carrying(old.carried?.let { c -> minOf(c, lowest(Math.abs(balance ?: c), old, if (all.size > have.size) all else emptyList())) })
     return data.copy(accounts = data.accounts.map { if (it.id == id) account else it }) to maxOf(0, all.size - have.size)
 }
 
@@ -257,6 +271,7 @@ fun MoneyData.pots(): List<Pot> = accounts.map { a ->
         LocalDate.ofEpochDay(maxOf(a.balanceDay ?: 0, a.entries.maxOfOrNull { it.day } ?: 0, a.checked ?: 0)),
         a.kind,
         a.carried?.let(::Cents),
+        planned = a.each > 0,
     )
 }
 
@@ -268,12 +283,12 @@ fun MoneyData.due(a: Account, today: LocalDate): Due? = a.dueDay?.let {
 }
 
 /** A card that has to be paid in the next days, with no payment seen. */
-data class CardDue(val id: String, val name: String, val on: LocalDate)
+data class CardDue(val id: String, val name: String, val on: LocalDate, /** All that is there for it. Null when some stays on it and there is no plan. */ val pay: Cents? = null)
 
 fun MoneyData.cardsDue(today: LocalDate): List<CardDue> = accounts.mapNotNull { a ->
     // Nothing owed, nothing to pay. What is owed can have either sign: banks write it with a minus, people without.
     if (a.balance == 0L) null
-    else due(a, today)?.takeIf { it.paid == null && it.on <= today.plusDays(4) }?.let { CardDue(a.id, a.name, it.on) }
+    else due(a, today)?.takeIf { it.paid == null && it.on <= today.plusDays(4) }?.let { CardDue(a.id, a.name, it.on, a.toPay()?.takeIf { p -> p > Cents.ZERO }) }
 }
 
 /** Accounts that have to have a balance before there can be a number. */
@@ -286,21 +301,23 @@ fun MoneyData.figures(today: LocalDate, spend: Cents = Cents.ZERO, on: LocalDate
     val pots = pots()
     val found = regulars(pots, plan.said.mapValues { Choice(rhythm = it.value.rhythm) })
         .map { r -> r.copy(name = plan.said[r.key]?.name ?: tidy(r.name)) }
-    val savings = goals.map { Saving(Cents(it.kept), Cents(if (it.paused) 0 else it.each), Cents(it.left(today))) }
-    return Figures(found, outlook(pots, counted(found), Cents(plan.cushion), today, savings, spend, on))
+    val savings = goals.map { Saving(Cents(it.kept), Cents(if (rests(it)) 0 else it.each), Cents(it.left(today))) } + accounts.filter { it.plans }.map(Account::saving)
+    return Figures(found, outlook(pots, counted(found), Cents(plan.cushion), today, savings, spend, on, pull(today)))
 }
 
 /** Without the ones someone has said no to, and without a regular transfer to the TFSA that a goal is already setting money aside for. */
 fun MoneyData.counted(found: List<Regular>): List<Regular> {
-    val saving = goals.find { it.tfsa != null && it.each > 0 && !it.paused }?.tfsa
+    val saving = goals.find { it.tfsa != null && it.each > 0 && !rests(it) }?.tfsa
     return found.filter { plan.said[it.key]?.off != true && (saving == null || it.income || !(saysTfsa(it.key) || it.key in saving.always)) }
 }
 
 /** The pay that goals grow with. */
 fun MoneyData.goalPay(today: LocalDate): Regular? = mainPay(counted(figures(today).found))
 
-/** Every goal with what the paydays since have added to it. */
-fun MoneyData.settled(today: LocalDate): MoneyData {
+/** Everything that happens by itself: paydays add to goals and to clearing cards, and spending is held against the number. */
+fun MoneyData.settled(today: LocalDate): MoneyData = withGoals(today).withCards(today).withPace(today)
+
+private fun MoneyData.withGoals(today: LocalDate): MoneyData {
     if (goals.isEmpty()) return this
     val start = tfsaCounted(today)
     val pay = goalPay(today)
@@ -311,7 +328,7 @@ fun MoneyData.settled(today: LocalDate): MoneyData {
         val since = if (pay != null) pay.seen.map { it.date.toEpochDay() }.filter { it > g.counted }
         else paydays(null, LocalDate.ofEpochDay(g.counted), today).map { it.toEpochDay() }
         if (since.isEmpty()) g
-        else g.copy(kept = g.kept + if (g.paused) 0 else minOf(g.left(today), g.each * since.size), counted = minOf(now, since.max()))
+        else g.copy(kept = g.kept + if (rests(g)) 0 else minOf(g.left(today), g.each * since.size), counted = minOf(now, since.max()))
     }
     return if (next == goals) this else copy(goals = next)
 }
@@ -338,7 +355,7 @@ fun MoneyData.say(key: String, how: (Said) -> Said) = copy(plan = plan.copy(said
 
 /** A balance someone read off the bank's page. */
 fun MoneyData.balanceIs(id: String, cents: Long, today: LocalDate) =
-    copy(accounts = accounts.map { if (it.id == id) it.copy(balance = cents, balanceDay = today.toEpochDay()) else it })
+    copy(accounts = accounts.map { a -> if (a.id == id) a.copy(balance = cents, balanceDay = today.toEpochDay()).carrying(a.carried?.let { minOf(it, Math.abs(cents)) }) else a })
 
 /** Everything about money, in one encrypted file. If it can't be opened, the bank still has all of it. */
 class Money private constructor(private val file: Sealed<MoneyData>?, start: MoneyData, private val onChange: () -> Unit = {}) {

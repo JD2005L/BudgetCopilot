@@ -43,10 +43,10 @@ class GoalsTest {
     }
 
     @Test fun eachPaydayAddsOnce() {
-        assertEquals(data, data.settled(today))
+        assertEquals(data.goals, data.settled(today).goals)
         val once = data.paid(payday).settled(payday)
         assertEquals(150_00, once.goals.single().kept)
-        assertEquals("not again the next day", once, once.settled(payday.plusDays(1)))
+        assertEquals("not again the next day", once.goals, once.settled(payday.plusDays(1)).goals)
         assertEquals(200_00, once.paid(payday.plusWeeks(2)).settled(payday.plusWeeks(2)).goals.single().kept)
     }
 
@@ -54,7 +54,7 @@ class GoalsTest {
         val paused = data.copy(goals = data.goals.map { it.copy(paused = true) }).paid(payday).settled(payday)
         assertEquals(100_00, paused.goals.single().kept)
         val on = paused.copy(goals = paused.goals.map { it.copy(paused = false) })
-        assertEquals(on, on.settled(payday.plusDays(1)))
+        assertEquals(on.goals, on.settled(payday.plusDays(1)).goals)
     }
 
     @Test fun theLastPaydayAddsOnlyWhatIsLeft() {

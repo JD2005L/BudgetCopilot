@@ -109,12 +109,12 @@ private fun paidOff(money: Money, a: Account) = Step(
     "card-${a.id}",
     Block.BILL,
     { "${a.name}: do you pay it all off each month?" },
-    { "Either is fine. It decides how much of it comes off your number." },
+    { "Paying all of it means no interest, so that's what the app aims for. If that isn't possible yet, it helps you clear it." },
     { PaidOff(money, a.id) },
     { "Next" },
     wordsFirst = true,
     help = Help(
-        "If all of it gets paid, all of it comes off now. If some stays on the card, only new spending on it comes off, and your payments count as a bill.",
+        "If all of it gets paid, all of it comes off now. If some stays on the card, only new spending on it comes off, and next you can make a plan to clear the rest.",
         "Not sure? Choose Yes. Your number is on the safe side then.",
     ),
 )
@@ -124,7 +124,7 @@ private fun PaidOff(money: Money, id: String) {
     val a = money.data.account(id) ?: return
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Pick(listOf(true, false), a.carried == null, { if (it) "Yes, all of it" else "No, some stays on it" }) { yes ->
-            money.change { d -> d.copy(accounts = d.accounts.map { if (it.id == id) it.copy(carried = if (yes) null else Math.abs(it.balance ?: 0)) else it }) }
+            money.change { d -> d.copy(accounts = d.accounts.map { if (it.id == id) if (yes) it.copy(carried = null, each = 0, aside = 0) else if (it.carried != null) it else it.copy(carried = Math.abs(it.balance ?: 0)) else it }) }
         }
         a.balance?.let { Text("${Cents(Math.abs(it)).asDollars()} is owed on it now.", style = Type.small, color = Look.colors.bill.on) }
     }

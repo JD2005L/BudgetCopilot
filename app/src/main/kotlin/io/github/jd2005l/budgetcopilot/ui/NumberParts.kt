@@ -79,7 +79,7 @@ private fun String.capital() = replaceFirstChar { it.uppercase() }
 /** An estimate says that it is one. */
 fun Regular.about() = if (varies) "About ${estimate.asDollars()}" else estimate.asDollars()
 
-class NumberActions(val cards: List<CardDue>, val onCard: (String) -> Unit, val onRegular: (String) -> Unit, val onAfford: () -> Unit, val onGoals: () -> Unit)
+class NumberActions(val cards: List<CardDue>, val onCard: (String) -> Unit, val onRegular: (String) -> Unit, val onAfford: () -> Unit, val onGoals: () -> Unit, /** What to pay to cards that are being cleared, by id. */ val toPay: List<CardDue> = emptyList(), val onClear: (String) -> Unit = {}, /** Cards that were going to be paid in full. */ val full: List<Pair<String, String>> = emptyList(), /** In savings accounts. */ val savings: Cents = Cents.ZERO, /** Spent more than the number, and not made up yet. */ val behind: Boolean = false)
 
 /** The number worked out from someone's own transactions, and what it rests on. */
 @Composable
@@ -89,11 +89,12 @@ fun RealNumber(o: Outlook, today: LocalDate, goals: Boolean, a: NumberActions) {
     Hero(
         o.perDay, o.total,
         until = when {
+            o.pull != null -> "until ${today.plusDays(o.pull!!.days).near(today)}, to catch up"
             payday == null -> "for the next month"
             due -> "until your pay comes in"
             else -> "until payday " + payday.day.near(today).let { if (it == "tomorrow") it else "on $it" }
         },
-        state = if (o.isShort) "Short" else if (o.perDay < Cents.dollars(10)) "Tight" else "On track",
+        state = if (o.isShort) "Short" else if (o.pull != null) "Catching up" else if (a.behind) "A bit over" else if (o.perDay < Cents.dollars(10)) "Tight" else "On track",
     )
     if (o.isShort) Note(
         "About ${o.short.nearestDollars()} is missing by ${o.shortBy!!.near(today)}",
@@ -101,6 +102,12 @@ fun RealNumber(o: Outlook, today: LocalDate, goals: Boolean, a: NumberActions) {
         Look.colors.press,
     )
     if (o.isShort && goals) Group { OpenRow("Your goals can wait", if (o.saved > Cents.ZERO) "${o.saved.asDollars()} is set aside in chequing. Take some back, or pause them." else "Pause them until this has passed.", a.onGoals) }
+    if (o.isShort && a.savings > Cents.ZERO) Note(
+        "There's ${a.savings.asDollars()} in savings",
+        if (a.savings >= o.short) "Moving about ${o.short.nearestDollars()} of it to chequing covers what's missing." else "It covers part of what's missing.",
+        Look.colors.income,
+    )
+    if (o.isShort) a.full.firstOrNull()?.let { (id, name) -> Group { OpenRow("Can't pay all of $name this month?", "Make a plan to clear it. Your number gets some room back.") { a.onClear(id) } } }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(18.dp)).background(Look.colors.card)
             .clickable(role = Role.Button, onClick = a.onAfford).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -110,8 +117,12 @@ fun RealNumber(o: Outlook, today: LocalDate, goals: Boolean, a: NumberActions) {
         Text("Can I afford this?", style = Type.strong, modifier = Modifier.weight(1f))
         Icon(Icons.next, null, Modifier.size(18.dp), tint = Look.colors.quiet)
     }
-    a.cards.forEach { (id, name, on) ->
-        Group { OpenRow("$name has to be paid ${on.near(today).let { if (it == "today" || it == "tomorrow") it else "by $it" }}", "No payment seen yet. Tap if the date is wrong.") { a.onCard(id) } }
+    a.cards.forEach { (id, name, on, pay) ->
+        val by = on.near(today).let { if (it == "today" || it == "tomorrow") it else "by $it" }
+        Group { OpenRow(if (pay == null) "$name has to be paid $by" else "Pay ${pay.asExact()} to $name $by", (if (pay == null) "" else "It's left out of your number already. ") + "No payment seen yet." + if (pay == null) " At least the minimum has to be paid." else "") { a.onCard(id) } }
+    }
+    a.toPay.filter { p -> a.cards.none { it.id == p.id } }.forEach { p ->
+        Group { OpenRow("Pay ${p.pay!!.asExact()} to ${p.name}", "It's set aside. The sooner it's paid, the less interest.") { a.onCard(p.id) } }
     }
     val bill = o.bills.firstOrNull()
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -125,7 +136,7 @@ fun RealNumber(o: Outlook, today: LocalDate, goals: Boolean, a: NumberActions) {
     val held = o.heldFor
     if (!o.isShort && held != null && o.held >= Cents.dollars(20)) Note(
         "${o.held.nearestDollars()} is kept for later",
-        "It goes toward what comes after payday. The biggest is ${held.regular.name}, ${held.regular.about().replaceFirstChar { it.lowercase() }} on ${held.day.format(brief)}.",
+        "It's for the bills and the days after payday. The biggest bill is ${held.regular.name}, ${held.regular.about().replaceFirstChar { it.lowercase() }} on ${held.day.format(brief)}.",
         Look.colors.bill,
     )
     o.news.take(2).forEach { NewsNote(it, today, a.onRegular) }
@@ -215,7 +226,7 @@ fun PickRegulars(money: Money, found: List<Regular>, today: LocalDate) {
 
 /** One choice out of a few, as a list. */
 @Composable
-fun <T> Pick(choices: List<T>, now: T?, label: (T) -> String, onPick: (T) -> Unit) {
+fun <T> Pick(choices: List<T>, now: T?, label: (T) -> String, more: (T) -> String? = { null }, onPick: (T) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         choices.forEach { c ->
             val on = c == now
@@ -225,7 +236,10 @@ fun <T> Pick(choices: List<T>, now: T?, label: (T) -> String, onPick: (T) -> Uni
                     .selectable(on, role = Role.RadioButton) { onPick(c) }.padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(label(c), style = Type.strong, color = paint.on, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(label(c), style = Type.strong, color = paint.on)
+                    more(c)?.let { Text(it, style = Type.small, color = paint.soft) }
+                }
                 if (on) Icon(Icons.check, null, Modifier.size(20.dp), tint = paint.on)
             }
         }

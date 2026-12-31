@@ -40,7 +40,7 @@ import io.github.jd2005l.budgetcopilot.money.Outlook
 import io.github.jd2005l.budgetcopilot.money.asDollars
 
 /** The one card at the foot of home, when something needs her. */
-class HomeAction(val title: String, val text: String, val button: String, val onClick: () -> Unit)
+class HomeAction(val title: String, val text: String, val button: String, /** Above the number instead of at the foot. */ val first: Boolean = false, val onClick: () -> Unit)
 
 fun LocalDate.weekday(): String = dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
 
@@ -61,12 +61,13 @@ fun HomeScreen(demo: Boolean, today: LocalDate, action: HomeAction?, bank: BankC
             IconButton(Icons.settings, "Settings", onSettings)
         }
         if (demo || bank.has) BankLine(bank)
+        action?.takeIf { it.first }?.let { ActionCard(it.title, it.text, it.button, it.onClick) }
         if (number != null) {
             RealNumber(number, today, goals, a)
         } else {
             NothingYet(onLook, bank, onNumber, onRestore)
         }
-        action?.let { ActionCard(it.title, it.text, it.button, it.onClick) }
+        action?.takeIf { !it.first }?.let { ActionCard(it.title, it.text, it.button, it.onClick) }
     }
 }
 

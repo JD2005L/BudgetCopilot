@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.jd2005l.budgetcopilot.WidgetWords
 import io.github.jd2005l.budgetcopilot.bank.Account
@@ -30,6 +31,8 @@ import io.github.jd2005l.budgetcopilot.bank.Money
 import io.github.jd2005l.budgetcopilot.bank.MoneyData
 import io.github.jd2005l.budgetcopilot.bank.counted
 import io.github.jd2005l.budgetcopilot.bank.due
+import io.github.jd2005l.budgetcopilot.bank.plans
+import io.github.jd2005l.budgetcopilot.bank.toPay
 import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.Kind
 import io.github.jd2005l.budgetcopilot.money.Regular
@@ -87,6 +90,15 @@ fun UnusedRow(unused: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 fun MoneyData.dueLine(a: Account, today: LocalDate): String {
+    val way = when {
+        a.plans -> "${Cents(a.carried!!).asDollars()} to clear, ${Cents(a.each).asDollars()} each payday. "
+        a.carried != null -> "${Cents(a.carried).asDollars()} stays on it. Tap to make a plan. "
+        else -> "Paid in full. "
+    }
+    return way + dueWords(a, today)
+}
+
+private fun MoneyData.dueWords(a: Account, today: LocalDate): String {
     val d = due(a, today) ?: return "When does it have to be paid? Tap to say."
     return "Due ${d.on.near(today)}." + d.paid?.let { " A payment came in on ${it.format(monthDay)}." }.orEmpty()
 }
@@ -143,14 +155,33 @@ fun MonthDay(start: LocalDate?, today: LocalDate, onPick: (LocalDate) -> Unit) {
 
 /** A month to tap a day in. */
 @Composable
-fun CardScreen(money: Money, id: String, today: LocalDate, onDone: () -> Unit) {
+fun CardScreen(money: Money, id: String, today: LocalDate, onClear: () -> Unit, onDone: () -> Unit) {
     val a = money.data.account(id) ?: return
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Which day of the month is ${a.name} due?", style = Type.say)
+        val c = Look.colors.bill
+        val pay = a.toPay()
+        BlockCard(c, Modifier.fillMaxWidth(), corner = 32, padding = PaddingValues(24.dp)) {
+            Column(Modifier.semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(if (pay == null) "${Cents(a.carried ?: 0).asDollars()} stays on ${a.name}" else if (a.plans && pay == Cents.ZERO) "${Cents(a.carried!!).asDollars()} to clear on ${a.name}" else "Pay ${pay.asExact()} to ${a.name}", style = Type.say, color = c.on)
+                Text(
+                    when {
+                        a.plans && pay == Cents.ZERO -> "${Cents(a.each).asDollars()} is set aside for it each payday. If its due date comes first, pay at least the minimum."
+                        a.plans -> "That's what is set aside, with what you bought on it since. ${Cents(a.carried!!).asDollars()} is still to clear, ${Cents(a.each).asDollars()} each payday. It has to be at least the card's minimum."
+                        a.carried != null -> "It costs interest for as long as it's there. A plan clears it a bit each payday."
+                        pay == Cents.ZERO -> "Nothing is owed on it."
+                        else -> "That's all of it, so it costs no interest. It's left out of your number already."
+                    },
+                    style = Type.body, color = c.soft,
+                )
+            }
+        }
+        if (a.carried != null && !a.plans) BigButton("Make a plan", onClear)
+        else if (a.plans || pay != Cents.ZERO) Group { OpenRow(if (a.plans) "Change the plan" else "Can't pay all of it this month?", if (a.plans) "Go faster, or a little slower" else "Make a plan to clear it", onClear) }
+        Text("Which day of the month is it due?", style = Type.title)
         Text("It's on the card's statement, as the payment due date. If it moves by a day or two, pick the earliest.", style = Type.body, color = Look.colors.quiet)
         DayGrid(a.dueDay, 31) { set(money, id, it) }
         if (a.dueDay != null) {
-            Text(money.data.dueLine(a, today) + " You'll get a reminder a few days before, unless a payment has come in.", Modifier.padding(horizontal = 6.dp), style = Type.body)
+            Text(money.data.dueWords(a, today) + " You'll get a reminder a few days before, unless a payment has come in.", Modifier.padding(horizontal = 6.dp), style = Type.body)
             QuietButton("Don't remind me about this card", { set(money, id, null) }, Modifier.fillMaxWidth())
         }
         BigButton("Done", onDone)

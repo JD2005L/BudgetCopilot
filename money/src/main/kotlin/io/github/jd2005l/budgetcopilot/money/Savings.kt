@@ -10,6 +10,8 @@ class Saving(
     val each: Cents,
     /** What is still to go. The last payday adds only this much. */
     val left: Cents,
+    /** False for what goes to a card. */
+    val goal: Boolean = true,
 )
 
 /** The pay that goals grow with: the one that brings in the most. Null while no regular pay is known. */
