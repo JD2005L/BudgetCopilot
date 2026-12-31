@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
@@ -86,7 +87,13 @@ import io.github.jd2005l.budgetcopilot.guide.GOAL
 import io.github.jd2005l.budgetcopilot.guide.Guide
 import io.github.jd2005l.budgetcopilot.guide.GuidePlace
 import io.github.jd2005l.budgetcopilot.guide.LINK
+import io.github.jd2005l.budgetcopilot.guide.LATE_PAY
+import io.github.jd2005l.budgetcopilot.guide.NEW_PAY
 import io.github.jd2005l.budgetcopilot.guide.NUMBER
+import io.github.jd2005l.budgetcopilot.guide.payGuide
+import io.github.jd2005l.budgetcopilot.bank.counted
+import io.github.jd2005l.budgetcopilot.bank.latePay
+import io.github.jd2005l.budgetcopilot.bank.payers
 import io.github.jd2005l.budgetcopilot.guide.linkGuide
 import io.github.jd2005l.budgetcopilot.guide.UPDATE
 import io.github.jd2005l.budgetcopilot.guide.WEEK
@@ -286,6 +293,7 @@ class MainActivity : ComponentActivity() {
         LINK -> linkGuide(app.money, linking)
         NUMBER -> numberGuide(shown)
         GOAL -> goalGuide(shown)
+        NEW_PAY -> payGuide(shown)
         CATCH_UP -> catchUpGuide(shown)
         CLEAR -> clearGuide(shown, clearing)
         SPARE -> spareGuide(shown)
@@ -477,9 +485,22 @@ class MainActivity : ComponentActivity() {
         val spare = remember(money.data, today) { if (offeredLately(money.data.offered, SPARE, today) || (figures.outlook?.knownTo ?: today) < today.minusDays(5)) Cents.ZERO else money.data.toSpare(today) }
         fun offer(what: String) = money.change { it.copy(offered = it.offered + (what to today.toEpochDay())) }
         val left = GuidePlace.read(prefs.openGuide)?.let { place -> guide(place.guide)?.let { it to place } }
+        fun openRegular(key: String) {
+            regular = key
+            pages = pages + Page.REGULAR
+        }
+        val payer = remember(money.data, today) { if (money.data.plan.ready) money.data.payers(today).firstOrNull() else null }
+        val late = remember(money.data, today) { if (money.data.plan.ready) money.data.latePay(today) else null }
         val action = when {
+            payer != null -> HomeAction(if (payer.back) "${payer.name} is paying you again" else "New pay from ${payer.name}?", "Say what it is, and what it takes the place of. Your number follows.", "Look", first = true) {
+                if (left?.first?.id == NEW_PAY) running = NEW_PAY else start(NEW_PAY)
+            }
             figures.outlook?.let(money.data::behind) != null -> HomeAction("About ${Cents(money.data.slip!!.over).nearestDollars()} over your number", "Pick how to make it up. Every bill is still covered.", "See how", first = true) { start(CATCH_UP) }
-            left != null && left.first.id != BANK && (left.first.id != NUMBER || figures.outlook != null) && (left.first.id != GOAL || money.data.draft != null) -> HomeAction("Pick up where you left off", "You were partway through ${left.first.name}.", "Go on") { running = left.first.id }
+            left != null && left.first.id != BANK && left.first.id != NEW_PAY && (left.first.id != NUMBER || figures.outlook != null) && (left.first.id != GOAL || money.data.draft != null) -> HomeAction("Pick up where you left off", "You were partway through ${left.first.name}.", "Go on") { running = left.first.id }
+            late != null && !offeredLately(money.data.offered, LATE_PAY, today, 7) -> HomeAction("No pay from ${late.name} since ${late.seen.last().date.format(DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH))}", "Is it late, or has it ended?", "Look") {
+                offer(LATE_PAY)
+                openRegular(late.key)
+            }
             !prefs.demo && money.data.plan.ready && money.data.accounts.any { !it.linked } && !offeredLately(money.data.offered, LINK, today) -> money.data.accounts.filter { !it.linked }.let { new ->
                 HomeAction(if (new.size == 1) "${new[0].called} isn't linked yet" else "${new.size} accounts aren't linked yet", "No download at the bank? Its balance is enough.", "Link") {
                     offer(LINK)
@@ -513,10 +534,6 @@ class MainActivity : ComponentActivity() {
             started = importing,
             onImport = { if (importing) running = BANK else start(BANK) },
         )
-        fun openRegular(key: String) {
-            regular = key
-            pages = pages + Page.REGULAR
-        }
         fun openCard(id: String) {
             card = id
             pages = pages + Page.CARD
@@ -550,6 +567,8 @@ class MainActivity : ComponentActivity() {
                     Modifier
                         .fillMaxSize()
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+                        // Outside the scrolling, so that a field further down isn't left behind the keyboard.
+                        .imePadding()
                         .verticalScroll(rememberScrollState())
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
                         .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = if (page == null) 104.dp else 24.dp),
@@ -643,7 +662,7 @@ class MainActivity : ComponentActivity() {
                             Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, figures.outlook?.takeIf { money.data.plan.ready && money.data.hasEntries }, money.data.goals.isNotEmpty(), NumberActions(money.data.cardsDue(today), ::openCard, ::openRegular, { pages = listOf(Page.AFFORD) }, { tab = Tab.GOALS },
                                 money.data.accounts.filter { it.plans && it.aside >= 5_00 }.map { CardDue(it.id, it.called, today, it.toPay()) }, { clearing = it; start(CLEAR) },
                                 money.data.accounts.filter { it.kind == Kind.CARD && it.carried == null && (it.balance ?: 0) != 0L }.map { it.id to it.called },
-                                Cents(money.data.accounts.filter { it.kind == Kind.SAVINGS && !it.isTfsa }.sumOf { maxOf(0, it.balance ?: 0) }), figures.outlook?.let(money.data::behind) != null), { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true }, { start(RESTORE) })
+                                Cents(money.data.accounts.filter { it.kind == Kind.SAVINGS && !it.isTfsa }.sumOf { maxOf(0, it.balance ?: 0) }), figures.outlook?.let(money.data::behind) != null, money.data.counted(figures.found).count { it.income }), { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true }, { start(RESTORE) })
                             Tab.BILLS -> BillsScreen(bank, prefs.demo, { start(NUMBER) }) {
                                 RealBills(money.data, figures, today, ::openRegular, { pages = listOf(Page.MISSING) }, ::openCard) { pages = listOf(Page.RENEWS) }
                             }

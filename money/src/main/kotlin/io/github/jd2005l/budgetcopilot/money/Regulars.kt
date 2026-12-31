@@ -39,14 +39,19 @@ data class Regular(
     /** Every time it has come in, oldest first. */
     val seen: List<Entry>,
     val knownTo: LocalDate,
+    /** It started with the first of [seen]. */
+    val fresh: Boolean = false,
 ) {
-    val estimate: Cents = guess(seen.map { it.amount.size() }, income)
+    /** The first pay of a new job is often for a few days only, which says nothing about the next one. */
+    private val typical = seen.map { it.amount.size() }.let { a -> if (fresh && a.size > 1 && a[0].value * 10 < a.drop(1).minOf { it.value } * 6) a.drop(1) else a }
+
+    val estimate: Cents = guess(typical, income)
 
     /** False for a bill that has been the same every time. */
-    val varies: Boolean = seen.takeLast(LOOK_BACK).map { it.amount }.distinct().size > 1
+    val varies: Boolean = typical.takeLast(LOOK_BACK).distinct().size > 1
 
     /** What was expected of the last one before it came. Null when there was nothing to go on. */
-    val lastGuess: Cents? = if (seen.size < 2) null else guess(seen.dropLast(1).map { it.amount.size() }, income)
+    val lastGuess: Cents? = if (typical.size < 2) null else guess(typical.dropLast(1), income)
 }
 
 /** One that hasn't come in yet. */
@@ -55,7 +60,7 @@ data class Expected(val regular: Regular, val day: LocalDate) {
 }
 
 /** What someone has said about one: not regular after all, or how often it really comes. */
-class Choice(val off: Boolean = false, val rhythm: Rhythm? = null)
+class Choice(val off: Boolean = false, val rhythm: Rhythm? = null, /** Only what came from this day on counts: it is new, or started again. */ val since: LocalDate? = null)
 
 private const val LOOK_BACK = 6
 private const val GRACE = 5L
@@ -64,7 +69,10 @@ private const val LEAST_PAY = 5_000L
 private fun Cents.size() = Cents(abs(value))
 
 /** The same payer or shop reads the same each time once dates and reference numbers are gone. */
-fun keyOf(e: Entry): String = (if (e.amount > Cents.ZERO) "+" else "-") + e.name.lowercase().replace(Regex("[^\\p{L}]+"), " ").trim()
+fun keyOf(e: Entry): String = e.from ?: bankKeyOf(e)
+
+/** The same, going by the bank's words only. */
+fun bankKeyOf(e: Entry): String = (if (e.amount > Cents.ZERO) "+" else "-") + e.name.lowercase().replace(Regex("[^\\p{L}]+"), " ").trim()
 
 /**
  * Pay is guessed low and a bill high, from the last few, so that a surprise is more often a good one.
@@ -115,12 +123,13 @@ fun regulars(pots: List<Pot>, choices: Map<String, Choice> = emptyMap()): List<R
     candidates(pots).flatMap { (pot, byKey) ->
         byKey.mapNotNull { (key, list) ->
                 val choice = choices[key]
-                val seen = list.groupBy { it.date }.map { (_, same) -> same.first().copy(amount = same.map { it.amount }.total()) }.sortedBy { it.date }
+                val seen = list.filter { choice?.since == null || it.date >= choice.since }.groupBy { it.date }.map { (_, same) -> same.first().copy(amount = same.map { it.amount }.total()) }.sortedBy { it.date }
                 val income = key[0] == '+'
                 val rhythm = choice?.rhythm ?: rhythmOf(seen, income) ?: return@mapNotNull null
-                Regular(key, seen.last().name, income, rhythm, seen, pot.knownTo)
+                if (seen.isEmpty()) return@mapNotNull null
+                Regular(key, seen.last().name, income, rhythm, seen, pot.knownTo, fresh = choice?.since != null)
                     // One that stopped coming is let go, later if someone said themselves how often it comes.
-                .takeIf { choice?.off != true && pot.knownTo <= seen.last().date.plusDays(maxOf(rhythm.days * 2L + GRACE, if (choice?.rhythm != null) 75 else 0)) }
+                .takeIf { choice?.off != true && pot.knownTo <= seen.last().date.plusDays(maxOf(rhythm.days * 2L + GRACE, if (choice?.rhythm != null && !income) 75 else 0)) }
             }
     }.sortedBy { it.next() }
 

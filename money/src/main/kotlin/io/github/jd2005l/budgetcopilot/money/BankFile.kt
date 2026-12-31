@@ -27,6 +27,8 @@ data class Entry(
     /** The bank's own number for it, which only Quicken-style files have. */
     val id: String? = null,
     val pending: Boolean = false,
+    /** Who someone said this came from, as a key. It goes before what the bank wrote. */
+    val from: String? = null,
 )
 
 data class Statement(

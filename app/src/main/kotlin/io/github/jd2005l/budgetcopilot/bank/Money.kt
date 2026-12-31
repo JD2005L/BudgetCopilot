@@ -6,11 +6,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.jd2005l.budgetcopilot.Sealed
 import io.github.jd2005l.budgetcopilot.money.Cents
+import io.github.jd2005l.budgetcopilot.money.Answered
 import io.github.jd2005l.budgetcopilot.money.Choice
 import io.github.jd2005l.budgetcopilot.money.Due
 import io.github.jd2005l.budgetcopilot.money.Entry
 import io.github.jd2005l.budgetcopilot.money.Kind
 import io.github.jd2005l.budgetcopilot.money.Outlook
+import io.github.jd2005l.budgetcopilot.money.Pay
+import io.github.jd2005l.budgetcopilot.money.Payer
 import io.github.jd2005l.budgetcopilot.money.Pot
 import io.github.jd2005l.budgetcopilot.money.Regular
 import io.github.jd2005l.budgetcopilot.money.Rhythm
@@ -18,11 +21,14 @@ import io.github.jd2005l.budgetcopilot.money.Room
 import io.github.jd2005l.budgetcopilot.money.Saving
 import io.github.jd2005l.budgetcopilot.money.tfsaRoom
 import io.github.jd2005l.budgetcopilot.money.Statement
+import io.github.jd2005l.budgetcopilot.money.bankKeyOf
 import io.github.jd2005l.budgetcopilot.money.cardDue
 import io.github.jd2005l.budgetcopilot.money.eachPayday
 import io.github.jd2005l.budgetcopilot.money.mainPay
 import io.github.jd2005l.budgetcopilot.money.merge
+import io.github.jd2005l.budgetcopilot.money.missed
 import io.github.jd2005l.budgetcopilot.money.moves
+import io.github.jd2005l.budgetcopilot.money.newPayers
 import io.github.jd2005l.budgetcopilot.money.outlook
 import io.github.jd2005l.budgetcopilot.money.paydays
 import io.github.jd2005l.budgetcopilot.money.regulars
@@ -34,7 +40,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class SavedEntry(val day: Long, val cents: Long, val name: String, val id: String? = null, val pending: Boolean = false)
+data class SavedEntry(val day: Long, val cents: Long, val name: String, val id: String? = null, val pending: Boolean = false, /** Who someone said it came from, see [Entry.from]. */ val from: String? = null)
 
 /** One account's place in the app. [id] is only its kind and a number, so it can be shown to anyone. */
 @Serializable
@@ -75,7 +81,19 @@ data class Account(
 
 /** What someone has said about pay or a bill, by its key (see [keyOf][io.github.jd2005l.budgetcopilot.money.keyOf]). */
 @Serializable
-data class Said(val off: Boolean = false, val rhythm: Rhythm? = null, val name: String? = null, /** To be cancelled. */ val unused: Boolean = false)
+data class Said(val off: Boolean = false, val rhythm: Rhythm? = null, val name: String? = null, /** To be cancelled. */ val unused: Boolean = false,
+    /** What this pay is, once someone has said so. */
+    val pay: Pay? = null,
+    /** The day that was said. */
+    val asked: Long? = null,
+    /** Only pay from this day on counts: that's when it started, or started again. */
+    val since: Long? = null,
+    /** The last day of a job, or of anything else that paid. */
+    val ended: Long? = null,
+) {
+    /** Left out of the number. */
+    val out get() = off || ended != null
+}
 
 /** The choices behind the daily amount. */
 @Serializable
@@ -229,8 +247,8 @@ fun MoneyData.withSpace(kind: Kind, name: String? = null): MoneyData {
     return copy(accounts = (accounts + space).sortedBy { it.kind })
 }
 
-fun SavedEntry.open() = Entry(LocalDate.ofEpochDay(day), Cents(cents), name, id, pending)
-private fun Entry.saved() = SavedEntry(date.toEpochDay(), amount.value, name, id, pending)
+fun SavedEntry.open() = Entry(LocalDate.ofEpochDay(day), Cents(cents), name, id, pending, from)
+private fun Entry.saved() = SavedEntry(date.toEpochDay(), amount.value, name, id, pending, from)
 
 /**
  * Which account a statement belongs to. The number in the file settles it, then the account it was
@@ -258,7 +276,7 @@ fun alreadyIn(data: MoneyData, asked: String?, s: Statement): Account? {
 fun add(data: MoneyData, id: String, s: Statement, today: LocalDate? = null): Pair<MoneyData, Int> {
     val old = data.account(id) ?: return data to 0
     val have = old.entries.map(SavedEntry::open)
-    val all = merge(have, s.entries)
+    val all = follow(merge(have, s.entries), have)
     val on = (s.balanceOn ?: s.entries.maxOfOrNull { it.date })?.toEpochDay()
     val newer = s.balance != null && (old.balanceDay == null || on == null || on >= old.balanceDay)
     // A file without a balance still moves the one that is known, by what has come in since.
@@ -322,7 +340,7 @@ class Figures(val found: List<Regular>, val outlook: Outlook?)
 
 fun MoneyData.figures(today: LocalDate, spend: Cents = Cents.ZERO, on: LocalDate = today): Figures {
     val pots = pots()
-    val found = regulars(pots, plan.said.mapValues { Choice(rhythm = it.value.rhythm) })
+    val found = regulars(pots, plan.said.mapValues { Choice(rhythm = it.value.rhythm, since = it.value.since?.let(LocalDate::ofEpochDay)) })
         .map { r -> r.copy(name = plan.said[r.key]?.name ?: tidy(r.name)) }
     val savings = goals.map { Saving(Cents(it.kept), Cents(if (rests(it)) 0 else it.each), Cents(it.left(today))) } + accounts.filter { it.plans }.map(Account::saving)
     return Figures(found, outlook(pots, counted(found), Cents(plan.cushion), today, savings, spend, on, pull(today)))
@@ -331,7 +349,56 @@ fun MoneyData.figures(today: LocalDate, spend: Cents = Cents.ZERO, on: LocalDate
 /** Without the ones someone has said no to, and without a regular transfer to the TFSA that a goal is already setting money aside for. */
 fun MoneyData.counted(found: List<Regular>): List<Regular> {
     val saving = goals.find { it.tfsa != null && it.each > 0 && !rests(it) }?.tfsa
-    return found.filter { plan.said[it.key]?.off != true && (saving == null || it.income || !(saysTfsa(it.key) || it.key in saving.always)) }
+    val left = found.filter { plan.said[it.key]?.out != true && (saving == null || it.income || !(saysTfsa(it.key) || it.key in saving.always)) }
+    val late = left.filter { it.income && it.missed() }
+    if (late.isEmpty()) return left
+    // Someone else pays now, and the old pay is overdue. Until someone says how it is, it's safer not to wait for it.
+    val new = payers(left)
+    return left.filterNot { r -> r in late && new.any { it.key != r.key && it.run.first().date > r.seen.last().date } }
+}
+
+private fun MoneyData.payers(counted: List<Regular>) =
+    newPayers(pots(), counted, plan.said.mapValues { (_, s) -> Answered(s.off, s.asked?.let(LocalDate::ofEpochDay), s.ended?.let(LocalDate::ofEpochDay)) })
+        .map { p -> Payer(p.key, plan.said[p.key]?.name ?: tidy(p.name), p.run, p.rhythm, p.pay, p.back) }
+
+/** Pay from someone new, or someone who is back, that nobody has said anything about. Everything already in the app is looked at. */
+fun MoneyData.payers(today: LocalDate): List<Payer> = figures(today).found.let { found -> payers(found.filter { plan.said[it.key]?.out != true }) }
+
+/** What this new pay could take the place of: everything that paid before it started. Ones just marked as ended stay on the list. */
+fun MoneyData.before(p: Payer, today: LocalDate): List<Regular> =
+    figures(today).found.filter { it.income && it.key != p.key && plan.said[it.key]?.off != true && it.seen.first().date < p.run.first().date }
+
+/** Pay that should have been here by now. */
+fun MoneyData.latePay(today: LocalDate): Regular? = counted(figures(today).found).find { it.income && it.missed() }
+
+/** The key of someone who pays, by the name someone gave them. */
+fun payerKey(name: String) = "+@" + name.trim().lowercase()
+
+/**
+ * Says who a deposit came from. With [after], so did the ones that came later with the same words from the bank,
+ * which is what happens when a new job is paid through the same service.
+ */
+fun MoneyData.cameFrom(e: SavedEntry, name: String, after: Boolean): MoneyData {
+    // Someone who pays already keeps their own key, so that it all ends up together.
+    val key = figures(LocalDate.now()).found.find { it.income && it.name.equals(name.trim(), ignoreCase = true) }?.key ?: payerKey(name)
+    val bank = bankKeyOf(e.open())
+    val was = e.from
+    fun theirs(o: SavedEntry) = o == e || after && o.day >= e.day && o.from == was && o.cents > 0 && bankKeyOf(o.open()) == bank
+    return copy(accounts = accounts.map { a -> if (e !in a.entries) a else a.copy(entries = a.entries.map { if (theirs(it)) it.copy(from = key) else it }) })
+        .say(key) { it.copy(name = name.trim()) }
+}
+
+/** Deposits that just came in go to the payer someone named for the same words, the one whose last amount is nearest. */
+private fun follow(all: List<Entry>, have: List<Entry>): List<Entry> {
+    if (have.none { it.from != null }) return all
+    val known = have.filter { it.amount > Cents.ZERO }.groupBy(::bankKeyOf).filterValues { l -> l.any { it.from != null } }
+    val old = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Entry, Boolean>()).apply { addAll(have) }
+    return all.map { e ->
+        val same = if (e in old || e.from != null || e.amount <= Cents.ZERO) null else known[bankKeyOf(e)]
+        val who = same?.groupBy { it.from }?.map { (_, l) -> l.maxBy { it.date } }
+            ?.filter { it.date >= e.date.minusDays(75) }?.minByOrNull { Math.abs(it.amount.value - e.amount.value) }
+        if (who?.from == null) e else e.copy(from = who.from)
+    }
 }
 
 /** The pay that goals grow with. */

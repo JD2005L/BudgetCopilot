@@ -46,6 +46,9 @@ enum class Block { MAIN, BILL, IN, PRESS }
 sealed interface Done {
     data object Next : Done
 
+    /** The answer makes the steps after this one pointless. */
+    data object Finish : Done
+
     /** Stay here: something else has to happen first, such as a phone setting she is now looking at. */
     data object Stay : Done
 

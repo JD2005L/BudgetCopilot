@@ -82,6 +82,11 @@ private fun Steps(activity: Activity, guide: Guide, kept: String?, onPlace: (Gui
         }
     }
 
+    fun finish() {
+        onPlace(null)
+        onFinish()
+    }
+
     LaunchedEffect(at) { onPlace(GuidePlace(guide.id, steps[at].id)) }
     LifecycleResumeEffect(at) {
         if (!working && steps[at].doneWhen?.invoke(activity) == true) next()
@@ -142,6 +147,7 @@ private fun Steps(activity: Activity, guide: Guide, kept: String?, onPlace: (Gui
                         }
                         when (result) {
                             Done.Next -> next()
+                            Done.Finish -> finish()
                             Done.Stay -> Unit
                             is Done.Problem -> problem = result.why
                         }

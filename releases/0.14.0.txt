@@ -1,0 +1,8 @@
+When someone new pays you, the app notices. It asks if it's a job, Employment Insurance or something else, and what you'd like to call it.
+Then it asks which pay it takes the place of. Pay that ended stops counting, and pay you still get is added together.
+It looks through everything you already brought in, so a change from before this update is found too.
+Pay that's overdue no longer makes your number too high. The app asks if it's late or has ended.
+Under Bills, open any pay to say it has ended, or tap one deposit to type the employer's name.
+A short first pay from a new job doesn't pull down what the app expects next.
+New in 0.13.0, if you skipped it: accounts can be linked without a download, added at any time, and given a nickname.
+No phone permissions or internet addresses were added.

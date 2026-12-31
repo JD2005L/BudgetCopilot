@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -238,8 +239,8 @@ fun GoalEffect(data: MoneyData, draft: Goal, today: LocalDate) {
 }
 
 @Composable
-fun WordField(label: String, value: String, hint: String, digits: Boolean = false, onChange: (String) -> Unit) {
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Look.colors.card).padding(horizontal = 18.dp, vertical = 18.dp)) {
+fun WordField(label: String, value: String, hint: String, digits: Boolean = false, fill: Color = Look.colors.card, onChange: (String) -> Unit) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(fill).padding(horizontal = 18.dp, vertical = 18.dp)) {
         if (value.isEmpty()) Text(hint, style = Type.strong, color = Look.colors.quiet)
         BasicTextField(
             value, { onChange(it.replace("\n", "").take(40)) },
