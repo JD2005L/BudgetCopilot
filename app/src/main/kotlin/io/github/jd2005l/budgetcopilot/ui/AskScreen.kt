@@ -171,7 +171,7 @@ private fun Composer(text: String, onText: (String) -> Unit, busy: Boolean, onSe
     }
 }
 
-class ChatGptActions(val onSignIn: () -> Unit, val onUsage: () -> Unit, val onData: () -> Unit, val onSignOut: suspend () -> Boolean, val onOther: () -> Unit, val onForgetChat: () -> Unit)
+class ChatGptActions(val onSignIn: () -> Unit, val onUsage: () -> Unit, val onData: () -> Unit, val onSignOut: suspend () -> Boolean, val onOther: () -> Unit, val onForgetChat: () -> Unit, val secondLine: String, val onSecond: () -> Unit)
 
 /** The ChatGPT page in Settings. */
 @Composable
@@ -184,6 +184,7 @@ fun ChatGptScreen(s: SignIn, hasChat: Boolean, a: ChatGptActions) {
         note?.let { BlockCard(Look.colors.bill, Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) { Text(it, style = Type.body, color = Look.colors.bill.on) } }
         if (s.refresh != null) {
             Text("Signed in" + (s.email?.let { " as $it" } ?: "") + ". Questions and update checks use your ChatGPT plan.", style = Type.body)
+            Group { OpenRow("Double-check my transactions", a.secondLine, a.onSecond) }
             Group {
                 OpenRow("Manage usage", "See it, or set a limit for this app, at ChatGPT", a.onUsage)
                 OpenRow("ChatGPT's own privacy settings", "Whether your chats may help train it", a.onData)
@@ -200,6 +201,7 @@ fun ChatGptScreen(s: SignIn, hasChat: Boolean, a: ChatGptActions) {
         } else {
             Text("Use your ChatGPT plan to ask about your money, and to have each update read before you install it.", style = Type.body)
             ChatGptButton(a.onSignIn)
+            Group { OpenRow("Double-check my transactions", a.secondLine, a.onSecond) }
             if (s.clientId != null) Group { OpenRow("Use a different account", s.email?.let { "Last time it was $it" }, a.onOther) }
         }
         if (hasChat) Group {

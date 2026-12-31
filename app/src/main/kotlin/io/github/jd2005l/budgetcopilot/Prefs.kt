@@ -46,6 +46,9 @@ class Prefs(ctx: Context) {
     /** The home screen has pointed out the backup once. */
     var backupOffered by Flag("backup_offered", false)
 
+    /** Their own ChatGPT may double-check. Not in a backup: a new phone asks again. */
+    var secondLook by Flag("second_look", false)
+
     var remindPayday by Flag("remind_payday", true)
     var remindBills by Flag("remind_bills", true)
     var remindNewer by Flag("remind_newer", true)

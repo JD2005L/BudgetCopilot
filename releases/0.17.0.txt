@@ -1,0 +1,6 @@
+ChatGPT can now double-check what the app made of your transactions. It's off until you turn it on, and it uses the ChatGPT plan you already have.
+It looks for a bill that changed its name, one the app missed, something counted as a bill that isn't, and charges that came two times. It also goes over what you already brought in.
+Dates and amounts are sent, and the names of well-known companies. Names of people, employers and other shops become numbers first. Account numbers, balances, goals and anything you typed stay on your phone.
+You can read exactly what would be sent before you turn it on.
+The app checks each finding against its own figures and does the sums itself. Nothing changes until you say yes.
+No phone permissions or internet addresses were added.

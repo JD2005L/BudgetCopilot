@@ -76,6 +76,7 @@ import io.github.jd2005l.budgetcopilot.money.Fund
 import io.github.jd2005l.budgetcopilot.bank.plans
 import io.github.jd2005l.budgetcopilot.bank.toClear
 import io.github.jd2005l.budgetcopilot.bank.toPay
+import io.github.jd2005l.budgetcopilot.bank.sights
 import io.github.jd2005l.budgetcopilot.bank.toSpare
 import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.Kind
@@ -167,6 +168,7 @@ import io.github.jd2005l.budgetcopilot.ui.RemindersScreen
 import io.github.jd2005l.budgetcopilot.ui.ResultsScreen
 import io.github.jd2005l.budgetcopilot.ui.ScreenTitle
 import io.github.jd2005l.budgetcopilot.ui.SettingsActions
+import io.github.jd2005l.budgetcopilot.ui.SecondScreen
 import io.github.jd2005l.budgetcopilot.ui.SettingsScreen
 import io.github.jd2005l.budgetcopilot.ui.Shade
 import io.github.jd2005l.budgetcopilot.ui.SubscriptionsScreen
@@ -365,7 +367,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), GOALS("Goals"), ASK("Ask") }
-    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Something missing"), AFFORD("Can I afford this?"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup") }
+    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Something missing"), AFFORD("Can I afford this?"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup"), SECOND("Double-check") }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
@@ -444,8 +446,11 @@ class MainActivity : ComponentActivity() {
                 onFinish = {
                     running = null
                     if (now.id == CHATGPT) {
-                        pages = emptyList()
-                        tab = Tab.ASK
+                        // Asked for from there, so back there to turn it on.
+                        if (pages.lastOrNull() != Page.SECOND) {
+                            pages = emptyList()
+                            tab = Tab.ASK
+                        }
                         // The question that was waiting for this goes out now.
                         if (app.chat.problem?.fix == Fix.SIGN_IN) app.chat.again(prefs.demo, ::figures)
                         afterChatGpt?.let { start(it) }
@@ -506,6 +511,8 @@ class MainActivity : ComponentActivity() {
         val uncounted = remember(money.data, today) { if (money.data.plan.ready) money.data.uncounted()?.takeIf { !offeredLately(money.data.offered, it.name, today, 60) } else null }
         val payer = remember(money.data, today) { if (money.data.plan.ready) money.data.payers(today).firstOrNull() else null }
         val late = remember(money.data, today) { if (money.data.plan.ready) money.data.latePay(today) else null }
+        val sights = remember(money.data, today) { if (!prefs.demo && app.second.on) money.data.sights(today).size else 0 }
+        LaunchedEffect(money.data, today) { app.second.lookIfNew(today) }
         val action = when {
             payer != null -> HomeAction(if (payer.back) "${payer.name} is paying you again" else "New pay from ${payer.name}?", "Say what it is, and what it takes the place of. Your number follows.", "Look", first = true) {
                 if (left?.first?.id == NEW_PAY) running = NEW_PAY else start(NEW_PAY)
@@ -537,6 +544,11 @@ class MainActivity : ComponentActivity() {
             money.data.plan.ready && where > 0 && !offeredLately(money.data.offered, WHERE, today, 3) -> HomeAction(if (where == 1) "Did a transfer go to savings?" else "Did $where transfers go to savings?", "Say which account, and your goals are right again.", "Look") {
                 offer(WHERE)
                 tab = Tab.GOALS
+            }
+            sights > 0 -> HomeAction(if (sights == 1) "One thing to double-check" else "$sights things to double-check", "ChatGPT spotted ${if (sights == 1) "it" else "them"}. You decide.", "Look") { pages = listOf(Page.SECOND) }
+            !prefs.demo && money.data.plan.ready && money.data.hasEntries && !app.second.on && !offeredLately(money.data.offered, SECOND_LOOK, today, 30) -> HomeAction("Want a more exact number?", "ChatGPT can double-check your transactions. Personal names and account numbers stay on your phone.", "See how") {
+                offer(SECOND_LOOK)
+                pages = listOf(Page.SECOND)
             }
             uncounted != null -> HomeAction("Keep count of your ${uncounted.label}?", if (uncounted == Fund.RESP) "See how much grant can still come this year." else "See how much may still go in this year.", "Look") {
                 offer(uncounted.name)
@@ -649,7 +661,7 @@ class MainActivity : ComponentActivity() {
                                 onSource = { openWeb(this@MainActivity, GitHub.REPOSITORY) },
                             ),
                         )
-                        Page.WHO -> WhoScreen(prefs.lock, prefs.lookForUpdates, !app.money.data.isEmpty, alertsOn, app.chatGpt.signedIn, app.chat.talk.lines.isNotEmpty(), widget, prefs.lock && !prefs.widgetShows, app.backups.place?.app?.takeIf { app.backups.on })
+                        Page.WHO -> WhoScreen(prefs.lock, prefs.lookForUpdates, !app.money.data.isEmpty, alertsOn, app.chatGpt.signedIn, app.second.on, app.chat.talk.lines.isNotEmpty(), widget, prefs.lock && !prefs.widgetShows, app.backups.place?.app?.takeIf { app.backups.on })
                         Page.BANK -> BankScreen(
                             app.money.data, alertsOn,
                             BankActions({ start(BANK) }, { start(ALERTS) }, { pages = pages + Page.RESULTS }, { pages = pages + Page.ACCOUNTS }, { app.money.forget() }),
@@ -666,8 +678,11 @@ class MainActivity : ComponentActivity() {
                                     start(CHATGPT)
                                 },
                                 onForgetChat = { app.chat.forget() },
+                                secondLine = if (app.second.on) "On. See what it found." else "Off. See what it would send, then decide.",
+                                onSecond = { pages = pages + Page.SECOND },
                             ),
                         )
+                        Page.SECOND -> SecondScreen(app.second, app.money, app.chatGpt.signedIn, today) { start(CHATGPT) }
                         Page.ACCOUNTS -> AccountsScreen(app.money, { start(BANK) }) { linking = it; start(LINK) }
                         Page.REGULAR -> RegularScreen(money, regular, figures, today) { pages = pages.dropLast(1) }
                         Page.MISSING -> MissingScreen(money, figures, ::openRegular)
@@ -731,6 +746,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
+        const val SECOND_LOOK = "second"
         const val RUNNING = "running"
     }
 }

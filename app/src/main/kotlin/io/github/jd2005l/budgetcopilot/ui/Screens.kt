@@ -111,7 +111,7 @@ private class Viewer(val who: String, val sees: String, val stop: String?)
 
 /** Built from what the app is doing right now, never fixed text about what it might do. */
 @Composable
-fun WhoScreen(lock: Boolean, looks: Boolean, bank: Boolean, alerts: Boolean, chatGpt: Boolean, chat: Boolean, widget: Boolean, hidden: Boolean, backup: String?) {
+fun WhoScreen(lock: Boolean, looks: Boolean, bank: Boolean, alerts: Boolean, chatGpt: Boolean, second: Boolean, chat: Boolean, widget: Boolean, hidden: Boolean, backup: String?) {
     val rows = listOfNotNull(
         Viewer(
             "Your phone",
@@ -148,7 +148,7 @@ fun WhoScreen(lock: Boolean, looks: Boolean, bank: Boolean, alerts: Boolean, cha
         ),
         Viewer(
             "OpenAI, which runs ChatGPT",
-            if (chatGpt) "Each question you send, with your balances, card plans, any overspending, savings goals, TFSA, RESP and the last four months of transactions, but no account numbers. Before an update, the app's public source. It also knows which ChatGPT account it is."
+            if (chatGpt) "Each question you send, with your balances, card plans, any overspending, savings goals, TFSA, RESP and the last four months of transactions, but no account numbers. Before an update, the app's public source." + (if (second) " For the double-check, at most once a day: the dates and amounts of those transactions, with a number in place of each name unless it's a well-known company." else "") + " It also knows which ChatGPT account it is."
             else "Nothing. ChatGPT isn't connected.",
             if (chatGpt) "Sign out in Settings, under ChatGPT." else null,
         ),

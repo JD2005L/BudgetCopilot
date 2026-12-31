@@ -266,6 +266,7 @@ data class MoneyData(
     val catchUp: CatchUp? = null,
     /** What was said about transfers out of chequing. */
     val sent: List<Sent> = emptyList(),
+    val second: Second = Second(),
     /** When something was last suggested, so that it doesn't keep coming back. */
     val offered: Map<String, Long> = emptyMap(),
 ) {
@@ -428,13 +429,13 @@ fun MoneyData.cameFrom(e: SavedEntry, name: String, after: Boolean): MoneyData {
         .say(key) { it.copy(name = name.trim()) }
 }
 
-/** Deposits that just came in go to the payer someone named for the same words, the one whose last amount is nearest. */
+/** What just came in goes to the payer or bill someone named for the same words, the one whose last amount is nearest. */
 private fun follow(all: List<Entry>, have: List<Entry>): List<Entry> {
     if (have.none { it.from != null }) return all
-    val known = have.filter { it.amount > Cents.ZERO }.groupBy(::bankKeyOf).filterValues { l -> l.any { it.from != null } }
+    val known = have.groupBy(::bankKeyOf).filterValues { l -> l.any { it.from != null } }
     val old = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Entry, Boolean>()).apply { addAll(have) }
     return all.map { e ->
-        val same = if (e in old || e.from != null || e.amount <= Cents.ZERO) null else known[bankKeyOf(e)]
+        val same = if (e in old || e.from != null) null else known[bankKeyOf(e)]
         val who = same?.groupBy { it.from }?.map { (_, l) -> l.maxBy { it.date } }
             ?.filter { it.date >= e.date.minusDays(75) }?.minByOrNull { Math.abs(it.amount.value - e.amount.value) }
         if (who?.from == null) e else e.copy(from = who.from)

@@ -4,6 +4,7 @@ import android.app.Application
 import io.github.jd2005l.budgetcopilot.ai.Chat
 import io.github.jd2005l.budgetcopilot.ai.ChatGpt
 import io.github.jd2005l.budgetcopilot.ai.Reviews
+import io.github.jd2005l.budgetcopilot.ai.SecondLook
 import io.github.jd2005l.budgetcopilot.backup.Backups
 import io.github.jd2005l.budgetcopilot.bank.Money
 import io.github.jd2005l.budgetcopilot.bank.Morning
@@ -36,6 +37,7 @@ class App : Application() {
     val chatGpt by lazy { ChatGpt(this) { Colours.of(prefs.colours) } }
     val chat by lazy { Chat(this, chatGpt) }
     val reviews by lazy { Reviews(chatGpt) }
+    val second by lazy { SecondLook(chatGpt, prefs) { money } }
 
     override fun onCreate() {
         super.onCreate()
