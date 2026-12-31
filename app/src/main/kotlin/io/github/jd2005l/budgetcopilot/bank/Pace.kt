@@ -39,7 +39,7 @@ internal fun MoneyData.pull(today: LocalDate): Pull? = catchUp?.let { c ->
     Pull(Cents(c.usual), Cents(c.low), maxOf(0, DAYS.between(today, until)), maxOf(0, DAYS.between(maxOf(from, minOf(today, known.plusDays(1))), minOf(today, until))))
 }
 
-private fun MoneyData.notSpending() = goals.find { it.tfsa != null }?.tfsa?.always.orEmpty()
+private fun MoneyData.notSpending() = goals.flatMap { it.tfsa?.always.orEmpty() }.toSet()
 
 /** Each time newer transactions come in, what was spent is held against the number of the time before. */
 internal fun MoneyData.withPace(today: LocalDate): MoneyData {
@@ -103,9 +103,11 @@ fun MoneyData.places(today: LocalDate): List<Place> {
         fund.left(today) > 0 -> of(fund, "For a surprise, so it doesn't end up on a card.")
         else -> null
     }
-    val tfsa = open.filter { it.tfsa != null }.map { g -> of(g, g.room(today)?.let { "What it earns there is tax-free. You can put in ${it.left.asDollars()} this year." } ?: "What it earns there is tax-free. Check your room first.") }
+    // Money the government adds to is worth more than a tax saved.
+    val resp = open.mapNotNull { g -> g.grant(today)?.takeIf { it.more >= Cents.dollars(1) && !it.depends }?.let { of(g, "The government adds a fifth, up to about ${it.more.asDollars()} more this year.").let { p -> p.copy(most = minOf(p.most, g.grant(today)!!.put.value)) } } }
+    val tfsa = open.filter { it.isTfsa }.map { g -> of(g, g.room(today)?.let { "What it earns there is tax-free. You can put in ${it.left.asDollars()} this year." } ?: "What it earns there is tax-free. Check your room first.") }
     val rest = open.filter { it.tfsa == null && it.sort != Sort.DAY && it.sort != Sort.EVENT }.map { of(it, "Gets you there sooner.") }
-    return cards + dated + listOfNotNull(back) + tfsa + rest
+    return cards + dated + listOfNotNull(back) + resp + tfsa + rest
 }
 
 /** [cents] of what is left over goes to [p]. It stays in chequing, out of the number, until it is moved or paid. */
@@ -120,7 +122,7 @@ fun MoneyData.give(p: Place, cents: Long, today: LocalDate): MoneyData {
 
 /** Money sitting in savings that could do more somewhere else, in one title and one line. */
 fun MoneyData.savingsIdea(today: LocalDate): Pair<String, String>? {
-    val put = accounts.filter { it.kind == Kind.SAVINGS && !it.isTfsa }.sumOf { maxOf(0, it.balance ?: 0) }
+    val put = accounts.filter { it.kind == Kind.SAVINGS && it.fund == null }.sumOf { maxOf(0, it.balance ?: 0) }
     val debt = accounts.filter { it.kind == Kind.CARD && (it.carried ?: 0) > 0 }.minByOrNull { it.carried!! }
     fun d(c: Long) = Cents(c).asDollars()
     if (debt != null) return if (put < 100_00) null else {
@@ -128,7 +130,7 @@ fun MoneyData.savingsIdea(today: LocalDate): Pair<String, String>? {
         "Your savings could ${if (all) "clear" else "bring down"} ${debt.called}" to
             "There's ${d(put)} in savings and ${d(debt.carried)} left on the card. What stays on a card usually costs more than savings earn. Keep a little for a surprise."
     }
-    val room = goals.find { it.tfsa != null }?.let { it.room(today)?.left?.value } ?: return null
+    val room = goals.find { it.isTfsa }?.let { it.room(today)?.left?.value } ?: return null
     val over = minOf(room, put - monthOfBills(today)) / 100_00 * 100_00
     return if (over < 500_00) null else "Some savings could go in your TFSA" to "About ${d(over)} in savings is more than a month of bills. In your TFSA, what it earns is tax-free, and you have the room."
 }

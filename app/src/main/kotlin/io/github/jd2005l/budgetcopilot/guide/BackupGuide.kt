@@ -105,7 +105,7 @@ fun backupGuide(b: Backups, pickPlace: suspend () -> Done): Guide {
                 Block.IN,
                 { "If you lose this phone, get everything back." },
                 { "One scrambled file, kept where you choose. It saves by itself every day, and after every change." },
-                { Ticks(listOf("Transactions, balances and bills" to true, "Goals and your TFSA" to true, "Reminders and colors" to true, "Your chat and ChatGPT sign-in" to false)) },
+                { Ticks(listOf("Transactions, balances and bills" to true, "Goals, your TFSA and RESP" to true, "Reminders and colors" to true, "Your chat and ChatGPT sign-in" to false)) },
                 { "Next" },
                 notNeeded = { moving },
                 help = Help("Everything in this app is only on this phone. Without a backup it would be gone with the phone.", "This is a choice. Press the X to leave it. The bank still has your transactions either way."),

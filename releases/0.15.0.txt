@@ -1,0 +1,7 @@
+Keep track of an RESP: what went in, what it's worth, and about how much government grant can still come this year.
+Transfers that say RESP are counted by themselves, also the ones you brought in before. If there are any, the first screen offers to start.
+More than one child? Add a plan for each. The app then asks which one a transfer was for.
+It warns before more goes in than one child may have, and suggests an RESP for spare money while there is grant to get.
+An RESP can be picked when you add a savings account.
+The year a child was born, and what you call the plan, stay on this phone.
+No phone permissions or internet addresses were added.

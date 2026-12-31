@@ -148,7 +148,7 @@ fun WhoScreen(lock: Boolean, looks: Boolean, bank: Boolean, alerts: Boolean, cha
         ),
         Viewer(
             "OpenAI, which runs ChatGPT",
-            if (chatGpt) "Each question you send, with your balances, card plans, any overspending, savings goals, TFSA and the last four months of transactions, but no account numbers. Before an update, the app's public source. It also knows which ChatGPT account it is."
+            if (chatGpt) "Each question you send, with your balances, card plans, any overspending, savings goals, TFSA, RESP and the last four months of transactions, but no account numbers. Before an update, the app's public source. It also knows which ChatGPT account it is."
             else "Nothing. ChatGPT isn't connected.",
             if (chatGpt) "Sign out in Settings, under ChatGPT." else null,
         ),

@@ -69,7 +69,10 @@ import io.github.jd2005l.budgetcopilot.bank.Tfsa
 import io.github.jd2005l.budgetcopilot.bank.CardDue
 import io.github.jd2005l.budgetcopilot.bank.behind
 import io.github.jd2005l.budgetcopilot.bank.cardsDue
-import io.github.jd2005l.budgetcopilot.bank.isTfsa
+import io.github.jd2005l.budgetcopilot.bank.fund
+import io.github.jd2005l.budgetcopilot.bank.Resp
+import io.github.jd2005l.budgetcopilot.bank.uncounted
+import io.github.jd2005l.budgetcopilot.money.Fund
 import io.github.jd2005l.budgetcopilot.bank.plans
 import io.github.jd2005l.budgetcopilot.bank.toClear
 import io.github.jd2005l.budgetcopilot.bank.toPay
@@ -489,6 +492,11 @@ class MainActivity : ComponentActivity() {
             regular = key
             pages = pages + Page.REGULAR
         }
+        fun newGoal(target: Long = 0, sort: Sort = Sort.THING, tfsa: Tfsa? = null) {
+            money.change { it.copy(draft = Goal(target = target, sort = sort, tfsa = tfsa, name = tfsa?.fund?.label.orEmpty())) }
+            start(GOAL)
+        }
+        val uncounted = remember(money.data, today) { if (money.data.plan.ready) money.data.uncounted()?.takeIf { !offeredLately(money.data.offered, it.name, today, 60) } else null }
         val payer = remember(money.data, today) { if (money.data.plan.ready) money.data.payers(today).firstOrNull() else null }
         val late = remember(money.data, today) { if (money.data.plan.ready) money.data.latePay(today) else null }
         val action = when {
@@ -515,6 +523,10 @@ class MainActivity : ComponentActivity() {
                 start(CLEAR)
             }
             !prefs.demo && weekIsDue(money.data, today) -> HomeAction("Your week, in two minutes", "How it went and what's coming.", "Look") { start(WEEK) }
+            uncounted != null -> HomeAction("Keep count of your ${uncounted.label}?", if (uncounted == Fund.RESP) "See how much grant can still come this year." else "See how much may still go in this year.", "Look") {
+                offer(uncounted.name)
+                if (uncounted == Fund.RESP) newGoal(sort = Sort.RESP, tfsa = Tfsa(resp = Resp())) else newGoal(sort = Sort.TFSA, tfsa = Tfsa())
+            }
             !prefs.demo && app.backups.place?.failed != null && app.backups.stale() -> HomeAction("Your backup needs a look", "It hasn't been saved for a few days.", "Look") { pages = listOf(Page.SETTINGS, Page.BACKUP) }
             !prefs.demo && money.data.plan.ready && !app.backups.on && !prefs.backupOffered -> HomeAction("Keep a backup", "If you lose this phone, you'd get everything back.", "Set up") {
                 prefs.backupOffered = true
@@ -537,10 +549,6 @@ class MainActivity : ComponentActivity() {
         fun openCard(id: String) {
             card = id
             pages = pages + Page.CARD
-        }
-        fun newGoal(target: Long = 0, sort: Sort = Sort.THING, tfsa: Tfsa? = null) {
-            money.change { it.copy(draft = Goal(target = target, sort = sort, tfsa = tfsa, name = if (tfsa != null) "TFSA" else "")) }
-            start(GOAL)
         }
         val page = pages.lastOrNull()
         BackHandler(enabled = page != null || tab != Tab.HOME) {
@@ -655,14 +663,14 @@ class MainActivity : ComponentActivity() {
                         Page.RENEWS -> SubscriptionsScreen(money.data, figures.found, today, ::openRegular)
                         Page.WIDGET -> WidgetScreen(widgetWords(app.money.data, today, prefs.lock && !prefs.widgetShows), widget, NumberWidget.canAdd(this@MainActivity), prefs.lock, prefs.widgetShows, { NumberWidget.add(this@MainActivity) }) { prefs.widgetShows = it; NumberWidget.refresh(this@MainActivity) }
                         Page.AFFORD -> figures.outlook?.let { AffordScreen(money.data, it, today) { price -> newGoal(price) } }
-                        Page.ADD -> AddGoalScreen(money.data.goals.any { it.tfsa != null }) { sort, tfsa -> newGoal(sort = sort, tfsa = tfsa) }
+                        Page.ADD -> AddGoalScreen(money.data.goals.any { it.isTfsa }, money.data.goals.any { it.resp != null }) { sort, tfsa -> newGoal(sort = sort, tfsa = tfsa) }
                         Page.GOAL -> GoalScreen(money, goal, today, { money.change { d -> d.copy(draft = d.goals.find { it.id == goal }) }; start(GOAL) }, { pages = pages.dropLast(1) })
                         Page.REMINDERS -> RemindersScreen(prefs, nudges) { scope.launch { nudges = askForNudges(); if (!nudges) openNudgeSetting() } }
                         null -> when (tab) {
                             Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, figures.outlook?.takeIf { money.data.plan.ready && money.data.hasEntries }, money.data.goals.isNotEmpty(), NumberActions(money.data.cardsDue(today), ::openCard, ::openRegular, { pages = listOf(Page.AFFORD) }, { tab = Tab.GOALS },
                                 money.data.accounts.filter { it.plans && it.aside >= 5_00 }.map { CardDue(it.id, it.called, today, it.toPay()) }, { clearing = it; start(CLEAR) },
                                 money.data.accounts.filter { it.kind == Kind.CARD && it.carried == null && (it.balance ?: 0) != 0L }.map { it.id to it.called },
-                                Cents(money.data.accounts.filter { it.kind == Kind.SAVINGS && !it.isTfsa }.sumOf { maxOf(0, it.balance ?: 0) }), figures.outlook?.let(money.data::behind) != null, money.data.counted(figures.found).count { it.income }), { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true }, { start(RESTORE) })
+                                Cents(money.data.accounts.filter { it.kind == Kind.SAVINGS && it.fund == null }.sumOf { maxOf(0, it.balance ?: 0) }), figures.outlook?.let(money.data::behind) != null, money.data.counted(figures.found).count { it.income }), { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true }, { start(RESTORE) })
                             Tab.BILLS -> BillsScreen(bank, prefs.demo, { start(NUMBER) }) {
                                 RealBills(money.data, figures, today, ::openRegular, { pages = listOf(Page.MISSING) }, ::openCard) { pages = listOf(Page.RENEWS) }
                             }

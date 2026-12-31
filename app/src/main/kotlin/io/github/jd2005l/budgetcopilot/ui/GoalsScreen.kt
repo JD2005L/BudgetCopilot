@@ -71,7 +71,7 @@ internal fun Goal.plan(data: MoneyData, today: LocalDate): String = when {
     tfsa != null -> when {
         paused -> "Paused. Nothing is added for now."
         target > 0 && saved >= target -> "You've reached it."
-        left(today) == 0L -> "This year's room is used up. January 1 brings more."
+        left(today) == 0L -> if (isTfsa) "This year's room is used up. January 1 brings more." else "All that may go in is in. Well done."
         each == 0L -> "Nothing is set aside by itself."
         data.rests(this) -> "Waits until your card is clear, then goes on by itself."
         else -> "${Cents(each).asDollars()} each ${paydayWord(data, today)}." +
@@ -132,7 +132,7 @@ fun GoalsScreen(data: MoneyData, today: LocalDate, spare: Cents, onSpare: () -> 
             BigButton("Start a goal", onAdd)
             return@Column
         }
-        val (long, soon) = data.goals.partition { it.sort == Sort.LONG || it.sort == Sort.TFSA }
+        val (long, soon) = data.goals.partition { it.sort == Sort.LONG || it.tfsa != null }
         @Composable
         fun part(title: String, list: List<Goal>) {
             if (list.isEmpty()) return
@@ -226,7 +226,7 @@ fun GoalEffect(data: MoneyData, draft: Goal, today: LocalDate) {
         val after = data.copy(draft = draft).withDraft(today).figures(today).outlook
         listOfNotNull(
             if (draft.target == 0L) null else doneBy(Cents(maxOf(0, draft.target - draft.saved)), Cents(draft.each), pay, today)?.let {
-                if (draft.sort != Sort.LONG && draft.sort != Sort.TFSA && draft.by != null && it.toEpochDay() > draft.by) "That's not all of it by ${LocalDate.ofEpochDay(draft.by).about(today)}. You can also set some aside right away, on its page."
+                if (draft.sort != Sort.LONG && draft.tfsa == null && draft.by != null && it.toEpochDay() > draft.by) "That's not all of it by ${LocalDate.ofEpochDay(draft.by).about(today)}. You can also set some aside right away, on its page."
                 else "You'll have ${Cents(draft.target).asDollars()} around ${it.about(today)}."
             },
             if (before == null || after == null) null

@@ -34,7 +34,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import io.github.jd2005l.budgetcopilot.bank.Account
 import io.github.jd2005l.budgetcopilot.bank.Money
-import io.github.jd2005l.budgetcopilot.bank.isTfsa
+import io.github.jd2005l.budgetcopilot.bank.fund
+import io.github.jd2005l.budgetcopilot.money.Fund
 import io.github.jd2005l.budgetcopilot.bank.withSpace
 import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.Kind
@@ -97,7 +98,9 @@ fun KindPlaces(money: Money, kind: Kind) {
         AccountPlaces(money, kind)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SmallButton(if (money.data.accounts.none { it.kind == kind }) "Yes, add one" else "Yes, add another", { money.change { it.withSpace(kind) } }, Look.colors.dark)
-            if (kind == Kind.SAVINGS && money.data.accounts.none { it.isTfsa }) SmallButton("Yes, a TFSA", { money.change { it.withSpace(kind, "TFSA") } }, Look.colors.dark)
+            if (kind == Kind.SAVINGS) Fund.entries.filter { f -> money.data.accounts.none { it.fund == f } }.forEach { f ->
+                SmallButton("Yes, ${if (f == Fund.TFSA) "a" else "an"} ${f.label}", { money.change { it.withSpace(kind, f.label) } }, Look.colors.dark)
+            }
         }
     }
 }

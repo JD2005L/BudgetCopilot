@@ -32,7 +32,10 @@ import io.github.jd2005l.budgetcopilot.money.newPayers
 import io.github.jd2005l.budgetcopilot.money.outlook
 import io.github.jd2005l.budgetcopilot.money.paydays
 import io.github.jd2005l.budgetcopilot.money.regulars
-import io.github.jd2005l.budgetcopilot.money.saysTfsa
+import io.github.jd2005l.budgetcopilot.money.Fund
+import io.github.jd2005l.budgetcopilot.money.Grant
+import io.github.jd2005l.budgetcopilot.money.respGrant
+import io.github.jd2005l.budgetcopilot.money.respLeft
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
@@ -101,7 +104,7 @@ data class Plan(val ready: Boolean = false, val cushion: Long = 100_00, val said
 
 /** The kinds of goals. They differ in the questions asked, and in what happens once the day is there. */
 @Serializable
-enum class Sort { THING, DAY, EVENT, LONG, TFSA }
+enum class Sort { THING, DAY, EVENT, LONG, TFSA, RESP }
 
 /** Put into the account, or taken out with a minus. */
 @Serializable
@@ -135,7 +138,15 @@ data class Tfsa(
     val always: Set<String> = emptySet(),
     /** Transactions that weren't for it. */
     val no: Set<String> = emptySet(),
-)
+    /** Set when it is an education plan instead, which counts the same way but has other rules. */
+    val resp: Resp? = null,
+) {
+    val fund get() = if (resp == null) Fund.TFSA else Fund.RESP
+}
+
+/** An education plan for one child. Amounts are from before January 1 of [Tfsa.year], and null when they aren't known. */
+@Serializable
+data class Resp(val born: Int = 0, /** Put in by the family. */ val put: Long? = null, /** Grants that came. */ val grant: Long? = null)
 
 /** Something being saved for. What is [kept] is still in chequing; what is [moved] isn't. For a TFSA, [moved] is what it is worth. */
 @Serializable
@@ -158,7 +169,15 @@ data class Goal(
 ) {
     val saved get() = kept + moved
 
-    fun room(today: LocalDate): Room? = tfsa?.room?.let { r -> tfsaRoom(Cents(r), tfsa.year, tfsa.puts.map { LocalDate.ofEpochDay(it.day) to Cents(it.amount) }, today) }
+    val isTfsa get() = tfsa != null && tfsa.resp == null
+    val resp get() = tfsa?.resp
+    private val inOut get() = tfsa?.puts.orEmpty().filter { resp == null || LocalDate.ofEpochDay(it.day).year >= tfsa!!.year }.map { LocalDate.ofEpochDay(it.day) to Cents(it.amount) }
+
+    fun room(today: LocalDate): Room? =
+        if (resp != null) resp?.put?.let { Room(respLeft(Cents(it), inOut, today), Cents.ZERO, januaryKnown = true, upToDate = true) }
+        else tfsa?.room?.let { r -> tfsaRoom(Cents(r), tfsa.year, inOut, today) }
+
+    fun grant(today: LocalDate): Grant? = resp?.let { respGrant(it.born, it.grant?.let(::Cents), tfsa!!.year, inOut, today) }
 
     /** What can still be set aside. For a TFSA that is never more than its room. */
     fun left(today: LocalDate): Long {
@@ -348,8 +367,8 @@ fun MoneyData.figures(today: LocalDate, spend: Cents = Cents.ZERO, on: LocalDate
 
 /** Without the ones someone has said no to, and without a regular transfer to the TFSA that a goal is already setting money aside for. */
 fun MoneyData.counted(found: List<Regular>): List<Regular> {
-    val saving = goals.find { it.tfsa != null && it.each > 0 && !rests(it) }?.tfsa
-    val left = found.filter { plan.said[it.key]?.out != true && (saving == null || it.income || !(saysTfsa(it.key) || it.key in saving.always)) }
+    val saving = goals.filter { it.tfsa != null && it.each > 0 && !rests(it) }.mapNotNull { it.tfsa }
+    val left = found.filter { plan.said[it.key]?.out != true && (it.income || saving.none { t -> t.fund.says(it.key) || it.key in t.always }) }
     val late = left.filter { it.income && it.missed() }
     if (late.isEmpty()) return left
     // Someone else pays now, and the old pay is overdue. Until someone says how it is, it's safer not to wait for it.

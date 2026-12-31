@@ -31,12 +31,24 @@ private val TO_PEOPLE = Regex("e-?transfer|interac", RegexOption.IGNORE_CASE)
 
 fun saysTfsa(name: String) = TFSA in name
 
+private val RESP = Regex("\\bresp\\b|\\breee\\b|education sav", RegexOption.IGNORE_CASE)
+
+/** What the government puts into a plan for someone's education isn't put in by anyone. */
+private val GRANT = Regex("grant|cesg|\\bbond\\b|\\bclb\\b|\\bscee\\b|government", RegexOption.IGNORE_CASE)
+
+fun saysResp(name: String) = RESP in name
+
+/** The kinds of accounts with rules of their own that the app keeps count for. */
+enum class Fund(val label: String, val says: (String) -> Boolean) { TFSA("TFSA", ::saysTfsa), RESP("RESP", ::saysResp) }
+
+private fun saysAny(name: String) = Fund.entries.any { it.says(name) }
+
 /**
  * [own] are the lists of the tax-free accounts themselves and [others] those of every other account, by account. [always] are the
  * names someone has said are always for the TFSA. The same money can be in both lists: see [TfsaMove.inside]. Pending ones wait,
  * because the bank can still change them.
  */
-fun tfsaMoves(own: List<List<Entry>>, others: List<List<Entry>>, always: Set<String> = emptySet()): TfsaMoves {
+fun tfsaMoves(own: List<List<Entry>>, others: List<List<Entry>>, always: Set<String> = emptySet(), of: Fund = Fund.TFSA): TfsaMoves {
     val seen = mutableMapOf<String, Int>()
     fun move(e: Entry, inside: Boolean): TfsaMove {
         val like = keyOf(e)
@@ -46,11 +58,11 @@ fun tfsaMoves(own: List<List<Entry>>, others: List<List<Entry>>, always: Set<Str
         return TfsaMove("$base $n", e.date, if (inside) e.amount else Cents(-e.amount.value), e.name, inside, like)
     }
     fun List<Entry>.real() = filter { !it.pending && it.amount != Cents.ZERO }
-    val within = own.map { list -> list.real().filterNot { WITHIN in it.name }.map { move(it, true) } }.withoutPairs()
+    val within = own.map { list -> list.real().filterNot { WITHIN in it.name || (of == Fund.RESP && GRANT in it.name) }.map { move(it, true) } }.withoutPairs()
     val outside = others.map { list -> list.real().map { move(it, false) } }
-    val (named, rest) = outside.map { list -> list.partition { (saysTfsa(it.name) && WITHIN !in it.name) || it.like in always } }.let { p -> p.map { it.first } to p.map { it.second } }
+    val (named, rest) = outside.map { list -> list.partition { (of.says(it.name) && WITHIN !in it.name) || it.like in always } }.let { p -> p.map { it.first } to p.map { it.second } }
     // Between two other accounts, or already seen from the TFSA's own list: nothing to ask about.
-    val left = rest.withoutPairs().flatten().filter { TRANSFER in it.name && TO_PEOPLE !in it.name && !saysTfsa(it.name) }
+    val left = rest.withoutPairs().flatten().filter { TRANSFER in it.name && TO_PEOPLE !in it.name && !saysAny(it.name) }
     val from = within.flatten().toMutableList()
     val maybe = left.filterNot { m -> from.find { it.amount == m.amount && near(it, m) }?.let(from::remove) == true }
     return TfsaMoves((within.flatten() + named.flatten()).sortedBy { it.day }, maybe.sortedBy { it.day })

@@ -28,7 +28,8 @@ import io.github.jd2005l.budgetcopilot.bank.count
 import io.github.jd2005l.budgetcopilot.bank.goal
 import io.github.jd2005l.budgetcopilot.bank.maybe
 import io.github.jd2005l.budgetcopilot.bank.put
-import io.github.jd2005l.budgetcopilot.bank.tfsaMoves
+import io.github.jd2005l.budgetcopilot.bank.movesFor
+import io.github.jd2005l.budgetcopilot.bank.Resp
 import io.github.jd2005l.budgetcopilot.bank.tidy
 import io.github.jd2005l.budgetcopilot.bank.unsaid
 import io.github.jd2005l.budgetcopilot.bank.without
@@ -47,7 +48,7 @@ private val dayYear = DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.ENGLISH
 
 /** What someone wants to save for, soonest first. Each opens the questions that fit it. */
 @Composable
-fun AddGoalScreen(hasTfsa: Boolean, onPick: (Sort, Tfsa?) -> Unit) {
+fun AddGoalScreen(hasTfsa: Boolean, hasResp: Boolean, onPick: (Sort, Tfsa?) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Coming up", style = Type.name)
         Group {
@@ -62,6 +63,45 @@ fun AddGoalScreen(hasTfsa: Boolean, onPick: (Sort, Tfsa?) -> Unit) {
                 OpenRow("My TFSA", "Type its room and what's in it once. The app keeps count from there.") { onPick(Sort.TFSA, Tfsa()) }
                 OpenRow("A first TFSA", "I've never put money in one. See how much I could.") { onPick(Sort.TFSA, NEW_TFSA) }
             }
+            OpenRow(if (hasResp) "Another RESP" else "An RESP", if (hasResp) "One for each child" else "For a child's education. The government adds a fifth.") { onPick(Sort.RESP, Tfsa(resp = Resp())) }
+        }
+    }
+}
+
+/** The grant that can still come this year, and what may still go in. */
+@Composable
+private fun GrantBlock(g: Goal, today: LocalDate) {
+    val r = g.grant(today) ?: return
+    val left = g.room(today)?.left
+    val over = left != null && left < Cents.ZERO
+    val paint = if (over) Look.colors.press else Look.colors.bill
+    BlockCard(paint, Modifier.fillMaxWidth(), corner = 32, padding = PaddingValues(24.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                when {
+                    over -> "${Cents(-left.value).asDollars()} too much went in"
+                    r.over -> "No more grant"
+                    r.depends -> "The grant depends on earlier years"
+                    r.more > Cents.ZERO -> "Up to about ${r.more.asDollars()} more grant can come this year"
+                    g.resp?.grant != null && r.before + r.coming >= Cents.dollars(7_200) -> "All of the grant has come"
+                    else -> "This year's grant is complete"
+                },
+                style = Type.name, color = paint.on,
+            )
+            Text(
+                when {
+                    over -> "One child can have $50,000 put in, in every plan together. Above it, 1% is charged for each month it stays in. Ask whoever holds the plan how to take it out."
+                    r.over -> "It stops after the year a child turns 17. What's in the plan can keep growing."
+                    r.depends -> "In the year a child turns 16 or 17 it only comes if enough went in before. Whoever holds the plan can tell you."
+                    else -> listOfNotNull(
+                        if (r.coming > Cents.ZERO) "About ${r.coming.asDollars()} comes for what went in this year." else null,
+                        if (r.more > Cents.ZERO) "Every dollar you put in by December 31 brings 20 cents, until ${r.put.asDollars()} more has gone in." else null,
+                        if (g.resp?.grant == null) "Earlier years may have more to catch up. Add what came so far with Change this." else null,
+                    ).joinToString(" ")
+                },
+                style = Type.small, color = paint.soft,
+            )
+            if (!over && left != null) Text("${left.asDollars()} may still go in, over all the years.", style = Type.small, color = paint.soft)
         }
     }
 }
@@ -104,10 +144,10 @@ private fun Which(money: Money, g: Goal, maybe: List<TfsaMove>, open: Boolean, o
     val t = g.tfsa ?: return
     val shown = maybe.take(12)
     if (!open) return Group {
-        OpenRow(if (unsaid == 1) "Was this transfer for your TFSA?" else "Were any of these for your TFSA?", if (unsaid == 1) "One doesn't say where it went. Tap to look." else "$unsaid transfers don't say where they went. Tap to look.") { onOpen(true) }
+        OpenRow(if (unsaid == 1) "Was this transfer for ${g.name}?" else "Were any of these for ${g.name}?", if (unsaid == 1) "One doesn't say where it went. Tap to look." else "$unsaid transfers don't say where they went. Tap to look.") { onOpen(true) }
     }
     val picked = shown.filter { m -> t.puts.any { m.key in it.from } }
-    Text("Turn on the ones for your TFSA", style = Type.name)
+    Text("Turn on the ones for ${g.name}", style = Type.name)
     Group {
         shown.forEach { m ->
             SwitchRow("${Cents(Math.abs(m.amount.value)).asExact()} ${if (m.amount > Cents.ZERO) "out of" else "into"} your account", "${tidy(m.name)}, ${m.day.format(dayYear)}", m in picked) { on ->
@@ -129,6 +169,8 @@ private fun Which(money: Money, g: Goal, maybe: List<TfsaMove>, open: Boolean, o
 @Composable
 internal fun TfsaScreen(money: Money, g: Goal, today: LocalDate, onChange: () -> Unit, onGone: () -> Unit) {
     val t = g.tfsa ?: return
+    val label = t.fund.label
+    val resp = t.resp != null
     var words by remember { mutableStateOf("") }
     var worth by remember { mutableStateOf("") }
     var said by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
@@ -141,8 +183,9 @@ internal fun TfsaScreen(money: Money, g: Goal, today: LocalDate, onChange: () ->
         words = ""
         round++
         said = false to when {
-            cents < 0 -> "Noted. That room comes back on January 1."
-            room != null && cents > room.value -> "Noted, and that's more than your room. See above."
+            cents < 0 -> if (resp) "Noted. Taking out what you put in can mean that grants go back." else "Noted. That room comes back on January 1."
+            room != null && cents > room.value -> "Noted, and that's more than ${if (resp) "may go in" else "your room"}. See above."
+            resp -> "Noted. The grant is updated."
             else -> "Noted. Your room is updated."
         }
     }
@@ -152,16 +195,16 @@ internal fun TfsaScreen(money: Money, g: Goal, today: LocalDate, onChange: () ->
     }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         GoalBlock(g, g.plan(money.data, today))
-        RoomBlock(g.room(today), today)
-        val found = remember(money.data.accounts, t.always) { money.data.tfsaMoves(t.always) }
+        if (resp) GrantBlock(g, today) else RoomBlock(g.room(today), today)
+        val found = remember(money.data.accounts, money.data.goals) { money.data.movesFor(g) }
         val maybe = g.maybe(found, today)
         val unsaid = g.unsaid(maybe).size
         if (unsaid > 0 || picking) Which(money, g, maybe, picking, { picking = it }, unsaid)
         if (g.kept > 0) Group {
-            OpenRow("I moved ${Cents(g.kept).asDollars()} to my TFSA", "It's set aside in chequing. Tap once you've moved it.") { put(g.kept) }
+            OpenRow("I moved ${Cents(g.kept).asDollars()} to my $label", "It's set aside in chequing. Tap once you've moved it.") { put(g.kept) }
         }
         Text("Money in or out", style = Type.name)
-        Text("Transfers that say TFSA are counted by themselves when you bring in transactions. Type here what the app can't see.", Modifier.padding(horizontal = 6.dp), style = Type.small, color = Look.colors.quiet)
+        Text((if (resp && money.data.goals.count { it.resp != null } > 1) "With more than one plan, the app asks which one a transfer was for." else "Transfers that say $label are counted by themselves when you bring in transactions.") + " Type here what the app can't see.", Modifier.padding(horizontal = 6.dp), style = Type.small, color = Look.colors.quiet)
         key(round) { AmountField("Amount", words) { words = it; said = null } }
         Said(false)
         fun typed(way: Int) {
@@ -177,7 +220,7 @@ internal fun TfsaScreen(money: Money, g: Goal, today: LocalDate, onChange: () ->
         Text("What it's worth now", style = Type.name)
         Text(
             (if (t.seen == null) "Type what your bank shows." else "Last updated ${LocalDate.ofEpochDay(t.seen).format(dayYear)}.") +
-                if (t.grown > 0) " So far it has made ${Cents(t.grown).asDollars()} by itself." else "",
+                if (t.grown > 0) " So far it has ${if (resp) "gained ${Cents(t.grown).asDollars()}, grants included" else "made ${Cents(t.grown).asDollars()} by itself"}." else "",
             Modifier.padding(horizontal = 6.dp), style = Type.small, color = Look.colors.quiet,
         )
         key(round) { AmountField("Worth now", worth) { worth = it; said = null } }
@@ -211,8 +254,8 @@ internal fun TfsaScreen(money: Money, g: Goal, today: LocalDate, onChange: () ->
         Group {
             if (g.each > 0) SwitchRow("Pause", "Set nothing aside for now", g.paused) { on -> money.change { d -> d.goal(g.id) { it.copy(paused = on) } } }
             if (maybe.isNotEmpty() && unsaid == 0 && !picking) OpenRow("Which transfers were for it", "Look at them again") { picking = true }
-            OpenRow("Change this", "Your room, what it should reach, or how much each payday", onChange)
-            OpenRow(if (sure == -1) "Tap again to remove it" else "Stop tracking this", "Only in this app. Your TFSA stays as it is.") {
+            OpenRow("Change this", if (resp) "What went in, the grants, or how much each payday" else "Your room, what it should reach, or how much each payday", onChange)
+            OpenRow(if (sure == -1) "Tap again to remove it" else "Stop tracking this", "Only in this app. Your $label stays as it is.") {
                 if (sure != -1) sure = -1 else {
                     onGone()
                     money.change { d -> d.copy(goals = d.goals.filter { it.id != g.id }) }
@@ -220,7 +263,8 @@ internal fun TfsaScreen(money: Money, g: Goal, today: LocalDate, onChange: () ->
             }
         }
         Text(
-            "This is worked out from your transactions, what you type here and the CRA's yearly limits. Count every TFSA you have, at any bank: they share one room.",
+            if (resp) "This is worked out from your transactions, what you type here and the government's basic grant. Families with a lower income can get more. Count every plan the child has, also one from someone else: they share the same limits."
+            else "This is worked out from your transactions, what you type here and the CRA's yearly limits. Count every TFSA you have, at any bank: they share one room.",
             Modifier.padding(horizontal = 6.dp), style = Type.small, color = Look.colors.quiet,
         )
     }

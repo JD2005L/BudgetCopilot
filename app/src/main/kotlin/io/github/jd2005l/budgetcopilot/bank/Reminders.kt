@@ -44,7 +44,7 @@ fun reminder(data: MoneyData, today: LocalDate, wanted: Set<About>): Reminder? {
     val event = data.goals.firstOrNull { g ->
         (g.sort == Sort.DAY || g.sort == Sort.EVENT) && g.by != null && g.by - now in 1..14 && "event ${g.id} ${g.by}" !in data.told
     }?.let { Reminder(About.EVENT, "event ${it.id} ${it.by}") }
-    val room = data.goals.find { g -> g.tfsa?.room != null && g.tfsa.year < today.year }?.let { Reminder(About.ROOM, "room ${today.year}", (it.room(today)?.left ?: Cents.ZERO) > Cents.ZERO) }
+    val room = data.goals.find { g -> g.isTfsa && g.tfsa?.room != null && g.tfsa.year < today.year }?.let { Reminder(About.ROOM, "room ${today.year}", (it.room(today)?.left ?: Cents.ZERO) > Cents.ZERO) }
         ?.takeIf { today.monthValue == 1 && TfsaLimits[today.year] != null && it.key !in data.told }
     val week = Reminder(About.WEEK, "week $today").takeIf { today.dayOfWeek == DayOfWeek.SUNDAY && weekIsDue(data, today) }
     val pay = o.pay.firstOrNull { it.day == today }?.let { Reminder(About.PAYDAY, "pay $today") }

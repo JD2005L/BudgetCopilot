@@ -10,7 +10,7 @@ fun spending(pots: List<Pot>, regulars: List<Regular>, not: Set<String> = emptyS
     val bills = regulars.map { it.key }.toSet() + not
     val moved = moves(pots, all = true)
     return candidates(pots).flatMap { it.second.entries }.filter { (key, _) -> key[0] == '-' && key !in bills }.flatMap { it.value }
-        .filter { it !in moved && !saysTfsa(it.name) && !(TO_A_CARD in it.name && WITH_A_CARD !in it.name) }
+        .filter { it !in moved && !saysTfsa(it.name) && !saysResp(it.name) && !(TO_A_CARD in it.name && WITH_A_CARD !in it.name) }
 }
 
 /** What was spent after [after], through [to]. */

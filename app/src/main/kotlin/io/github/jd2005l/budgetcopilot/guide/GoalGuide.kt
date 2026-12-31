@@ -45,6 +45,7 @@ fun goalGuide(money: Money): Guide {
     fun draft() = money.data.draft ?: Goal()
     val sort = draft().sort
     if (sort == Sort.TFSA) return tfsaGuide(money)
+    if (sort == Sort.RESP) return respGuide(money)
     val dated = sort == Sort.DAY || sort == Sort.EVENT
     fun set(how: (Goal) -> Goal) = money.change { it.copy(draft = how(it.draft ?: Goal())) }
     fun today() = LocalDate.now()
