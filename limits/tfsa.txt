@@ -1,3 +1,7 @@
+# What each year adds to everyone's room in a tax-free savings account, in dollars.
+# Copied from the CRA's table by .github/workflows/tfsa-limits.yml, never by hand:
+# https://www.canada.ca/en/revenue-agency/services/tax/registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html
+# Compared with it on 2026-12-31.
 2009=5000
 2010=5000
 2011=5000
