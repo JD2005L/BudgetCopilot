@@ -8,8 +8,8 @@ import datetime
 import html
 import pathlib
 import re
+import subprocess
 import sys
-import urllib.request
 
 PAGE = "https://www.canada.ca/en/revenue-agency/services/tax/registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html"
 FILE = pathlib.Path(__file__).resolve().parent.parent / "limits" / "tfsa.txt"
@@ -49,9 +49,9 @@ def main() -> None:
     today = datetime.date.today()
     text = FILE.read_text()
     have = from_file(text)
-    request = urllib.request.Request(PAGE, headers={"User-Agent": "Mozilla/5.0 (compatible; BudgetCopilot limits check)"})
-    with urllib.request.urlopen(request, timeout=60) as answer:
-        new = check(have, from_page(answer.read().decode("utf-8")), today.year)
+    # curl, because the site leaves Python's own reader waiting without an answer.
+    page = subprocess.run(["curl", "-fsS", "--proto", "=https", "--retry", "3", "-m", "60", PAGE], check=True, capture_output=True, text=True, timeout=300).stdout
+    new = check(have, from_page(page), today.year)
     last = re.search(r"^# Compared with it on (\d{4}-\d\d-\d\d)\.$", text, re.M)
     if not new and last and (today - datetime.date.fromisoformat(last[1])).days < 25:
         print("Nothing new.")
