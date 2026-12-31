@@ -35,4 +35,5 @@ Only the signature differs, because only the release workflow has the signing ke
 
 - Whoever holds the signing key can sign an update. That is why the app never installs one by itself, shows what changed, and links to the source of every change.
 - The app accepts an update only if it is newer, matches its announced size and checksum, and is signed with the same key as the version you have ([`Release.kt`](app/src/main/kotlin/io/github/jd2005l/budgetcopilot/update/Release.kt)).
+- New yearly TFSA limits come from [`limits/tfsa.txt`](limits/tfsa.txt) without an update. The app takes only years after the ones it was built with, one after the other, each a multiple of $500 between $5,000 and $15,000 ([`TfsaLimits.kt`](money/src/main/kotlin/io/github/jd2005l/budgetcopilot/money/TfsaLimits.kt)). The worst a wrong one could do is show the wrong room.
 - GitHub, Android and the libraries listed in [`app/build.gradle.kts`](app/build.gradle.kts) are trusted as they are.

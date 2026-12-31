@@ -72,6 +72,7 @@ object Nudges {
         About.CARD -> show(ctx, "A card payment is coming up", "Tap to see when it's due.", OPEN_BILLS, REMINDERS, REMINDER_ID)
         About.UNUSED -> show(ctx, "Something you don't use renews soon", "Tap to see it, while there's time to cancel.", OPEN_RENEWS, REMINDERS, REMINDER_ID)
         About.EVENT -> show(ctx, "A day you're saving for is close", "It's within two weeks. Tap to see it.", OPEN_GOALS, REMINDERS, REMINDER_ID)
+        About.ROOM -> show(ctx, "A new year for your TFSA", if (r.covered) "Its new room was added by itself. Tap to see how much." else "Tap to see your room.", OPEN_GOALS, REMINDERS, REMINDER_ID)
         About.WEEK -> show(ctx, "Your week, in two minutes", "How it went and what's coming.", OPEN_WEEK, REMINDERS, REMINDER_ID)
         About.NEWER -> show(ctx, "Your number could be newer", "Tap to bring in the latest transactions.", OPEN_IMPORT, REMINDERS, REMINDER_ID)
     }

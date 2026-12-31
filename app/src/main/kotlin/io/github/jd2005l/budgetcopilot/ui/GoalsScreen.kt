@@ -130,7 +130,11 @@ fun GoalsScreen(data: MoneyData, today: LocalDate, onAdd: () -> Unit, onOpen: (S
         fun part(title: String, list: List<Goal>) {
             if (list.isEmpty()) return
             if (long.isNotEmpty() && soon.isNotEmpty()) Text(title, style = Type.name)
-            list.forEach { g -> GoalBlock(g, g.plan(data, today), Modifier.clip(RoundedCornerShape(32.dp)).clickable(role = Role.Button) { onOpen(g.id) }) }
+            list.forEach { g ->
+                // Only kept track of: then its room says more than that nothing is set aside.
+                val room = g.room(today)?.left?.takeIf { g.each == 0L && it > Cents.ZERO }
+                GoalBlock(g, room?.let { "You can still put in ${it.asDollars()} this year." } ?: g.plan(data, today), Modifier.clip(RoundedCornerShape(32.dp)).clickable(role = Role.Button) { onOpen(g.id) })
+            }
         }
         // What comes first is on top; what has no day comes last.
         part("Coming up", soon.sortedBy { it.by ?: Long.MAX_VALUE })

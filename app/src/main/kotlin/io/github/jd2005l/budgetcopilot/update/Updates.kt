@@ -40,6 +40,7 @@ import io.github.jd2005l.budgetcopilot.BuildConfig
 import io.github.jd2005l.budgetcopilot.Nudges
 import io.github.jd2005l.budgetcopilot.Prefs
 import io.github.jd2005l.budgetcopilot.guide.Done
+import io.github.jd2005l.budgetcopilot.money.TfsaLimits
 import io.github.jd2005l.budgetcopilot.quietFor
 
 /**
@@ -80,6 +81,7 @@ class Updates(private val ctx: Context, private val prefs: Prefs) {
         return try {
             val found = withContext(Dispatchers.IO) { GitHub.announcement() }
             lastLook = SystemClock.elapsedRealtime()
+            lookForLimit()
             ready = found?.takeIf { isNewer(it, BuildConfig.VERSION_CODE) }
             ready?.let { "Version ${it.versionName} is ready" } ?: "You have the newest version"
         } catch (e: BadRelease) {
@@ -89,6 +91,18 @@ class Updates(private val ctx: Context, private val prefs: Prefs) {
             "Couldn't check just now. It will try again tomorrow."
         } finally {
             looking = false
+        }
+    }
+
+    /** Next year's TFSA limit, once a day until it is known. It asks whether or not someone has a TFSA, so that asking says nothing about them. */
+    private suspend fun lookForLimit() {
+        val today = LocalDate.now()
+        if (TfsaLimits[today.year + 1] != null || prefs.limitsLooked == today.toString()) return
+        try {
+            withContext(Dispatchers.IO) { GitHub.limits() }?.let { prefs.tfsaLimits = TfsaLimits.learn(it) }
+            prefs.limitsLooked = today.toString()
+        } catch (e: IOException) {
+            Log.i(TAG, "couldn't look for a limit: ${e.javaClass.simpleName}")
         }
     }
 

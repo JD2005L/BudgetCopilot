@@ -7,6 +7,7 @@ import io.github.jd2005l.budgetcopilot.ai.Reviews
 import io.github.jd2005l.budgetcopilot.bank.Money
 import io.github.jd2005l.budgetcopilot.bank.Morning
 import io.github.jd2005l.budgetcopilot.demo.Demo
+import io.github.jd2005l.budgetcopilot.money.TfsaLimits
 import io.github.jd2005l.budgetcopilot.ui.Colours
 import io.github.jd2005l.budgetcopilot.update.Updates
 import java.time.LocalDate
@@ -35,6 +36,7 @@ class App : Application() {
         super.onCreate()
         instance = this
         prefs = Prefs(this)
+        prefs.tfsaLimits?.let(TfsaLimits::learn)
         updates = Updates(this, prefs)
         Nudges.createChannels(this)
         updates.scheduleDailyLook()

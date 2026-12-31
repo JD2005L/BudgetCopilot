@@ -29,6 +29,12 @@ object GitHub {
         parseRelease(bytes.decodeToString())
     }
 
+    /** The yearly TFSA limits, as copied from the CRA's table. A public list, the same for everyone. Null when it isn't there. */
+    fun limits(): String? = get("$REPOSITORY/raw/main/limits/tfsa.txt") { c ->
+        val bytes = c.inputStream.use { it.readNBytes(MAX_ANNOUNCEMENT + 1) }
+        if (bytes.size > MAX_ANNOUNCEMENT) null else bytes.decodeToString()
+    }
+
     /** The APK into [file], giving up past the announced size. [progress] is 0 to 1. */
     fun download(r: Release, file: File, progress: (Float) -> Unit) {
         get(apkUrl(r)) { c ->

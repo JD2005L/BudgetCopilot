@@ -7,6 +7,6 @@
 - Any task longer than a tap uses the guide pattern (`guide/Guide.kt`): one sentence, one picture, one main button, a place that is kept. Never "go there, do this, come back": the guide opens the right screen and notices by itself when the step is done. Where Android gives no way to notice, coming back counts as done, and the step says so.
 - Wording: short sentences, everyday words, no blame. Estimates say "about". An error says what happened, that nothing is lost, and the one thing to do next.
 - Money is `Cents`, never a floating-point number, and is never rounded up. The arithmetic lives in `money/` with tests.
-- Each November or December, add the new year's limit to `Tfsa.kt` from the CRA's own table. Never guess one.
+- A new year's TFSA limit reaches `limits/tfsa.txt` by itself: `.github/workflows/tfsa-limits.yml` copies it from the CRA's own table, and the app reads it from there. When that workflow fails, look at the CRA's page and correct `tools/tfsa-limits.py`. A release may move the years in that file into `Tfsa.kt`. Never guess a limit.
 - A new internet address or permission goes into `PRIVACY.md` and the lists in `tools/` in the same change, and onto the "Who can see my data" screen.
 - Check changes to a screen in light, dark and large text.

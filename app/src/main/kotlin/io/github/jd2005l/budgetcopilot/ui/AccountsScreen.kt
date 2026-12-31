@@ -31,6 +31,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import io.github.jd2005l.budgetcopilot.bank.Money
+import io.github.jd2005l.budgetcopilot.bank.MoneyData
+import io.github.jd2005l.budgetcopilot.bank.isTfsa
 import io.github.jd2005l.budgetcopilot.bank.withSpace
 import io.github.jd2005l.budgetcopilot.money.Kind
 
@@ -93,13 +95,16 @@ fun AccountPlaces(money: Money) {
                 }
             }
         }
+        @Composable
+        fun add(what: String, how: (MoneyData) -> MoneyData) = Row(
+            Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(18.dp)).background(Look.colors.dark.fill)
+                .clickable(role = Role.Button, onClickLabel = "Add") { money.change(how) }.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { Text("+ $what", style = Type.strong, color = Look.colors.dark.on) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Kind.entries.forEach { kind ->
-                Row(
-                    Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(18.dp)).background(Look.colors.dark.fill)
-                        .clickable(role = Role.Button, onClickLabel = "Add") { money.change { it.withSpace(kind) } }.padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) { Text("+ ${kind.label}", style = Type.strong, color = Look.colors.dark.on) }
+                add(kind.label) { it.withSpace(kind) }
+                if (kind == Kind.SAVINGS && money.data.accounts.none { it.isTfsa }) add("TFSA") { it.withSpace(kind, "TFSA") }
             }
         }
     }

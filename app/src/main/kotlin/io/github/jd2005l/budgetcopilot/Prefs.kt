@@ -49,13 +49,14 @@ class Prefs(ctx: Context) {
     var remindCards by Flag("remind_cards", true)
     var remindUnused by Flag("remind_unused", true)
     var remindEvents by Flag("remind_events", true)
+    var remindRoom by Flag("remind_room", true)
     var remindWeek by Flag("remind_week", true)
 
     /** With the lock on, the widget keeps the number to itself unless this is on too. */
     var widgetShows by Flag("widget_shows", false)
 
     fun reminders(): Set<About> = setOfNotNull(
-        About.CARD.takeIf { remindCards }, About.UNUSED.takeIf { remindUnused }, About.WEEK.takeIf { remindWeek }, About.EVENT.takeIf { remindEvents },
+        About.CARD.takeIf { remindCards }, About.UNUSED.takeIf { remindUnused }, About.WEEK.takeIf { remindWeek }, About.EVENT.takeIf { remindEvents }, About.ROOM.takeIf { remindRoom },
         About.PAYDAY.takeIf { remindPayday }, About.BILL.takeIf { remindBills }, About.NEWER.takeIf { remindNewer },
     )
 
@@ -73,6 +74,10 @@ class Prefs(ctx: Context) {
 
     /** The newest version there was already a notification for. */
     var updateNudged by Text("update_nudged")
+
+    /** Yearly TFSA limits announced after this version was made, and the day it last looked for one. */
+    var tfsaLimits by Text("tfsa_limits")
+    var limitsLooked by Text("limits_looked")
 
     /** Where the trip through the bank's site is, and since when. See [io.github.jd2005l.budgetcopilot.bank.Visit]. */
     var visitStep by Text("visit_step")

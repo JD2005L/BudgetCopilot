@@ -12,13 +12,14 @@ import io.github.jd2005l.budgetcopilot.NumberWidget
 import io.github.jd2005l.budgetcopilot.guide.weekIsDue
 import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.Rhythm
+import io.github.jd2005l.budgetcopilot.money.TfsaLimits
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 
 /** What a reminder can be about. Each can be turned off by itself. */
-enum class About { CARD, PAYDAY, UNUSED, EVENT, BILL, WEEK, NEWER }
+enum class About { CARD, PAYDAY, UNUSED, EVENT, ROOM, BILL, WEEK, NEWER }
 
 /** One reminder. [key] keeps it from coming twice. */
 data class Reminder(val about: About, val key: String, /** False when money is short: then nothing should say that it is taken care of. */ val covered: Boolean = true)
@@ -43,6 +44,8 @@ fun reminder(data: MoneyData, today: LocalDate, wanted: Set<About>): Reminder? {
     val event = data.goals.firstOrNull { g ->
         (g.sort == Sort.DAY || g.sort == Sort.EVENT) && g.by != null && g.by - now in 1..14 && "event ${g.id} ${g.by}" !in data.told
     }?.let { Reminder(About.EVENT, "event ${it.id} ${it.by}") }
+    val room = data.goals.find { g -> g.tfsa?.room != null && g.tfsa.year < today.year }?.let { Reminder(About.ROOM, "room ${today.year}", (it.room(today)?.left ?: Cents.ZERO) > Cents.ZERO) }
+        ?.takeIf { today.monthValue == 1 && TfsaLimits[today.year] != null && it.key !in data.told }
     val week = Reminder(About.WEEK, "week $today").takeIf { today.dayOfWeek == DayOfWeek.SUNDAY && weekIsDue(data, today) }
     val pay = o.pay.firstOrNull { it.day == today }?.let { Reminder(About.PAYDAY, "pay $today") }
     val bill = o.bills.firstOrNull { e ->
@@ -54,7 +57,7 @@ fun reminder(data: MoneyData, today: LocalDate, wanted: Set<About>): Reminder? {
     val newer = Reminder(About.NEWER, "newer $today").takeIf {
         now - o.knownTo.toEpochDay() > STALE && asked.size < TRIES && asked.all { now - it > STALE }
     }
-    return listOfNotNull(card, pay, unused, event, bill, week, newer).firstOrNull { it.about in wanted }
+    return listOfNotNull(card, pay, unused, event, room, bill, week, newer).firstOrNull { it.about in wanted }
 }
 
 /** [data] with a reminder given. Old ones are forgotten. */

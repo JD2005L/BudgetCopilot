@@ -96,6 +96,7 @@ fun RemindersScreen(prefs: Prefs, allowed: Boolean, onAllow: () -> Unit) {
             SwitchRow("A card has to be paid", "A few days before, if no payment has come in", prefs.remindCards) { prefs.remindCards = it }
             SwitchRow("Something you don't use renews", "While there's time to cancel it", prefs.remindUnused) { prefs.remindUnused = it }
             SwitchRow("A day you're saving for", "Two weeks before a birthday or an event", prefs.remindEvents) { prefs.remindEvents = it }
+            SwitchRow("New room in your TFSA", "Once, in January", prefs.remindRoom) { prefs.remindRoom = it }
             SwitchRow("Your week", "On Sunday, about two minutes", prefs.remindWeek) { prefs.remindWeek = it }
             SwitchRow("Time for newer transactions", "When the last ones are more than 5 days old", prefs.remindNewer) { prefs.remindNewer = it }
         }
@@ -125,6 +126,7 @@ fun WhoScreen(lock: Boolean, looks: Boolean, bank: Boolean, alerts: Boolean, cha
             "Your bank's pages, as always. When you tap this app's bar under them, Chrome also tells this app which page you're on. The app doesn't read it.",
             null,
         ),
+        Viewer("The government", "Nothing from this app. A button in the TFSA questions can open the CRA's page in your browser, and the app can't see it.", null),
         Viewer(
             "This app, reading alerts",
             if (alerts) "Alerts from the Scotiabank app. Every other notification is dropped unread." else "No notifications. Reading alerts is off.",

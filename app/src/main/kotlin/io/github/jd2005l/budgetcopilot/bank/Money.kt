@@ -26,6 +26,7 @@ import io.github.jd2005l.budgetcopilot.money.moves
 import io.github.jd2005l.budgetcopilot.money.outlook
 import io.github.jd2005l.budgetcopilot.money.paydays
 import io.github.jd2005l.budgetcopilot.money.regulars
+import io.github.jd2005l.budgetcopilot.money.saysTfsa
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
@@ -68,9 +69,18 @@ enum class Sort { THING, DAY, EVENT, LONG, TFSA }
 
 /** Put into the account, or taken out with a minus. */
 @Serializable
-data class Put(val day: Long, val amount: Long)
+data class Put(
+    val day: Long,
+    val amount: Long,
+    /** The transactions it was found in, see [TfsaMove.key][io.github.jd2005l.budgetcopilot.money.TfsaMove.key]. None when it was typed. */
+    val from: List<String> = emptyList(),
+    /** What the account was said to be worth had this in it already. */
+    val within: Boolean = false,
+    /** How much of it had been set aside in chequing. */
+    val held: Long = 0,
+)
 
-/** What is known about someone's tax-free savings account. They say all of it: nothing here comes from the bank or the CRA. */
+/** What is known about someone's tax-free savings account. They say how it starts; what goes in and out after [since] is found in the transactions. */
 @Serializable
 data class Tfsa(
     /** On January 1 of [year]. Null when they don't know. */
@@ -81,6 +91,14 @@ data class Tfsa(
     val seen: Long? = null,
     /** What it has made by itself, as far as that can be told. */
     val grown: Long = 0,
+    /** Up to and with this day, they said themselves what went in. */
+    val since: Long? = null,
+    /** When they first said what it is worth. */
+    val first: Long? = null,
+    /** Names of transfers that are always for it. */
+    val always: Set<String> = emptySet(),
+    /** Transactions that weren't for it. */
+    val no: Set<String> = emptySet(),
 )
 
 /** Something being saved for. What is [kept] is still in chequing; what is [moved] isn't. For a TFSA, [moved] is what it is worth. */
@@ -115,18 +133,14 @@ data class Goal(
 private const val NO_END = 1_000_000_00L
 
 /** Something went in or came out. What waits in chequing for it goes first. */
-fun Goal.put(cents: Long, today: LocalDate) = copy(
-    kept = if (cents > 0) maxOf(0, kept - cents) else kept,
-    moved = maxOf(0, moved + cents),
-    tfsa = tfsa?.copy(puts = tfsa.puts + Put(today.toEpochDay(), cents)),
-)
-
-/** Taken back: it was a mistake. */
-fun Goal.without(at: Int) = copy(moved = maxOf(0, moved - tfsa!!.puts[at].amount), tfsa = tfsa.copy(puts = tfsa.puts.filterIndexed { i, _ -> i != at }))
+fun Goal.put(cents: Long, today: LocalDate): Goal {
+    val held = if (cents > 0) minOf(kept, cents) else 0
+    return copy(kept = kept - held, moved = maxOf(0, moved + cents), tfsa = tfsa?.copy(puts = tfsa.puts + Put(today.toEpochDay(), cents, held = held)))
+}
 
 /** What it is worth now. The difference is what it made by itself, once there was something to compare with. */
 fun Goal.worth(cents: Long, today: LocalDate) =
-    copy(moved = cents, tfsa = tfsa?.copy(seen = today.toEpochDay(), grown = if (tfsa.seen == null) 0 else tfsa.grown + cents - moved))
+    copy(moved = cents, tfsa = tfsa?.copy(seen = today.toEpochDay(), first = tfsa.first ?: tfsa.seen ?: today.toEpochDay(), grown = if (tfsa.seen == null) 0 else tfsa.grown + cents - moved))
 
 /** Days that are the same for everyone, so nobody has to look them up. */
 fun knownDay(name: String, today: LocalDate): LocalDate? {
@@ -182,9 +196,9 @@ data class MoneyData(
 }
 
 /** An empty place for one more account of a kind: "Chequing", then "Chequing 2". */
-fun MoneyData.withSpace(kind: Kind): MoneyData {
+fun MoneyData.withSpace(kind: Kind, name: String? = null): MoneyData {
     val number = (1..99).first { n -> accounts.none { it.id == "$kind-$n" } }
-    val space = Account(id = "$kind-$number", kind = kind, name = if (number == 1) kind.label else "${kind.label} $number")
+    val space = Account(id = "$kind-$number", kind = kind, name = name ?: if (number == 1) kind.label else "${kind.label} $number")
     return copy(accounts = (accounts + space).sortedBy { it.kind })
 }
 
@@ -276,8 +290,11 @@ fun MoneyData.figures(today: LocalDate, spend: Cents = Cents.ZERO, on: LocalDate
     return Figures(found, outlook(pots, counted(found), Cents(plan.cushion), today, savings, spend, on))
 }
 
-/** Without the ones someone has said no to. */
-fun MoneyData.counted(found: List<Regular>) = found.filter { plan.said[it.key]?.off != true }
+/** Without the ones someone has said no to, and without a regular transfer to the TFSA that a goal is already setting money aside for. */
+fun MoneyData.counted(found: List<Regular>): List<Regular> {
+    val saving = goals.find { it.tfsa != null && it.each > 0 && !it.paused }?.tfsa
+    return found.filter { plan.said[it.key]?.off != true && (saving == null || it.income || !(saysTfsa(it.key) || it.key in saving.always)) }
+}
 
 /** The pay that goals grow with. */
 fun MoneyData.goalPay(today: LocalDate): Regular? = mainPay(counted(figures(today).found))
@@ -285,9 +302,10 @@ fun MoneyData.goalPay(today: LocalDate): Regular? = mainPay(counted(figures(toda
 /** Every goal with what the paydays since have added to it. */
 fun MoneyData.settled(today: LocalDate): MoneyData {
     if (goals.isEmpty()) return this
+    val start = tfsaCounted(today)
     val pay = goalPay(today)
     val now = today.toEpochDay()
-    val next = goals.map { was ->
+    val next = start.goals.map { was ->
         // The day after, what was put away for it has been spent, and saving for the next one starts.
         val g = if (was.sort == Sort.DAY && was.by != null && was.by < now) was.spent(today, pay) else was
         val since = if (pay != null) pay.seen.map { it.date.toEpochDay() }.filter { it > g.counted }
@@ -305,7 +323,8 @@ fun MoneyData.withDraft(today: LocalDate): MoneyData {
     val d = draft ?: return this
     if (goals.any { it.id == d.id }) return goal(d.id) { d }.copy(draft = null)
     val id = "goal-${(1..99).first { n -> goals.none { it.id == "goal-$n" } }}"
-    return copy(goals = goals + d.copy(id = id, counted = (goalPay(today)?.seen?.last()?.date ?: today).toEpochDay()), draft = null)
+    val day = today.toEpochDay()
+    return copy(goals = goals + d.copy(id = id, tfsa = d.tfsa?.let { it.copy(since = it.since ?: day) }, counted = (goalPay(today)?.seen?.last()?.date ?: today).toEpochDay()), draft = null)
 }
 
 /** A name without the reference numbers a bank puts in it, and without its capitals. */

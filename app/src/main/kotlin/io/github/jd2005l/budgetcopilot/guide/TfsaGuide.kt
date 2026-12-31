@@ -1,21 +1,28 @@
 package io.github.jd2005l.budgetcopilot.guide
 
+import android.content.ActivityNotFoundException
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import io.github.jd2005l.budgetcopilot.bank.Goal
 import io.github.jd2005l.budgetcopilot.bank.Money
 import io.github.jd2005l.budgetcopilot.bank.Put
 import io.github.jd2005l.budgetcopilot.bank.Tfsa
 import io.github.jd2005l.budgetcopilot.bank.goalPay
+import io.github.jd2005l.budgetcopilot.bank.isTfsa
+import io.github.jd2005l.budgetcopilot.bank.tfsaYear
 import io.github.jd2005l.budgetcopilot.bank.withDraft
 import io.github.jd2005l.budgetcopilot.money.Cents
-import io.github.jd2005l.budgetcopilot.money.TFSA_LIMITS
 import io.github.jd2005l.budgetcopilot.money.asDollars
 import io.github.jd2005l.budgetcopilot.money.easyAmount
 import io.github.jd2005l.budgetcopilot.money.roomSince
@@ -23,13 +30,14 @@ import io.github.jd2005l.budgetcopilot.ui.AmountField
 import io.github.jd2005l.budgetcopilot.ui.GoalEffect
 import io.github.jd2005l.budgetcopilot.ui.Group
 import io.github.jd2005l.budgetcopilot.ui.Look
+import io.github.jd2005l.budgetcopilot.ui.QuietButton
 import io.github.jd2005l.budgetcopilot.ui.SwitchRow
 import io.github.jd2005l.budgetcopilot.ui.WordField
 import io.github.jd2005l.budgetcopilot.ui.readTyped
 import java.time.LocalDate
 
 /** A new one has nothing in it, so its worth is known; for one that exists already it has to be asked. */
-val NEW_TFSA get() = Tfsa(seen = LocalDate.now().toEpochDay())
+val NEW_TFSA get() = LocalDate.now().toEpochDay().let { Tfsa(seen = it, first = it, since = it - 1) }
 
 /** Someone's tax-free savings account: how much may still go in, what it is worth, and a bit each payday. */
 internal fun tfsaGuide(money: Money): Guide {
@@ -44,6 +52,13 @@ internal fun tfsaGuide(money: Money): Guide {
     val typed = mutableMapOf<String, String>()
     var born = ""
     var came: String? = null
+    val found = money.data.tfsaYear(year, today)
+    val shown = money.data.accounts.filter { it.isTfsa }.mapNotNull { it.balance }.takeIf { it.isNotEmpty() }?.sum()
+    val last = money.data.tfsaYear(year - 1, today).let { y -> y.put + y.took.sumOf { it.amount } }
+    // Everything up to today is in what they type; from tomorrow on it is found.
+    fun began(put: Long) = know { t ->
+        t.copy(puts = listOf(Put(LocalDate.of(year, 1, 1).toEpochDay(), put, within = true)).filter { put > 0 } + found.took, since = today.toEpochDay())
+    }
     fun take(id: String, least: Long, use: (Long) -> Unit): Done {
         val cents = readTyped(typed[id].orEmpty())
         return if (cents == null || cents < least) Done.Problem("Type an amount, like 420.") else {
@@ -96,9 +111,14 @@ internal fun tfsaGuide(money: Money): Guide {
             Step(
                 "room",
                 Block.IN,
-                { "How much room did you have on January 1, $year?" },
-                { "It's in your CRA account, under Savings and pension plans, then TFSA, then Contribution room. The app does the rest of the sums." },
-                { AmountField("Room on January 1", typed.getOrPut("room") { "" }) { typed["room"] = it } },
+                { "How much TFSA room does the CRA show?" },
+                { "In your CRA account it's under Savings and pension plans, then TFSA. It's called contribution room." },
+                {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AmountField("TFSA room", typed.getOrPut("room") { "" }) { typed["room"] = it }
+                        CraButton()
+                    }
+                },
                 { "Next" },
                 act = {
                     take("room", 0) { c ->
@@ -109,47 +129,54 @@ internal fun tfsaGuide(money: Money): Guide {
                 skip = if (changing) "Keep what's there" else "I don't know",
                 notNeeded = { fresh },
                 wordsFirst = true,
-                help = Help("Room is how much may go in. Going over it costs 1% a month, so it's worth knowing.", "Can't find it now? Press ${if (changing) "Keep what's there" else "I don't know"}. You can add it later with Change this."),
-            ),
-            Step(
-                "before",
-                Block.IN,
-                { "How much did you put in during ${year - 1}?" },
-                { "Until about April, the CRA's number leaves that out. The app takes it off for you." },
-                { AmountField("Put in last year", typed.getOrPut("before") { "" }) { typed["before"] = it } },
-                { "Next" },
-                act = { take("before", 0) { c -> know { t -> t.copy(room = t.room?.let { it - c }) } } },
-                skip = "Nothing, or it's counted already",
-                notNeeded = { fresh || changing || today.monthValue > 4 },
-                wordsFirst = true,
-                help = Help("Banks tell the CRA about a year only after it is over.", "Not sure whether it's counted? Type what you put in. Then the app's number is a little too low, which is the safe side."),
-            ),
-            Step(
-                "now",
-                Block.IN,
-                { "How much have you put in since January 1?" },
-                { "Everything that went in this year, at any bank. Don't take off what came out." },
-                { AmountField("Put in this year", typed.getOrPut("now") { "" }) { typed["now"] = it } },
-                { "Next" },
-                act = { take("now", 0) { c -> know { it.copy(puts = if (c == 0L) emptyList() else listOf(Put(LocalDate.of(year, 1, 1).toEpochDay(), c))) } } },
-                skip = "Nothing yet",
-                onSkip = { know { it.copy(puts = emptyList()) } },
-                notNeeded = { fresh || changing },
-                wordsFirst = true,
-                help = Help("It uses up room right away, and the CRA's number doesn't show it yet.", "Your bank's list of transactions for the account has it. A guess on the high side is safe."),
+                help = Help(
+                    "Room is how much may go in. Going over it costs 1% a month. You only do this once: after it, the app keeps count.",
+                    "The button opens the CRA's own page. This app can't see it. Close it with the X when you have the number. Can't find it now? Press ${if (changing) "Keep what's there" else "I don't know"}, and add it later.",
+                ),
             ),
             Step(
                 "worth",
                 Block.IN,
-                { "What is it worth right now?" },
+                { "How much is in your TFSA right now?" },
                 { "What the bank shows for the account today." },
-                { AmountField("Worth now", typed.getOrPut("worth") { "" }) { typed["worth"] = it } },
+                { AmountField("In it now", typed.getOrPut("worth") { shown?.let(::plain).orEmpty() }) { typed["worth"] = it } },
                 { "Next" },
-                act = { take("worth", 0) { c -> set { it.copy(moved = c, tfsa = tfsa().copy(seen = today.toEpochDay())) } } },
+                act = { take("worth", 0) { c -> set { it.copy(moved = c, tfsa = tfsa().copy(seen = today.toEpochDay(), first = today.toEpochDay())) } } },
                 skip = "Later",
                 notNeeded = { fresh || changing },
                 wordsFirst = true,
-                help = Help("Then you can see it grow.", "It's in your bank's app, beside your other accounts. Press Later to go on without it."),
+                help = Help("Then you can see it grow.", "It's in your bank's app, beside your other accounts. More than one TFSA? Add them together. Press Later to go on without it."),
+            ),
+            Step(
+                "now",
+                Block.IN,
+                { "How much went in since January 1?" },
+                {
+                    if (found.put > 0) "The app found ${Cents(found.put).asDollars()} in your transactions. Change it if there was more."
+                    else "The CRA's number is from January 1, so this comes off it."
+                },
+                { AmountField("Put in this year", typed.getOrPut("now") { if (found.put > 0) plain(found.put) else "" }) { typed["now"] = it } },
+                { "Next" },
+                act = { take("now", 0) { c -> began(c) } },
+                skip = "Nothing yet",
+                onSkip = { began(0) },
+                notNeeded = { fresh || changing },
+                wordsFirst = true,
+                help = Help("From tomorrow on, the app finds what goes in by itself, in the transactions you bring in.", "Your bank's list of transactions for the account has it. Don't take off what came out. A guess on the high side is safe."),
+            ),
+            Step(
+                "before",
+                Block.IN,
+                { "How much went in during ${year - 1}?" },
+                { "Until about April, the CRA's number leaves that out. The app takes it off for you." },
+                { AmountField("Put in last year", typed.getOrPut("before") { if (last > 0) plain(last) else "" }) { typed["before"] = it } },
+                { "Next" },
+                act = { take("before", 0) { c -> know { t -> t.copy(room = t.room?.let { it - c }) } } },
+                skip = "Nothing, or it's counted already",
+                // Without a new number from the CRA there is nothing to take it off.
+                notNeeded = { fresh || changing || today.monthValue > 4 },
+                wordsFirst = true,
+                help = Help("Banks tell the CRA about a year only after it is over.", "Not sure whether it's counted? Type what you put in. Then the app's number is a little too low, which is the safe side."),
             ),
             Step(
                 "target",
@@ -205,6 +232,21 @@ internal fun tfsaGuide(money: Money): Guide {
         ),
     )
 }
+
+/** The CRA's page opens on top of the guide, and its X leads back to the same question. */
+@Composable
+private fun CraButton() {
+    val ctx = LocalContext.current
+    QuietButton("Open my CRA account", {
+        try {
+            CustomTabsIntent.Builder().setShareState(CustomTabsIntent.SHARE_STATE_OFF).build().launchUrl(ctx, CRA.toUri())
+        } catch (_: ActivityNotFoundException) {
+            // No browser at all: the question can still be answered from paper.
+        }
+    }, Modifier.fillMaxWidth())
+}
+
+private const val CRA = "https://www.canada.ca/en/revenue-agency/services/e-services/cra-login-services.html"
 
 @Composable
 private fun Born(onBorn: (String) -> Unit, onCame: (String?) -> Unit) {

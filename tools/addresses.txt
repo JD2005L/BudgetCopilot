@@ -1,7 +1,7 @@
 # Every internet address whose name may appear inside the app, and why. PRIVACY.md explains them.
 
 # Contacted:
-github.com                   updates, and the source changes behind each one
+github.com                   updates, the source changes behind each one, and the yearly TFSA limits
 
 # Contacted only after someone connects their own ChatGPT:
 auth.openai.com              signing in to ChatGPT, and out of it
@@ -10,6 +10,7 @@ api.openai.com               their questions, and the check of an update before 
 # Opened in Chrome when someone presses the button, never contacted by the app itself:
 www.scotiaonline.scotiabank.com   the bank's own sign-in page
 
+www.canada.ca                the CRA's page for signing in to an account, from the TFSA questions
 chatgpt.com                  ChatGPT's own settings: usage, and whether chats help train it
 
 # On this phone only. Nothing outside it can reach this address:

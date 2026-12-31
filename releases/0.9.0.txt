@@ -1,0 +1,9 @@
+Your TFSA keeps track of itself now. Type two numbers once: the room your CRA account shows, and what's in it today.
+When you bring in transactions, transfers that say TFSA are counted by themselves: your room goes down and its worth goes up.
+A transfer that doesn't say where it went is asked about, and you can have every one with that name counted from then on.
+If you typed one in already, it isn't counted twice. Anything that's wrong can be taken off the list.
+Each new year's limit is picked up from the CRA's own table, without waiting for a new version.
+In January you get one reminder that your new room was added. You can turn it off in Settings.
+A button in the questions opens the CRA's sign-in page in your browser. The app can't see that page.
+You can add your TFSA as an account of its own, so its balance comes in with the rest.
+New web address, opened only when you press that button: www.canada.ca. The app itself still contacts only GitHub, and ChatGPT if you connected it. No phone permissions were added.
