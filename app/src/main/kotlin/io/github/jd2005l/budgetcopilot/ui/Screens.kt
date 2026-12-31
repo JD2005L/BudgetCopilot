@@ -18,6 +18,7 @@ import java.util.Locale
 import io.github.jd2005l.budgetcopilot.BuildConfig
 import io.github.jd2005l.budgetcopilot.ai.SignIn
 import io.github.jd2005l.budgetcopilot.Prefs
+import io.github.jd2005l.budgetcopilot.backup.Backups
 import io.github.jd2005l.budgetcopilot.money.asDollars
 
 @Composable
@@ -42,6 +43,8 @@ class SettingsActions(
     val onLookNow: () -> Unit,
     val onUpdate: () -> Unit,
     val onBank: () -> Unit,
+    val backupLine: String,
+    val onBackup: () -> Unit,
     val onWho: () -> Unit,
     val onColours: () -> Unit,
     val onColour: (Colours) -> Unit,
@@ -65,6 +68,7 @@ fun SettingsScreen(lock: Boolean, demo: Boolean, motion: Boolean, looks: Boolean
             if (a.onWeek != null) OpenRow("Your week", "A look back and ahead, about two minutes", a.onWeek)
             OpenRow("Number on your home screen", "See it without opening the app", a.onWidget)
             SwitchRow("Fingerprint lock", "Ask it's you before showing anything", lock, a.onLock)
+            OpenRow("Backup", a.backupLine, a.onBackup)
             OpenRow("Who can see my data", "Everyone, and exactly what they see", a.onWho)
         }
         Group {
@@ -107,7 +111,7 @@ private class Viewer(val who: String, val sees: String, val stop: String?)
 
 /** Built from what the app is doing right now, never fixed text about what it might do. */
 @Composable
-fun WhoScreen(lock: Boolean, looks: Boolean, bank: Boolean, alerts: Boolean, chatGpt: Boolean, chat: Boolean, widget: Boolean, hidden: Boolean) {
+fun WhoScreen(lock: Boolean, looks: Boolean, bank: Boolean, alerts: Boolean, chatGpt: Boolean, chat: Boolean, widget: Boolean, hidden: Boolean, backup: String?) {
     val rows = listOfNotNull(
         Viewer(
             "Your phone",
@@ -120,6 +124,11 @@ fun WhoScreen(lock: Boolean, looks: Boolean, bank: Boolean, alerts: Boolean, cha
             if (hidden) "Nothing about your money. While the lock is on, the widget keeps your number to itself." else "Your daily number, on the widget.",
             if (hidden) null else "To take the widget away, hold it and drag it to Remove.",
         ).takeIf { widget },
+        Viewer(
+            if (backup == Backups.PHONE) "Other apps you give your files to" else (backup ?: "The place where you keep the backup"),
+            "That there is a backup file, how big it is and when it changed. What's in it is scrambled, and only your recovery code opens it.",
+            "Turn it off in Settings, under Backup. That can delete the file too.",
+        ).takeIf { backup != null },
         Viewer("Your bank", "That you signed in with Chrome, as always. The app never contacts your bank and never sees your password.", null),
         Viewer(
             "Chrome",

@@ -50,7 +50,7 @@ fun BankScreen(data: MoneyData, alertsOn: Boolean, a: BankActions) {
             OpenRow("Results of the bank check", "To share by hand. Names, shops and amounts are hidden.", a.onResults)
             OpenRow(
                 if (sure) "Tap again to remove it all" else "Remove everything from my bank",
-                "Off this phone only, your goals too. Your bank keeps its own records.",
+                "Off this phone, your goals too. Your bank keeps its own records, and a backup stays until you delete it.",
             ) { if (sure) a.onForget() else sure = true }
         }
     }

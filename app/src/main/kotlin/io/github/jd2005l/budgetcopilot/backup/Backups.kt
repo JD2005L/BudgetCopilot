@@ -1,0 +1,245 @@
+package io.github.jd2005l.budgetcopilot.backup
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import io.github.jd2005l.budgetcopilot.App
+import io.github.jd2005l.budgetcopilot.Prefs
+import io.github.jd2005l.budgetcopilot.Sealed
+import io.github.jd2005l.budgetcopilot.bank.Money
+import io.github.jd2005l.budgetcopilot.guide.Done
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+
+/** Where the backup is kept and the code that opens it. Encrypted on this phone like everything else. */
+@Serializable
+data class BackupPlace(
+    val code: String = "",
+    /** Null while it is still being set up. */
+    val file: String? = null,
+    /** The app the file is in, such as Drive, and what the file is called there. */
+    val app: String = "",
+    val name: String = "",
+    val saved: Long? = null,
+    /** The last time it couldn't be saved, if that was after the last time it could. */
+    val failed: Long? = null,
+)
+
+/**
+ * The backup: one file, encrypted before it leaves the app, in a place someone picks in Android's own file picker. Google Drive is
+ * one of those places. The app never signs in to Drive and can reach only this one file.
+ */
+class Backups(private val ctx: Context, private val prefs: Prefs, private val money: () -> Money) {
+    private val sealed = Sealed(ctx, "backup", BackupPlace.serializer())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val one = Mutex()
+
+    var place by mutableStateOf(sealed.read())
+        private set
+
+    /** What went wrong the last time a place or a file was picked, in words for the screen. */
+    var trouble by mutableStateOf<String?>(null)
+        private set
+
+    /** A backup that was picked and waits for its code. */
+    var found by mutableStateOf<Found?>(null)
+        private set
+    var working by mutableStateOf(false)
+        private set
+
+    val on get() = place?.file != null
+
+    /** The file there was when the setup was opened, to tell when a new one has been picked. */
+    var before: String? = null
+        private set
+
+    /** A guide starts from the top: what was picked for an earlier one is forgotten. */
+    fun fresh() {
+        before = place?.file
+        found = null
+        trouble = null
+    }
+
+    /** Not saved for three days, although it tried. */
+    fun stale() = place?.run { failed != null && failed - (saved ?: 0) > 3 * 24 * 60 * 60_000L } == true
+
+    class Found(val uri: Uri, val bytes: ByteArray)
+
+    /** The guide has said what went wrong. */
+    fun heard() {
+        trouble = null
+    }
+
+    private fun keep(p: BackupPlace?) {
+        if (p == null) sealed.delete() else sealed.write(p)
+        place = p
+    }
+
+    /** The code for a new backup. It stays the same if the setup is left and picked up again. */
+    fun code(): String = place?.code?.ifEmpty { null } ?: Code.make().also { keep(BackupPlace(it)) }
+
+    /** The picked place gets the first backup, which is then read back and opened, so that "it's on" is known to be true. */
+    fun begin(uri: Uri): Deferred<Done> = scope.async {
+        trying {
+            val r = ctx.contentResolver
+            r.takePersistableUriPermission(uri, BOTH)
+            val old = place?.file?.takeIf { it != uri.toString() }
+            val next = BackupPlace(code(), uri.toString(), appOf(uri), nameOf(uri))
+            withContext(Dispatchers.IO) {
+                write(uri, next.code)
+                open(read(uri), next.code)
+            }
+            keep(next.copy(saved = System.currentTimeMillis()))
+            old?.let { release(Uri.parse(it)) }
+        }
+    }
+
+    /** A picked file that might be a backup. */
+    fun look(uri: Uri): Deferred<Done> = scope.async {
+        trying {
+            val bytes = withContext(Dispatchers.IO) { read(uri) }
+            if (!isBackup(bytes)) throw BadBackup("That file isn't a BudgetCopilot backup. Nothing was changed. Pick another one.")
+            // Allowed to keep it, the new phone goes on with the same file.
+            runCatching { ctx.contentResolver.takePersistableUriPermission(uri, BOTH) }
+            found = Found(uri, bytes)
+        }
+    }
+
+    /** Puts everything from [found] in the place of what is in the app now. */
+    suspend fun restore(code: String): Done {
+        val f = found ?: return Done.Problem("Go back and pick the backup first.")
+        return trying {
+            val b = withContext(Dispatchers.Default) { open(f.bytes, code) }
+            money().change { b.money.upToDate() }
+            prefs.restore(b)
+            val mine = ctx.contentResolver.persistedUriPermissions.any { it.uri == f.uri && it.isWritePermission }
+            keep(BackupPlace(code, f.uri.toString().takeIf { mine }, appOf(f.uri), nameOf(f.uri), b.made))
+            found = null
+        }
+    }
+
+    private suspend fun trying(how: suspend () -> Unit): Done {
+        working = true
+        trouble = null
+        val why = try {
+            one.withLock { how() }
+            null
+        } catch (e: BadBackup) {
+            e.message
+        } catch (e: IOException) {
+            say(e)
+        } catch (e: SecurityException) {
+            say(e)
+        } catch (e: IllegalStateException) {
+            say(e)
+        } catch (e: IllegalArgumentException) {
+            say(e)
+        } catch (e: UnsupportedOperationException) {
+            say(e)
+        } finally {
+            working = false
+        }
+        trouble = why
+        return if (why == null) Done.Next else Done.Problem(why)
+    }
+
+    private fun say(e: Exception): String {
+        Log.w(TAG, "couldn't reach the backup: ${e.javaClass.simpleName}")
+        return "That place didn't answer. Nothing in the app changed. Check your connection and try again, or pick another place."
+    }
+
+    /** Something changed: save it once things have been quiet for a minute. */
+    fun changed() {
+        if (on) later(1)
+    }
+
+    fun later(minutes: Long) = WorkManager.getInstance(ctx).enqueueUniqueWork(
+        "backup", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<SaveBackup>().setInitialDelay(minutes, TimeUnit.MINUTES).build(),
+    )
+
+    /** True when the file is as new as the app. */
+    suspend fun save(): Boolean {
+        val p = place ?: return true
+        val uri = p.file?.let(Uri::parse) ?: return true
+        // Nothing in the app is never worth more than what the file has.
+        if (money().data.isEmpty) return true
+        val well = trying { withContext(Dispatchers.IO) { write(uri, p.code) } } == Done.Next
+        trouble = null
+        // It may have been turned off while this was busy.
+        if (place?.file == p.file) keep(if (well) p.copy(saved = System.currentTimeMillis(), failed = null) else p.copy(failed = System.currentTimeMillis()))
+        return well
+    }
+
+    /** Stops, and with [delete] also removes the file. False when it couldn't be removed. */
+    suspend fun stop(delete: Boolean): Boolean {
+        WorkManager.getInstance(ctx).cancelUniqueWork("backup")
+        val uri = place?.file?.let(Uri::parse)
+        val gone = uri == null || !delete || withContext(Dispatchers.IO) {
+            runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, uri) }.getOrDefault(false)
+        }
+        uri?.let(::release)
+        keep(null)
+        return gone
+    }
+
+    private fun release(uri: Uri) {
+        runCatching { ctx.contentResolver.releasePersistableUriPermission(uri, BOTH) }
+    }
+
+    private fun write(uri: Uri, code: String) {
+        val bytes = seal(Backup(made = System.currentTimeMillis(), money = money().data.copy(draft = null), switches = prefs.switches(), choices = prefs.choices()), code)
+        // "t" empties the file first: a shorter backup would otherwise keep the end of the longer one.
+        (ctx.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("no file")).use { it.write(bytes) }
+    }
+
+    private fun read(uri: Uri): ByteArray = (ctx.contentResolver.openInputStream(uri) ?: throw IOException("no file")).use {
+        val bytes = it.readNBytes(MOST + 1)
+        if (bytes.size > MOST) throw BadBackup("That file isn't a BudgetCopilot backup. Nothing was changed. Pick another one.")
+        bytes
+    }
+
+    private fun nameOf(uri: Uri): String =
+        runCatching { ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull() ?: FILE_NAME
+
+    private fun appOf(uri: Uri): String = when (uri.authority) {
+        "com.google.android.apps.docs.storage" -> "Google Drive"
+        "com.android.providers.downloads.documents", "com.android.externalstorage.documents" -> PHONE
+        else -> runCatching { ctx.packageManager.run { resolveContentProvider(uri.authority!!, 0)!!.applicationInfo.loadLabel(this).toString() } }.getOrDefault("the place you picked")
+    }
+
+    companion object {
+        private const val TAG = "Backups"
+        private const val MOST = 32 * 1024 * 1024
+        private const val BOTH = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        const val FILE_NAME = "BudgetCopilot backup.bcb"
+
+        /** It would be lost along with the phone. */
+        const val PHONE = "this phone"
+    }
+}
+
+/** Saves the backup after a change. When the place doesn't answer it tries again, less and less often. */
+class SaveBackup(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result =
+        if (App.instance.backups.save()) Result.success() else if (runAttemptCount < 8) Result.retry() else Result.failure()
+}

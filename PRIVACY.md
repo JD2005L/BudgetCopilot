@@ -26,7 +26,7 @@ The app listens at `127.0.0.1` while that page is open, so that it can hand its 
 
 Some buttons open a web page in your browser instead. One of them is Scotiabank's own sign-in page, `www.scotiaonline.scotiabank.com`. It opens in Chrome with a small bar from this app underneath. You and Chrome are the ones talking to the bank: the app can't see the page, what you type or your password. When you tap the bar, Chrome also tells the app the address of the page you are on. The app doesn't read it (`BarReceiver` in [`Visit.kt`](app/src/main/kotlin/io/github/jd2005l/budgetcopilot/bank/Visit.kt)). Another is the Canada Revenue Agency's page on `www.canada.ca`, where you can sign in to look up your TFSA room. The app opens it when you press **Open my CRA account** and gets nothing back from it.
 
-The app refuses every other address when it looks for updates (`allowed` in [`GitHub.kt`](app/src/main/kotlin/io/github/jd2005l/budgetcopilot/update/GitHub.kt)), and a build fails if a new address turns up inside it ([`tools/check-apk.sh`](tools/check-apk.sh), [`tools/addresses.txt`](tools/addresses.txt)). A later version will add Google, for an encrypted backup in your own Drive. It will be listed here first.
+The app refuses every other address when it looks for updates (`allowed` in [`GitHub.kt`](app/src/main/kotlin/io/github/jd2005l/budgetcopilot/update/GitHub.kt)), and a build fails if a new address turns up inside it ([`tools/check-apk.sh`](tools/check-apk.sh), [`tools/addresses.txt`](tools/addresses.txt)).
 
 ## Every permission
 
@@ -54,7 +54,9 @@ Your ChatGPT sign-in and your chat are in two more files, encrypted the same way
 
 **The results page** describes how your bank's files and alerts are laid out, so that reading them can be fixed. Names, shops, amounts and account numbers are hidden before it is made. What you type in your own words is shown as you wrote it. You see all of it first, and it goes nowhere unless you press **Share it** and pick where.
 
-Android's own backup is switched off for the app, so none of it is copied to Google. Uninstalling removes it all.
+**The backup** is off until you turn it on. It is one file, in a place you pick in Android's own file picker, such as your Google Drive. The app adds no internet address for it and never signs in to Drive: it hands the file to the app you picked, which sends it on, and it can reach only that one file. Before it leaves the app, the file is encrypted with AES-256 and a key made from your recovery code ([`BackupFile.kt`](app/src/main/kotlin/io/github/jd2005l/budgetcopilot/backup/BackupFile.kt)). Whoever keeps the file can see that it exists, its size and when it changed. It holds your transactions, bills, goals, bank alerts and settings, but not your chat or your ChatGPT sign-in. The code is made on your phone from 120 random bits and is kept there in one more encrypted file. It goes elsewhere only when you save, print or copy it. If you save the code in Google's password manager and the file in Drive, both are in your Google account, so that account's own protection is what keeps them apart from others. **Turn it off and delete the file**, in Settings under Backup, asks that place to delete it.
+
+Android's own backup is switched off for the app, so nothing is copied by that. Uninstalling removes everything from the phone; a backup you turned on stays where you put it.
 
 There is no advertising, tracking or crash reporting. The app keeps no record of amounts, shops or questions in the phone's log.
 

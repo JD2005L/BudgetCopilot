@@ -2,6 +2,7 @@ package io.github.jd2005l.budgetcopilot
 
 import android.Manifest
 import android.app.UiModeManager
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
@@ -96,7 +97,15 @@ import io.github.jd2005l.budgetcopilot.ui.AffordScreen
 import io.github.jd2005l.budgetcopilot.ui.AskActions
 import io.github.jd2005l.budgetcopilot.ui.AskFirst
 import io.github.jd2005l.budgetcopilot.ui.AskScreen
+import io.github.jd2005l.budgetcopilot.ui.BackupScreen
+import io.github.jd2005l.budgetcopilot.ui.line
 import io.github.jd2005l.budgetcopilot.ui.BankActions
+import io.github.jd2005l.budgetcopilot.backup.Backups
+import io.github.jd2005l.budgetcopilot.guide.BACKUP
+import io.github.jd2005l.budgetcopilot.guide.Done
+import io.github.jd2005l.budgetcopilot.guide.RESTORE
+import io.github.jd2005l.budgetcopilot.guide.backupGuide
+import io.github.jd2005l.budgetcopilot.guide.restoreGuide
 import io.github.jd2005l.budgetcopilot.ui.BankCard
 import io.github.jd2005l.budgetcopilot.ui.BankScreen
 import io.github.jd2005l.budgetcopilot.ui.BigButton
@@ -134,6 +143,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -150,6 +160,25 @@ class MainActivity : ComponentActivity() {
     private var afterBank: String? = null
     private var nudgeAnswer: CompletableDeferred<Boolean>? = null
     private val askNudges = registerForActivityResult(ActivityResultContracts.RequestPermission()) { nudgeAnswer?.complete(it) }
+
+    /** Android's file picker. What is picked goes to the backup right away, because the app may lock before anyone is back on the guide. */
+    private var fileAnswer: CompletableDeferred<Deferred<Done>?>? = null
+    private val makeFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> fileAnswer.answer(uri?.let(app.backups::begin)) }
+    private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> fileAnswer.answer(uri?.let(app.backups::look)) }
+
+    private fun CompletableDeferred<Deferred<Done>?>?.answer(a: Deferred<Done>?) {
+        this?.complete(a)
+    }
+
+    private suspend fun askForFile(open: () -> Unit): Done {
+        val answer = CompletableDeferred<Deferred<Done>?>().also { fileAnswer = it }
+        try {
+            open()
+        } catch (_: ActivityNotFoundException) {
+            return Done.Problem("Your phone has no file picker. Nothing changed.")
+        }
+        return (answer.await()?.await() ?: Done.Stay).also { app.backups.heard() }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -242,6 +271,8 @@ class MainActivity : ComponentActivity() {
             running = BANK
         }
         CHATGPT -> chatGptGuide(app.chatGpt)
+        BACKUP -> backupGuide(app.backups) { askForFile { makeFile.launch(Backups.FILE_NAME) } }
+        RESTORE -> restoreGuide(app.backups, { !app.money.data.isEmpty }) { askForFile { pickFile.launch(arrayOf("*/*")) } }
         else -> null
     }
 
@@ -287,7 +318,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), GOALS("Goals"), ASK("Ask") }
-    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Something missing"), AFFORD("Can I afford this?"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal") }
+    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Something missing"), AFFORD("Can I afford this?"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup") }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
@@ -306,6 +337,7 @@ class MainActivity : ComponentActivity() {
         // Going through a guide again starts it from the top.
         fun start(id: String) {
             prefs.openGuide = null
+            if (id == BACKUP || id == RESTORE) app.backups.fresh()
             running = id
         }
         var alertsOn by remember { mutableStateOf(PhoneSetting.alertsAllowed(this)) }
@@ -377,6 +409,15 @@ class MainActivity : ComponentActivity() {
                         prefs.welcomed = true
                         if (!prefs.demo && !money.data.hasEntries) start(BANK)
                     }
+                    if (now.id == BACKUP) {
+                        pages = listOf(Page.SETTINGS, Page.BACKUP)
+                        return@GuideScreen
+                    }
+                    if (now.id == RESTORE) {
+                        pick(Colours.of(prefs.colours))
+                        if (prefs.shade != null) shade(Shade.of(prefs.shade))
+                        updates.scheduleDailyLook()
+                    }
                     if (now.id == GOAL) {
                         pages = emptyList()
                         tab = Tab.GOALS
@@ -402,6 +443,11 @@ class MainActivity : ComponentActivity() {
             left != null && left.first.id != BANK && (left.first.id != NUMBER || figures.outlook != null) && (left.first.id != GOAL || money.data.draft != null) -> HomeAction("Pick up where you left off", "You were partway through ${left.first.name}.", "Go on") { running = left.first.id }
             updates.remind(today) -> HomeAction("An update is ready", "See what's new, then decide.", "Look") { running = UPDATE }
             !prefs.demo && weekIsDue(money.data, today) -> HomeAction("Your week, in two minutes", "How it went and what's coming.", "Look") { start(WEEK) }
+            !prefs.demo && app.backups.place?.failed != null && app.backups.stale() -> HomeAction("Your backup needs a look", "It hasn't been saved for a few days.", "Look") { pages = listOf(Page.SETTINGS, Page.BACKUP) }
+            !prefs.demo && money.data.plan.ready && !app.backups.on && !prefs.backupOffered -> HomeAction("Keep a backup", "If you lose this phone, you'd get everything back.", "Set up") {
+                prefs.backupOffered = true
+                start(BACKUP)
+            }
             prefs.demo -> HomeAction("These numbers are made up", "Look around. Nothing here is real.", "Clear") { prefs.demo = false }
             else -> null
         }
@@ -497,6 +543,8 @@ class MainActivity : ComponentActivity() {
                                 onWeek = if (money.data.plan.ready && money.data.hasEntries) ({ start(WEEK) }) else null,
                                 onWidget = { pages = pages + Page.WIDGET },
                                 onReminders = { pages = pages + Page.REMINDERS },
+                                backupLine = app.backups.line(),
+                                onBackup = { pages = pages + Page.BACKUP },
                                 onWho = { pages = pages + Page.WHO },
                                 onWelcome = {
                                     start(WELCOME)
@@ -504,7 +552,7 @@ class MainActivity : ComponentActivity() {
                                 onSource = { openWeb(this@MainActivity, GitHub.REPOSITORY) },
                             ),
                         )
-                        Page.WHO -> WhoScreen(prefs.lock, prefs.lookForUpdates, !app.money.data.isEmpty, alertsOn, app.chatGpt.signedIn, app.chat.talk.lines.isNotEmpty(), widget, prefs.lock && !prefs.widgetShows)
+                        Page.WHO -> WhoScreen(prefs.lock, prefs.lookForUpdates, !app.money.data.isEmpty, alertsOn, app.chatGpt.signedIn, app.chat.talk.lines.isNotEmpty(), widget, prefs.lock && !prefs.widgetShows, app.backups.place?.app?.takeIf { app.backups.on })
                         Page.BANK -> BankScreen(
                             app.money.data, alertsOn,
                             BankActions({ start(BANK) }, { start(ALERTS) }, { pages = pages + Page.RESULTS }, { pages = pages + Page.ACCOUNTS }, { app.money.forget() }),
@@ -529,6 +577,7 @@ class MainActivity : ComponentActivity() {
                         Page.COLOURS -> ColoursScreen(Colours.of(prefs.colours), Shade.of(prefs.shade), ::pick, ::shade)
                         Page.RESULTS -> ResultsScreen(app.money.data, ::share)
                         Page.CARD -> CardScreen(money, card, today) { pages = pages.dropLast(1) }
+                        Page.BACKUP -> BackupScreen(app.backups, { start(BACKUP) }, { start(RESTORE) }) { !phoneHasLock(this@MainActivity) || confirmItsYou(this@MainActivity, "Show your recovery code") }
                         Page.RENEWS -> SubscriptionsScreen(money.data, figures.found, today, ::openRegular)
                         Page.WIDGET -> WidgetScreen(widgetWords(app.money.data, today, prefs.lock && !prefs.widgetShows), widget, NumberWidget.canAdd(this@MainActivity), prefs.lock, prefs.widgetShows, { NumberWidget.add(this@MainActivity) }) { prefs.widgetShows = it; NumberWidget.refresh(this@MainActivity) }
                         Page.AFFORD -> figures.outlook?.let { AffordScreen(money.data, it, today) { price -> newGoal(price) } }
@@ -536,7 +585,7 @@ class MainActivity : ComponentActivity() {
                         Page.GOAL -> GoalScreen(money, goal, today, { money.change { d -> d.copy(draft = d.goals.find { it.id == goal }) }; start(GOAL) }, { pages = pages.dropLast(1) })
                         Page.REMINDERS -> RemindersScreen(prefs, nudges) { scope.launch { nudges = askForNudges(); if (!nudges) openNudgeSetting() } }
                         null -> when (tab) {
-                            Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, figures.outlook?.takeIf { money.data.plan.ready && money.data.hasEntries }, money.data.goals.isNotEmpty(), NumberActions(money.data.cardsDue(today), ::openCard, ::openRegular, { pages = listOf(Page.AFFORD) }, { tab = Tab.GOALS }), { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true })
+                            Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, figures.outlook?.takeIf { money.data.plan.ready && money.data.hasEntries }, money.data.goals.isNotEmpty(), NumberActions(money.data.cardsDue(today), ::openCard, ::openRegular, { pages = listOf(Page.AFFORD) }, { tab = Tab.GOALS }), { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true }, { start(RESTORE) })
                             Tab.BILLS -> BillsScreen(bank, prefs.demo, { start(NUMBER) }) {
                                 RealBills(money.data, figures, today, ::openRegular, { pages = listOf(Page.MISSING) }, ::openCard) { pages = listOf(Page.RENEWS) }
                             }

@@ -4,6 +4,7 @@ import android.app.Application
 import io.github.jd2005l.budgetcopilot.ai.Chat
 import io.github.jd2005l.budgetcopilot.ai.ChatGpt
 import io.github.jd2005l.budgetcopilot.ai.Reviews
+import io.github.jd2005l.budgetcopilot.backup.Backups
 import io.github.jd2005l.budgetcopilot.bank.Money
 import io.github.jd2005l.budgetcopilot.bank.Morning
 import io.github.jd2005l.budgetcopilot.demo.Demo
@@ -18,7 +19,11 @@ class App : Application() {
     lateinit var updates: Updates
         private set
 
-    val money by lazy { Money(this) { NumberWidget.refresh(this) } }
+    val money: Money by lazy { Money(this) {
+        NumberWidget.refresh(this)
+        backups.changed()
+    } }
+    val backups: Backups by lazy { Backups(this, prefs) { money } }
     private var practice: Pair<LocalDate, Money>? = null
 
     /** Made-up money, new each day so that its dates make sense. */

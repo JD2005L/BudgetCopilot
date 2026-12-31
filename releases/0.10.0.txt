@@ -1,0 +1,8 @@
+You can keep a backup now. If you lose this phone, everything comes back on the next one: transactions, bills, goals, your TFSA and settings.
+It's one scrambled file in a place you choose, such as your own Google Drive. It refreshes itself after every change.
+The app makes a recovery code and helps you save it: in your phone's passwords, on paper, or by copying it. Only that code opens the backup, so keep it safe.
+On a new phone, press I have a backup on the first screen.
+The app checks that the first backup really opens, and tells you if it can't be saved for a few days.
+You can turn it off in Settings, under Backup, and delete the file from there too.
+Your chat and your ChatGPT sign-in are not in the backup.
+No phone permissions or internet addresses were added. The app hands the file to the place you pick, and can reach only that one file.

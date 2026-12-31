@@ -45,7 +45,7 @@ class HomeAction(val title: String, val text: String, val button: String, val on
 fun LocalDate.weekday(): String = dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
 
 @Composable
-fun HomeScreen(demo: Boolean, today: LocalDate, action: HomeAction?, bank: BankCard, number: Outlook?, goals: Boolean, a: NumberActions, onNumber: () -> Unit, onSettings: () -> Unit, onLook: () -> Unit) {
+fun HomeScreen(demo: Boolean, today: LocalDate, action: HomeAction?, bank: BankCard, number: Outlook?, goals: Boolean, a: NumberActions, onNumber: () -> Unit, onSettings: () -> Unit, onLook: () -> Unit, onRestore: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("BudgetCopilot", style = Type.name)
@@ -64,7 +64,7 @@ fun HomeScreen(demo: Boolean, today: LocalDate, action: HomeAction?, bank: BankC
         if (number != null) {
             RealNumber(number, today, goals, a)
         } else {
-            NothingYet(onLook, bank, onNumber)
+            NothingYet(onLook, bank, onNumber, onRestore)
         }
         action?.let { ActionCard(it.title, it.text, it.button, it.onClick) }
     }
@@ -143,7 +143,7 @@ private fun BankLine(b: BankCard) {
 }
 
 @Composable
-private fun NothingYet(onLook: () -> Unit, b: BankCard, onNumber: () -> Unit) {
+private fun NothingYet(onLook: () -> Unit, b: BankCard, onNumber: () -> Unit, onRestore: () -> Unit) {
     val c = Look.colors.main
     BlockCard(c, Modifier.fillMaxWidth(), corner = 32, padding = PaddingValues(24.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -159,6 +159,7 @@ private fun NothingYet(onLook: () -> Unit, b: BankCard, onNumber: () -> Unit) {
             if (b.has) BigButton("Work out my number", onNumber, Modifier.padding(top = 8.dp))
             else BigButton(b.button, b.onImport, Modifier.padding(top = 8.dp))
             if (!b.has) SmallButton("Look around with made-up numbers", onLook, Paint(c.fill, c.on, c.soft))
+            if (!b.has && !b.started) SmallButton("I have a backup", onRestore, Paint(c.fill, c.on, c.soft))
         }
     }
 }

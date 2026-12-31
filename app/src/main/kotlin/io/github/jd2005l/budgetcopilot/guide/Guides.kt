@@ -291,7 +291,7 @@ fun updateGuide(updates: Updates, reviews: Reviews, gpt: ChatGpt, onConnect: () 
 )
 
 @Composable
-private fun activityOf(): Activity = androidx.activity.compose.LocalActivity.current!!
+internal fun activityOf(): Activity = androidx.activity.compose.LocalActivity.current!!
 
 @Composable
 private fun InstallPicture(updates: Updates) {
