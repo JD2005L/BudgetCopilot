@@ -9,9 +9,13 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.github.jd2005l.budgetcopilot.App
@@ -20,6 +24,9 @@ import io.github.jd2005l.budgetcopilot.Sealed
 import io.github.jd2005l.budgetcopilot.bank.Money
 import io.github.jd2005l.budgetcopilot.guide.Done
 import java.io.IOException
+import java.time.Duration
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -111,6 +118,7 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
             }
             keep(next.copy(saved = System.currentTimeMillis()))
             old?.let { release(Uri.parse(it)) }
+            daily(anew = true)
         }
     }
 
@@ -134,6 +142,7 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
             prefs.restore(b)
             val mine = ctx.contentResolver.persistedUriPermissions.any { it.uri == f.uri && it.isWritePermission }
             keep(BackupPlace(code, f.uri.toString().takeIf { mine }, appOf(f.uri), nameOf(f.uri), b.made))
+            daily(anew = true)
             found = null
         }
     }
@@ -173,6 +182,23 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
         if (on) later(1)
     }
 
+    /**
+     * Once a day, at night, also when nothing was imported: it takes in changed settings, and notices when the file is gone from its
+     * place. A plan that is already there stays as it is, except [anew]: another place may wait for something else.
+     */
+    fun daily(anew: Boolean = false) {
+        val work = WorkManager.getInstance(ctx)
+        if (!on) {
+            work.cancelUniqueWork(DAILY)
+            return
+        }
+        val each = PeriodicWorkRequestBuilder<SaveBackup>(1, TimeUnit.DAYS)
+            .setInitialDelay(untilNight(LocalDateTime.now()))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(if (place?.app == PHONE) NetworkType.NOT_REQUIRED else NetworkType.CONNECTED).build())
+            .build()
+        work.enqueueUniquePeriodicWork(DAILY, if (anew) ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE else ExistingPeriodicWorkPolicy.KEEP, each)
+    }
+
     fun later(minutes: Long) = WorkManager.getInstance(ctx).enqueueUniqueWork(
         "backup", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<SaveBackup>().setInitialDelay(minutes, TimeUnit.MINUTES).build(),
     )
@@ -192,7 +218,10 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
 
     /** Stops, and with [delete] also removes the file. False when it couldn't be removed. */
     suspend fun stop(delete: Boolean): Boolean {
-        WorkManager.getInstance(ctx).cancelUniqueWork("backup")
+        WorkManager.getInstance(ctx).run {
+            cancelUniqueWork("backup")
+            cancelUniqueWork(DAILY)
+        }
         val uri = place?.file?.let(Uri::parse)
         val gone = uri == null || !delete || withContext(Dispatchers.IO) {
             runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, uri) }.getOrDefault(false)
@@ -229,6 +258,7 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
 
     companion object {
         private const val TAG = "Backups"
+        private const val DAILY = "daily-backup"
         private const val MOST = 32 * 1024 * 1024
         private const val BOTH = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         const val FILE_NAME = "BudgetCopilot backup.bcb"
@@ -238,7 +268,13 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
     }
 }
 
-/** Saves the backup after a change. When the place doesn't answer it tries again, less and less often. */
+/** From now until the next 3 in the morning. */
+internal fun untilNight(now: LocalDateTime): Duration {
+    val night = now.toLocalDate().atTime(LocalTime.of(3, 0))
+    return Duration.between(now, if (night > now) night else night.plusDays(1))
+}
+
+/** Saves the backup, every day and after a change. When the place doesn't answer it tries again, less and less often. */
 class SaveBackup(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result =
         if (App.instance.backups.save()) Result.success() else if (runAttemptCount < 8) Result.retry() else Result.failure()

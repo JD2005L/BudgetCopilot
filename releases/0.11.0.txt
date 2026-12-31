@@ -1,0 +1,7 @@
+The backup now saves by itself every day, usually at night, as well as after every change. There is nothing to press.
+Already have the backup on? The daily save starts by itself with this update.
+Not on yet? Open Settings, then Backup. The guide helps you put it in your own Google Drive.
+The daily save also picks up changed settings, and notices if the file was moved or deleted. The app tells you if it couldn't save for a few days.
+Settings shows where the backup is kept and when it was last saved.
+Four sets of colors are new or redone, without pink: Fig, Linen, Lavender and Sunset. Fig takes the place of Peony, and Linen the place of Blossom.
+No phone permissions or internet addresses were added.

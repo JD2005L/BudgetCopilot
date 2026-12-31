@@ -46,6 +46,7 @@ class App : Application() {
         Nudges.createChannels(this)
         updates.scheduleDailyLook()
         Morning.plan(this)
+        backups.daily()
     }
 
     companion object {

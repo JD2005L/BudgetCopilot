@@ -6,8 +6,11 @@ import io.github.jd2005l.budgetcopilot.backup.Code
 import io.github.jd2005l.budgetcopilot.backup.isBackup
 import io.github.jd2005l.budgetcopilot.backup.open
 import io.github.jd2005l.budgetcopilot.backup.seal
+import io.github.jd2005l.budgetcopilot.backup.untilNight
 import io.github.jd2005l.budgetcopilot.demo.Demo
+import java.time.Duration
 import java.time.LocalDate
+import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -53,6 +56,12 @@ class BackupTest {
         assertEquals(code, Code.read(" " + Code.show(code).lowercase().replace("-", " ").replace('0', 'o').replace('1', 'l') + "\n"))
         assertNull("one is missing", Code.read(code.drop(1)))
         assertNull(Code.read(""))
+    }
+
+    @Test fun theDailySaveWaitsForTheNight() {
+        assertEquals(Duration.ofHours(7), untilNight(LocalDateTime.of(2026, 12, 31, 20, 0)))
+        assertEquals(Duration.ofHours(1), untilNight(LocalDateTime.of(2026, 3, 2, 2, 0)))
+        assertEquals("never right away", Duration.ofDays(1), untilNight(LocalDateTime.of(2026, 3, 2, 3, 0)))
     }
 
     @Test fun mostTypingMistakesAreNoticed() {

@@ -64,41 +64,41 @@ enum class Colours(val label: String, val day: Palette, val night: Palette, val 
         light = Ground(0xFFF6F6F9, 0xFF15151F, 0xFF4A4A5C, 0xFFDDDDE6, 0xFFE6E9FF, 0xFF2233B8),
         deep = Ground(0xFF0E0E1A, 0xFFF4F4FA, 0xFFB9B9CC, 0xFF34344A, 0xFF2B3478, 0xFFDCE1FF, 0xFF1C1C2E, 0xFF29293F),
     ),
-    PEONY(
-        "Peony", "Raspberry, peach, lilac and candy pink", R.style.Opening_Peony,
-        main = paint(0xFFB3246B, 0xFFFFFFFF, 0xFFFFE3EF), mainNight = 0xFFB3246B,
-        bill = paint(0xFFFFD2BD, 0xFF33121F, 0xFF5A2A2A),
-        income = paint(0xFFDCCBFA, 0xFF2A1438, 0xFF46305C),
-        press = paint(0xFFFF9FC0, 0xFF3A0A20, 0xFF5A1735),
-        light = Ground(0xFFFFF5F8, 0xFF2E1020, 0xFF6B4557, 0xFFF1D9E3, 0xFFFFDFEB, 0xFF9A1B59),
-        deep = Ground(0xFF1A0D14, 0xFFFCF1F6, 0xFFD6B5C5, 0xFF4B2F3D, 0xFF6B2347, 0xFFFFDCEA, 0xFF2B1822, 0xFF3D2230),
+    FIG(
+        "Fig", "Aubergine, champagne, sage and gold", R.style.Opening_Fig,
+        main = paint(0xFF4B2A4F, 0xFFFFFFFF, 0xFFEDE3F0), mainNight = 0xFF573A66,
+        bill = paint(0xFFEFE0C2, 0xFF2A2013, 0xFF504128),
+        income = paint(0xFFC9D8C2, 0xFF18261A, 0xFF33452F),
+        press = paint(0xFFDDB56A, 0xFF291C05, 0xFF46320D),
+        light = Ground(0xFFFAF8F5, 0xFF261A2A, 0xFF5A4F5E, 0xFFE4DED9, 0xFFEAE2EE, 0xFF4B2A4F),
+        deep = Ground(0xFF141016, 0xFFF6F2F7, 0xFFC2B6C6, 0xFF3E3342, 0xFF4F3056, 0xFFF0E4F3, 0xFF221A25, 0xFF322836),
     ),
-    BLOSSOM(
-        "Blossom", "Soft pink, cream, sage and rose", R.style.Opening_Blossom,
-        main = paint(0xFFFFC2D6, 0xFF3B0A21, 0xFF5E2540), mainNight = 0xFFF5AFC7,
-        bill = paint(0xFFFFE9BF, 0xFF33230A, 0xFF574014),
-        income = paint(0xFFCFE8D2, 0xFF13291A, 0xFF2B4A34),
-        press = paint(0xFFA83A66, 0xFFFFFFFF, 0xFFFFE4EE),
-        light = Ground(0xFFFFFAFB, 0xFF3A1626, 0xFF70495A, 0xFFF3DFE6, 0xFFFFE6EE, 0xFF9B2C5A),
-        deep = Ground(0xFF1D1217, 0xFFFDF2F6, 0xFFDABAC7, 0xFF4F3641, 0xFF6A3049, 0xFFFFDDE8, 0xFF2E1E26, 0xFF402B35),
+    LINEN(
+        "Linen", "Warm linen, powder blue, eucalyptus and espresso", R.style.Opening_Linen,
+        main = paint(0xFFEBDABA, 0xFF2C2117, 0xFF554633), mainNight = 0xFFDFCBA6,
+        bill = paint(0xFFC9D6E2, 0xFF17212B, 0xFF374655),
+        income = paint(0xFFC3D8CB, 0xFF14261C, 0xFF314839),
+        press = paint(0xFF5A4334, 0xFFFFFFFF, 0xFFF3E9DF),
+        light = Ground(0xFFFBF9F5, 0xFF2C2117, 0xFF60533F, 0xFFE9E1D3, 0xFFF1E7D3, 0xFF5A4334),
+        deep = Ground(0xFF15120E, 0xFFF8F4EC, 0xFFC9BCA8, 0xFF433A2E, 0xFF54432F, 0xFFF8EAD0, 0xFF241F18, 0xFF352E24),
     ),
     LAVENDER(
-        "Lavender", "Violet, rose, mint and butter", R.style.Opening_Lavender,
-        main = paint(0xFF5A3FA6, 0xFFFFFFFF, 0xFFEBE3FF), mainNight = 0xFF6448B3,
-        bill = paint(0xFFFFCBDD, 0xFF35101F, 0xFF5B2A3D),
-        income = paint(0xFFBDEBD3, 0xFF0F2B1E, 0xFF1F4735),
-        press = paint(0xFFFFDC7C, 0xFF2E2205, 0xFF4E3C0C),
-        light = Ground(0xFFF9F7FE, 0xFF21173A, 0xFF564C70, 0xFFE2DCF1, 0xFFE9E1FF, 0xFF4B3391),
-        deep = Ground(0xFF130F1F, 0xFFF6F2FF, 0xFFC4BADB, 0xFF3D3456, 0xFF43317A, 0xFFE8DFFF, 0xFF211A33, 0xFF312847),
+        "Lavender", "Deep and soft lavender, cream and sage", R.style.Opening_Lavender,
+        main = paint(0xFF5B4A94, 0xFFFFFFFF, 0xFFE9E4FA), mainNight = 0xFF6656A3,
+        bill = paint(0xFFF4E7C3, 0xFF29210E, 0xFF4F4223),
+        income = paint(0xFFC5DDD2, 0xFF12271E, 0xFF2F493D),
+        press = paint(0xFFC9BCEF, 0xFF1E1638, 0xFF3C3160),
+        light = Ground(0xFFF8F7FC, 0xFF1F1933, 0xFF544D69, 0xFFE0DCEC, 0xFFE8E3F8, 0xFF4B3C80),
+        deep = Ground(0xFF12101B, 0xFFF5F3FC, 0xFFC0B9D4, 0xFF3A344F, 0xFF42376F, 0xFFE8E2FC, 0xFF1F1B2D, 0xFF2F2941),
     ),
     SUNSET(
-        "Sunset", "Plum, gold, peach and coral", R.style.Opening_Sunset,
-        main = paint(0xFF7A2453, 0xFFFFFFFF, 0xFFFFE2EC), mainNight = 0xFF872B5D,
+        "Sunset", "Sienna, gold, sand and apricot", R.style.Opening_Sunset,
+        main = paint(0xFF8A3D22, 0xFFFFFFFF, 0xFFFBEBDD), mainNight = 0xFF964529,
         bill = paint(0xFFFFCE63, 0xFF2B1D05, 0xFF4B360B),
-        income = paint(0xFFFFD9C2, 0xFF321709, 0xFF56301C),
-        press = paint(0xFFFF8E6E, 0xFF30100A, 0xFF501E13),
-        light = Ground(0xFFFFF8F3, 0xFF2D1521, 0xFF664A53, 0xFFF0DFD8, 0xFFFFE3DC, 0xFF7A2453),
-        deep = Ground(0xFF1A0E13, 0xFFFDF3EF, 0xFFD6BAB8, 0xFF4A313A, 0xFF602544, 0xFFFFE0E0, 0xFF2A1A21, 0xFF3C2730),
+        income = paint(0xFFEADBC3, 0xFF2B2010, 0xFF4F4029),
+        press = paint(0xFFF7A65A, 0xFF301805, 0xFF4F2C0E),
+        light = Ground(0xFFFBF8F3, 0xFF2B1B12, 0xFF63503F, 0xFFEBE0D3, 0xFFF6E5D2, 0xFF7A3419),
+        deep = Ground(0xFF17100B, 0xFFFAF4EE, 0xFFCFBDAC, 0xFF47382C, 0xFF60301B, 0xFFFCE4D2, 0xFF261B14, 0xFF382A20),
     ),
     LAGOON(
         "Lagoon", "Deep teal, sand, aqua and apricot", R.style.Opening_Lagoon,
@@ -133,7 +133,10 @@ enum class Colours(val label: String, val day: Palette, val night: Palette, val 
         this(label, light.palette(main, bill, income, press), deep.palette(main.copy(fill = Color(mainNight)), bill, income, press), about, opening)
 
     companion object {
-        fun of(saved: String?) = entries.find { it.name == saved } ?: BOLD
+        /** Sets that are gone, and what took their place. A backup may still name one. */
+        private val gone = mapOf("PEONY" to FIG, "BLOSSOM" to LINEN)
+
+        fun of(saved: String?) = entries.find { it.name == saved } ?: gone[saved] ?: BOLD
     }
 }
 

@@ -17,17 +17,17 @@
     <style name="Opening.Bold">
         <item name="android:windowSplashScreenBackground">#2B3FD9</item>
     </style>
-    <style name="Opening.Peony">
-        <item name="android:windowSplashScreenBackground">#B3246B</item>
+    <style name="Opening.Fig">
+        <item name="android:windowSplashScreenBackground">#4B2A4F</item>
     </style>
-    <style name="Opening.Blossom">
-        <item name="android:windowSplashScreenBackground">#A83A66</item>
+    <style name="Opening.Linen">
+        <item name="android:windowSplashScreenBackground">#5A4334</item>
     </style>
     <style name="Opening.Lavender">
-        <item name="android:windowSplashScreenBackground">#5A3FA6</item>
+        <item name="android:windowSplashScreenBackground">#5B4A94</item>
     </style>
     <style name="Opening.Sunset">
-        <item name="android:windowSplashScreenBackground">#7A2453</item>
+        <item name="android:windowSplashScreenBackground">#8A3D22</item>
     </style>
     <style name="Opening.Lagoon">
         <item name="android:windowSplashScreenBackground">#0B6470</item>

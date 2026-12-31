@@ -34,7 +34,7 @@ private fun String.at() = if (this == Backups.PHONE) "on $this" else "in $this"
 fun Backups.line(): String = when {
     !on -> "Off. Keep a copy in case you lose this phone."
     place?.failed != null -> "Not saved lately. Tap to see."
-    else -> "On, ${place!!.app.at()}"
+    else -> "Every day, ${place!!.app.at()}"
 }
 
 /** [confirm] asks for a fingerprint or the phone's PIN before the code is shown. */
@@ -50,7 +50,7 @@ fun BackupScreen(b: Backups, onStart: () -> Unit, onRestore: () -> Unit, confirm
             BlockCard(Look.colors.income, Modifier.fillMaxWidth(), corner = 32) {
                 Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("If you lose this phone, get everything back", style = Type.say, color = Look.colors.income.on)
-                    Text("One scrambled file in a place you choose, such as your Google Drive. Only a code you keep can open it.", style = Type.body, color = Look.colors.income.soft)
+                    Text("One scrambled file in a place you choose, such as your Google Drive. It saves by itself every day. Only a code you keep can open it.", style = Type.body, color = Look.colors.income.soft)
                 }
             }
             said?.let { Text(it, style = Type.strong) }
@@ -64,6 +64,7 @@ fun BackupScreen(b: Backups, onStart: () -> Unit, onRestore: () -> Unit, confirm
             Column(Modifier.padding(6.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (b.working) "Saving" else if (p.failed != null) "It couldn't be saved" else "Your backup is on", style = Type.say, color = paint.on)
                 Text("${p.name}, ${p.app.at()}. " + (p.saved?.let { "Last saved ${it.words()}." } ?: "Not saved yet."), style = Type.body, color = paint.soft)
+                if (p.failed == null) Text("It saves by itself every day, and after every change.", style = Type.body, color = paint.on)
                 if (p.failed != null) Text("${p.app.replaceFirstChar(Char::uppercase)} didn't answer on ${p.failed.words()}. Press Save now to try again. If the file was moved or deleted, keep it somewhere else.", style = Type.body, color = paint.on)
                 else if (p.app == Backups.PHONE) Text("It's on this phone, so it would be lost with it. Keep it somewhere else to be safe.", style = Type.body, color = paint.on)
             }

@@ -104,7 +104,7 @@ fun backupGuide(b: Backups, pickPlace: suspend () -> Done): Guide {
                 "what",
                 Block.IN,
                 { "If you lose this phone, get everything back." },
-                { "One scrambled file, kept where you choose. It refreshes itself after every change." },
+                { "One scrambled file, kept where you choose. It saves by itself every day, and after every change." },
                 { Ticks(listOf("Transactions, balances and bills" to true, "Goals and your TFSA" to true, "Reminders and colors" to true, "Your chat and ChatGPT sign-in" to false)) },
                 { "Next" },
                 notNeeded = { moving },
@@ -156,7 +156,7 @@ fun backupGuide(b: Backups, pickPlace: suspend () -> Done): Guide {
                 { "Your backup is on." },
                 {
                     if (b.place?.app == Backups.PHONE) "It's saved, but on this phone, so it would be lost with it. In Settings, under Backup, you can move it."
-                    else "It's in ${b.place?.app ?: "its place"}, and it was opened once to make sure it works. From now on it takes care of itself."
+                    else "It's in ${b.place?.app ?: "its place"}, and it was opened once to make sure it works. From now on it saves by itself every day. You don't have to do anything."
                 },
                 { BigIcon(Icons.check, Look.colors.income) },
                 { "Done" },

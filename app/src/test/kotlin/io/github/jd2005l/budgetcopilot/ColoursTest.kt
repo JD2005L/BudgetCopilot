@@ -30,6 +30,12 @@ class ColoursTest {
     fun `an unknown set falls back to the first`() {
         assertEquals(Colours.BOLD, Colours.of(null))
         assertEquals(Colours.BOLD, Colours.of("GONE"))
-        assertEquals(Colours.PEONY, Colours.of("PEONY"))
+        assertEquals(Colours.LAVENDER, Colours.of("LAVENDER"))
+    }
+
+    @Test
+    fun `a set that is gone leads to the one that took its place`() {
+        assertEquals(Colours.FIG, Colours.of("PEONY"))
+        assertEquals(Colours.LINEN, Colours.of("BLOSSOM"))
     }
 }
