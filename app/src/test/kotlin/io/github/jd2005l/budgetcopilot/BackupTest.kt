@@ -6,12 +6,17 @@ import io.github.jd2005l.budgetcopilot.backup.BadBackup
 import io.github.jd2005l.budgetcopilot.backup.Had
 import io.github.jd2005l.budgetcopilot.backup.Backup
 import io.github.jd2005l.budgetcopilot.backup.Code
+import io.github.jd2005l.budgetcopilot.backup.brief
+import io.github.jd2005l.budgetcopilot.backup.olderOf
 import io.github.jd2005l.budgetcopilot.backup.isBackup
 import io.github.jd2005l.budgetcopilot.backup.open
 import io.github.jd2005l.budgetcopilot.backup.seal
 import io.github.jd2005l.budgetcopilot.backup.untilNight
 import io.github.jd2005l.budgetcopilot.demo.Demo
 import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.serialization.json.Json
@@ -82,5 +87,22 @@ class BackupTest {
     @Test fun mostTypingMistakesAreNoticed() {
         val wrong = (0..<24).count { at -> Code.read(code.replaceRange(at, at + 1, if (code[at] == '7') "8" else "7")) == null }
         assertTrue("$wrong of 24", wrong >= 18)
+    }
+
+    @Test fun earlierDaysThinOutAsTheyGrowOld() {
+        val zone = ZoneId.of("America/Edmonton")
+        fun at(day: Int, hour: Int = 20) = LocalDate.of(2026, 3, 1).plusDays(day.toLong()).atTime(hour, 0).atZone(zone).toInstant()
+        var file = what.copy(made = at(0).toEpochMilli())
+        for (day in 1..60) for (hour in listOf(9, 20)) {
+            val now = at(day, hour)
+            file = what.copy(made = now.toEpochMilli(), older = olderOf(file, now, zone))
+            val ages = file.older.map { ChronoUnit.DAYS.between(Instant.ofEpochMilli(it.made).atZone(zone).toLocalDate(), at(day).atZone(zone).toLocalDate()) }
+            assertTrue("$day: $ages", ages.size <= 5 && ages.first() == 1L && ages == ages.sorted() && file.older.all { it.older.isEmpty() })
+            if (day > 20) assertTrue("$day: $ages", ages.size == 5 && ages[2] in 4..7 && ages[3] in 8..15 && ages[4] in 16..31)
+        }
+        assertEquals("with them it opens the same", file, open(seal(file, code), code))
+        val back = at(60, 21)
+        assertEquals("going back by mistake can be undone", file.made, olderOf(file, back, zone, also = true).first().made)
+        assertEquals("they don't count as a change", brief(what), brief(file))
     }
 }

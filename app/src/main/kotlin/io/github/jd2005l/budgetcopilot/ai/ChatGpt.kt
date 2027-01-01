@@ -1,5 +1,6 @@
 package io.github.jd2005l.budgetcopilot.ai
 
+import io.github.jd2005l.budgetcopilot.Notes
 import android.app.Activity
 import android.app.Service
 import android.content.Context
@@ -224,6 +225,7 @@ class ChatGpt(private val ctx: Context, private val colours: () -> Colours) {
         }
     } catch (e: IOException) {
         Log.i(TAG, "couldn't ask: ${e.javaClass.simpleName}")
+        Notes.add("couldn't ask ChatGPT", e)
         throw AiProblem("ChatGPT couldn't be reached. Check that you're online, then try again.")
     }
 
@@ -257,6 +259,7 @@ class ChatGpt(private val ctx: Context, private val colours: () -> Colours) {
         if (status == 200) return
         val code = codeIn(c.errorStream?.use { it.readNBytes(MAX_KEYS).decodeToString() }.orEmpty())
         Log.i(TAG, "OpenAI said $status ${code.orEmpty()}")
+        Notes.add("OpenAI said $status ${code.orEmpty().filter { it.isLetter() || it == '_' }.take(40)}")
         throw problem(status, code)
     }
 

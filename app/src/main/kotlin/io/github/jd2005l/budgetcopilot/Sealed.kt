@@ -46,6 +46,7 @@ class Sealed<T>(ctx: Context, private val name: String, private val kind: KSeria
         } catch (e: IOException) {
             // Without room for a copy, the real one still has to be saved.
             Log.w("Sealed", "no copy: ${e.javaClass.simpleName}")
+            Notes.add("no copy of a saved file", e)
         }
         write(what)
     }
@@ -121,6 +122,7 @@ class Sealed<T>(ctx: Context, private val name: String, private val kind: KSeria
 
     private fun unreadable(e: Exception): T? {
         Log.w("Sealed", "a saved file couldn't be opened: ${e.javaClass.simpleName}")
+        Notes.add("the file $name couldn't be opened", e)
         return null
     }
 

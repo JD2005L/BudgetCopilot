@@ -14,6 +14,9 @@ import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit.DAYS
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -34,7 +37,25 @@ data class Backup(
     val talk: Talk? = null,
     /** What was turned on and has to be allowed again on another phone. */
     val had: Set<Had> = emptySet(),
+    /** How things were on a few earlier days, newest first. They have none of their own. */
+    val older: List<Backup> = emptyList(),
 )
+
+/**
+ * The earlier days to keep along with a new backup: yesterday, and about three days, a week, two weeks and more than that ago. [was] is what the
+ * file had. With [also] it stays even when it is from today: the app went back to an earlier day since, and that may have been a mistake.
+ */
+fun olderOf(was: Backup, now: Instant, zone: ZoneId, also: Boolean = false): List<Backup> {
+    fun Backup.day() = Instant.ofEpochMilli(made).atZone(zone).toLocalDate()
+    val today = now.atZone(zone).toLocalDate()
+    return (listOf(was.copy(older = emptyList())).filter { also || it.day() < today } + was.older).filter { it.money != MoneyData() }.sortedByDescending { it.made }.distinctBy { it.day() }
+        .groupBy { b -> DAYS.between(b.day(), today).let { age -> OLD.indexOfFirst { age <= it } } }
+        // The oldest of each group stays, so that it gets to grow old. In the last group the newest is old enough.
+        .map { (group, l) -> if (group == OLD.lastIndex) l.first() else l.last() }
+        .sortedByDescending { it.made }
+}
+
+private val OLD = listOf(0L, 1L, 3L, 7L, 15L, Long.MAX_VALUE)
 
 /** Things only a phone, or a sign-in on it, can give back. */
 @Serializable
@@ -86,7 +107,7 @@ private fun key(code: String, salt: ByteArray) =
 fun isBackup(file: ByteArray) = file.size > MAGIC.size + SALT + IV && file.copyOf(MAGIC.size).contentEquals(MAGIC)
 
 /** The same for the same contents, whenever they were saved. */
-fun brief(what: Backup): String = sha(Json.encodeToString(Backup.serializer(), what.copy(made = 0)).toByteArray()).joinToString("") { "%02x".format(it) }
+fun brief(what: Backup): String = sha(Json.encodeToString(Backup.serializer(), what.copy(made = 0, older = emptyList())).toByteArray()).joinToString("") { "%02x".format(it) }
 
 /** Encrypts with a key only the code can make. AES-GCM also shows whether a single byte was changed since. */
 fun seal(what: Backup, code: String, random: SecureRandom = SecureRandom()): ByteArray {

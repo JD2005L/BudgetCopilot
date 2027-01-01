@@ -19,6 +19,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.github.jd2005l.budgetcopilot.App
+import io.github.jd2005l.budgetcopilot.Notes
 import io.github.jd2005l.budgetcopilot.Prefs
 import io.github.jd2005l.budgetcopilot.Sealed
 import io.github.jd2005l.budgetcopilot.ai.Chat
@@ -26,8 +27,11 @@ import io.github.jd2005l.budgetcopilot.bank.Money
 import io.github.jd2005l.budgetcopilot.guide.Done
 import io.github.jd2005l.budgetcopilot.lock.Lock
 import io.github.jd2005l.budgetcopilot.lock.phoneHasLock
+import java.io.File
 import java.io.IOException
 import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.util.concurrent.TimeUnit
@@ -72,6 +76,9 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val one = Mutex()
 
+    /** What is being written, encrypted like the file itself, until it is known to have arrived. */
+    private val next = File(ctx.filesDir, "backup-next")
+
     var place by mutableStateOf(sealed.read())
         private set
 
@@ -111,6 +118,7 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
     fun fresh() {
         before = place?.file
         found = null
+        inside = null
         trouble = null
     }
 
@@ -118,6 +126,16 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
     fun stale() = place?.run { failed != null && failed - maxOf(saved ?: 0, checked ?: 0) > 3 * 24 * 60 * 60_000L } == true
 
     class Found(val uri: Uri, val bytes: ByteArray)
+
+    /** What [found] turned out to hold, once its code was there. */
+    var inside by mutableStateOf<Backup?>(null)
+        private set
+
+    /** Opens [found] and changes nothing yet. */
+    suspend fun unlock(code: String): Done {
+        val f = found ?: return Done.Problem("Go back and pick the backup first.")
+        return trying { inside = withContext(Dispatchers.Default) { open(f.bytes, code) } }
+    }
 
     /** True when [typed] is the code, or its last group. It is remembered, and then not asked about again. */
     fun prove(typed: String): Boolean {
@@ -166,14 +184,15 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
             // Allowed to keep it, the new phone goes on with the same file.
             runCatching { ctx.contentResolver.takePersistableUriPermission(uri, BOTH) }
             found = Found(uri, bytes)
+            inside = null
         }
     }
 
     /** Puts everything from [found] in the place of what is in the app now. */
-    suspend fun restore(code: String): Done {
+    suspend fun restore(code: String, made: Long? = null): Done {
         val f = found ?: return Done.Problem("Go back and pick the backup first.")
         return trying {
-            val b = withContext(Dispatchers.Default) { open(f.bytes, code) }
+            val b = withContext(Dispatchers.Default) { open(f.bytes, code) }.let { all -> all.older.find { it.made == made } ?: all }
             money().replace(b.money)
             b.talk?.let(chat()::restore)
             // They just showed who they are, with the code.
@@ -184,6 +203,7 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
             keep(BackupPlace(code, f.uri.toString().takeIf { mine }, appOf(f.uri), nameOf(f.uri), b.made, proven = true))
             daily(anew = true)
             found = null
+            inside = null
         }
     }
 
@@ -214,6 +234,7 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
 
     private fun say(e: Exception): String {
         Log.w(TAG, "couldn't reach the backup: ${e.javaClass.simpleName}")
+        Notes.add("couldn't reach the backup", e)
         return "That place didn't answer. Nothing in the app changed. Check your connection and try again, or pick another place."
     }
 
@@ -262,12 +283,20 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
                     return@withContext
                 }
                 keep(p.copy(writing = true))
-                val bytes = seal(all, p.code)
+                // What the file had until now becomes one of the earlier days. If that was cut off, [next] still has it whole.
+                val was = try {
+                    open(read(uri), p.code)
+                } catch (_: BadBackup) {
+                    runCatching { open(next.readBytes(), p.code) }.getOrNull()
+                }
+                val bytes = seal(if (was == null) all else all.copy(older = olderOf(was, Instant.now(), ZoneId.systemDefault(), also = was.made > (p.saved ?: 0))), p.code)
+                next.writeBytes(bytes)
                 write(uri, bytes)
                 if (!opens(uri, p.code)) {
                     write(uri, bytes)
                     if (!opens(uri, p.code)) throw IOException("not whole")
                 }
+                next.delete()
             }
         } == Done.Next
         trouble = null
@@ -287,6 +316,7 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
             runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, uri) }.getOrDefault(false)
         }
         uri?.let(::release)
+        next.delete()
         keep(null)
         prefs.noBackup = true
         return gone

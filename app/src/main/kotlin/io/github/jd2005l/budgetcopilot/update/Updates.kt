@@ -1,5 +1,6 @@
 package io.github.jd2005l.budgetcopilot.update
 
+import io.github.jd2005l.budgetcopilot.Notes
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -88,6 +89,7 @@ class Updates(private val ctx: Context, private val prefs: Prefs) {
             e.message!!
         } catch (e: IOException) {
             Log.i(TAG, "couldn't look: ${e.javaClass.simpleName}")
+            Notes.add("couldn't look for an update", e)
             "Couldn't check just now. It will try again tomorrow."
         } finally {
             looking = false
@@ -136,6 +138,7 @@ class Updates(private val ctx: Context, private val prefs: Prefs) {
             Done.Problem(e.message!!)
         } catch (e: IOException) {
             Log.w(TAG, "update failed: ${e.javaClass.simpleName}")
+            Notes.add("an update failed", e)
             Done.Problem("The download stopped partway. Nothing changed. Try again when you have a good connection.")
         } finally {
             progress = null

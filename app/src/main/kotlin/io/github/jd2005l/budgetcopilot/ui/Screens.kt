@@ -56,6 +56,7 @@ class SettingsActions(
     val backupLine: String,
     val onBackup: () -> Unit,
     val onWho: () -> Unit,
+    val onData: () -> Unit,
     val onColours: () -> Unit,
     val onColour: (Colours) -> Unit,
     val onChatGpt: () -> Unit,
@@ -80,6 +81,7 @@ fun SettingsScreen(lock: Boolean, demo: Boolean, motion: Boolean, looks: Boolean
             SwitchRow("Fingerprint lock", "Ask it's you before showing anything", lock, a.onLock)
             OpenRow("Backup", a.backupLine, a.onBackup)
             OpenRow("Who can see my data", "Exactly who sees what, checked by your own ChatGPT", a.onWho)
+            OpenRow("Your data", "Find something, keep a copy, or delete it all", a.onData)
         }
         Group {
             SwitchRow("Made-up numbers", "Look around without real money showing", demo, a.onDemo)

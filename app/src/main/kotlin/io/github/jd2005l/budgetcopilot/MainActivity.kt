@@ -11,6 +11,8 @@ import io.github.jd2005l.budgetcopilot.bank.PlannedBill
 import io.github.jd2005l.budgetcopilot.bank.lateBills
 import android.Manifest
 import android.app.UiModeManager
+import android.app.ActivityManager
+import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
@@ -211,6 +213,20 @@ import io.github.jd2005l.budgetcopilot.ui.Type
 import io.github.jd2005l.budgetcopilot.ui.WhoScreen
 import io.github.jd2005l.budgetcopilot.ui.WidgetScreen
 import io.github.jd2005l.budgetcopilot.update.GitHub
+import android.net.Uri
+import androidx.activity.result.ActivityResultLauncher
+import androidx.lifecycle.lifecycleScope
+import io.github.jd2005l.budgetcopilot.bank.page
+import io.github.jd2005l.budgetcopilot.bank.sheet
+import io.github.jd2005l.budgetcopilot.ui.DataScreen
+import io.github.jd2005l.budgetcopilot.ui.DataActions
+import io.github.jd2005l.budgetcopilot.ui.FindScreen
+import io.github.jd2005l.budgetcopilot.ui.NotesScreen
+import io.github.jd2005l.budgetcopilot.ui.EraseScreen
+import io.github.jd2005l.budgetcopilot.ui.Erased
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -237,6 +253,41 @@ class MainActivity : ComponentActivity() {
     private var fileAnswer: CompletableDeferred<Deferred<Done>?>? = null
     private val makeFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> fileAnswer.answer(uri?.let(app.backups::begin)) }
     private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> fileAnswer.answer(uri?.let(app.backups::look)) }
+
+    /** How saving a copy went, for the page that asked. */
+    private var kept by mutableStateOf<String?>(null)
+    private val keepPage = registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri -> uri?.let { keep(it) { page(app.money.data, LocalDate.now()) } } }
+    private val keepSheet = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> uri?.let { keep(it) { sheet(app.money.data) } } }
+
+    private fun saveAs(how: ActivityResultLauncher<String>, name: String) {
+        try {
+            how.launch(name)
+        } catch (_: ActivityNotFoundException) {
+            kept = "Your phone has no file picker. Nothing was saved."
+        }
+    }
+
+    private fun keep(to: Uri, what: () -> String) {
+        kept = "Saving"
+        lifecycleScope.launch {
+            kept = try {
+                withContext(Dispatchers.IO) { (contentResolver.openOutputStream(to, "wt") ?: throw IOException()).use { it.write(what().toByteArray()) } }
+                "Saved where you picked. Anyone with the file can read it."
+            } catch (e: IOException) {
+                Notes.add("couldn't save a copy", e)
+                "That place didn't take it. Try again, or pick another place."
+            } catch (e: SecurityException) {
+                Notes.add("couldn't save a copy", e)
+                "That place didn't take it. Try again, or pick another place."
+            }
+        }
+    }
+
+    /** The parts of everything that aren't in the app itself. */
+    private suspend fun eraseOutside(): Erased {
+        val p = app.backups.place?.takeIf { it.file != null }
+        return Erased(p?.let { app.backups.stop(delete = true) }, p?.name.orEmpty(), p?.app.orEmpty(), if (app.chatGpt.signedIn) app.chatGpt.signOut() else null)
+    }
 
     private fun CompletableDeferred<Deferred<Done>?>?.answer(a: Deferred<Done>?) {
         this?.complete(a)
@@ -409,7 +460,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), AFFORD("Afford"), GOALS("Goals"), ASK("Ask") }
-    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), TAPS("Bank alerts"), RESULTS("Bank check"), COLOURS("Colours"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Employer or bill"), BALANCE("Does your bank show this?"), FIT("How it adds up"), TYPE("Is this a bill?"), FLOOR("Your safety floor"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup"), SECOND("Double-check") }
+    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), TAPS("Bank alerts"), RESULTS("Bank check"), COLOURS("Colours"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Employer or bill"), BALANCE("Does your bank show this?"), FIT("How it adds up"), TYPE("Is this a bill?"), FLOOR("Your safety floor"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup"), SECOND("Double-check"), DATA("Your data"), FIND("Find a transaction"), NOTES("Technical notes"), ERASE("Delete everything") }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
@@ -798,6 +849,7 @@ class MainActivity : ComponentActivity() {
                                 backupLine = app.backups.line(),
                                 onBackup = { pages = pages + Page.BACKUP },
                                 onWho = { pages = pages + Page.WHO },
+                                onData = { kept = null; pages = pages + Page.DATA },
                                 onWelcome = {
                                     start(WELCOME)
                                 },
@@ -807,7 +859,7 @@ class MainActivity : ComponentActivity() {
                         Page.WHO -> WhoScreen(app.report, { start(CHATGPT) }, prefs.lock, prefs.lookForUpdates, !app.money.data.isEmpty, alertsOn, app.chatGpt.signedIn, app.second.on, app.chat.talk.lines.isNotEmpty(), widget, prefs.lock && !prefs.widgetShows, app.backups.place?.app?.takeIf { app.backups.on })
                         Page.BANK -> BankScreen(
                             app.money.data, alertsOn, app.money.removed,
-                            BankActions({ start(BANK) }, { start(ALERTS) }, { pages = pages + Page.RESULTS }, { pages = pages + Page.ACCOUNTS }, { app.money.forget() }, { app.money.bringBack() }, { app.money.forgetRemoved() }) { pages = pages + Page.TAPS },
+                            BankActions({ start(BANK) }, { start(ALERTS) }, { pages = pages + Page.RESULTS }, { pages = pages + Page.ACCOUNTS }, { app.money.forget() }, { app.money.bringBack() }, { app.money.forgetRemoved() }, { pages = pages + Page.FIND }) { pages = pages + Page.TAPS },
                         )
                         Page.CHATGPT -> ChatGptScreen(
                             app.chatGpt.saved, app.chat.talk.lines.isNotEmpty(),
@@ -848,6 +900,22 @@ class MainActivity : ComponentActivity() {
                         Page.RENEWS -> SubscriptionsScreen(money.data, figures.found, today, ::openRegular)
                         Page.WIDGET -> WidgetScreen(widgetWords(app.money.data, today, prefs.lock && !prefs.widgetShows), widget, NumberWidget.canAdd(this@MainActivity), prefs.lock, prefs.widgetShows, { NumberWidget.add(this@MainActivity) }) { prefs.widgetShows = it; NumberWidget.refresh(this@MainActivity) }
                         Page.FLOOR -> FloorScreen(money, today)
+                        Page.DATA -> DataScreen(app.money.data.hasEntries, kept, DataActions(
+                            { saveAs(keepPage, "My money ${today}.html") }, { saveAs(keepSheet, "My transactions ${today}.csv") }, { pages = pages + Page.FIND }, { pages = pages + Page.NOTES }, { pages = pages + Page.ERASE },
+                        ))
+                        Page.FIND -> FindScreen(app.money.data)
+                        Page.NOTES -> {
+                            var notes by remember { mutableStateOf(Notes.read()) }
+                            NotesScreen(notes, ::share) { Notes.clear(); notes = Notes.read() }
+                        }
+                        Page.ERASE -> EraseScreen(
+                            app.backups.on, app.chatGpt.signedIn, alertsOn, ::eraseOutside, { start(ALERTS) },
+                            { runCatching { startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) } },
+                        ) {
+                            // So that the widget doesn't go on showing the last number.
+                            app.money.forget()
+                            getSystemService(ActivityManager::class.java).clearApplicationUserData()
+                        }
                         Page.FIT -> figures.outlook?.let { FitScreen(money.data, it, remember(money.data, today) { money.data.toSpare(today) }, today) }
                         Page.ADD -> AddGoalScreen(money.data.goals.any { it.isTfsa }, money.data.goals.any { it.resp != null }) { sort, tfsa -> newGoal(sort = sort, tfsa = tfsa) }
                         Page.GOAL -> GoalScreen(money, goal, today, { money.change { d -> d.copy(draft = d.goals.find { it.id == goal }) }; start(GOAL) }, { pages = pages.dropLast(1) })

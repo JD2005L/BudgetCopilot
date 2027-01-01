@@ -1,0 +1,6 @@
+Find a transaction: search everything you brought in by name, amount or month, and see what it adds up to. It's on the page about your bank, and in Settings under "Your data".
+The backup now keeps a few earlier days too, up to about a month back. Bringing it back asks which day you want. If yours is on already, this starts by itself.
+Keep a copy to read: a page with your balances, pay, bills, goals and transactions, or a list for a spreadsheet. You pick where it goes. It isn't encrypted, and the app says so.
+Delete everything, in one place: the backup, the ChatGPT sign-in and all that's in the app. It tells you what it couldn't delete.
+Technical notes: if something goes wrong, the app writes down what and when, without amounts, names or shops. You can read all of it. It goes nowhere unless you share it.
+Nothing new leaves your phone by itself. No phone permissions or internet addresses were added.

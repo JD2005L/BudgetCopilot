@@ -1,5 +1,6 @@
 package io.github.jd2005l.budgetcopilot.ai
 
+import io.github.jd2005l.budgetcopilot.Notes
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -216,6 +217,7 @@ class Reviews(private val gpt: ChatGpt, /** Keeps the last report: the version i
                 problem = e
             } catch (e: IOException) {
                 Log.i("Review", "couldn't get the source: ${e.javaClass.simpleName}")
+                Notes.add("couldn't get the source", e)
                 problem = AiProblem("The public source couldn't be fetched. Check that you're online, then try again.")
             }
         }

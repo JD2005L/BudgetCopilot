@@ -1,5 +1,6 @@
 package io.github.jd2005l.budgetcopilot.ai
 
+import io.github.jd2005l.budgetcopilot.Notes
 import io.github.jd2005l.budgetcopilot.money.lastWeek
 import io.github.jd2005l.budgetcopilot.bank.notSpending
 import io.github.jd2005l.budgetcopilot.bank.pots
@@ -124,6 +125,7 @@ class Chat(ctx: Context, private val gpt: ChatGpt, private val onChange: () -> U
             file.write(talk)
         } catch (e: IOException) {
             Log.w("Chat", "couldn't keep the chat: ${e.javaClass.simpleName}")
+            Notes.add("couldn't keep the chat", e)
         }
     }
 

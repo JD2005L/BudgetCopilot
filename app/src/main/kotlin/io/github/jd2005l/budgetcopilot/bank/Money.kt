@@ -1,5 +1,6 @@
 package io.github.jd2005l.budgetcopilot.bank
 
+import io.github.jd2005l.budgetcopilot.Notes
 import io.github.jd2005l.budgetcopilot.money.candidates
 import io.github.jd2005l.budgetcopilot.money.next
 import java.time.temporal.ChronoUnit
@@ -816,6 +817,7 @@ class Money private constructor(private val file: Sealed<MoneyData>?, start: Mon
             this?.upToDate()
         } catch (e: RuntimeException) {
             Log.w("Money", "couldn't bring it up to date: ${e.javaClass.simpleName}")
+            Notes.add("couldn't bring saved data up to date", e)
             null
         }
     }

@@ -31,7 +31,9 @@ import io.github.jd2005l.budgetcopilot.backup.printCode
 import io.github.jd2005l.budgetcopilot.ui.Icons
 import io.github.jd2005l.budgetcopilot.ui.Look
 import io.github.jd2005l.budgetcopilot.ui.SmallButton
+import io.github.jd2005l.budgetcopilot.ui.Pick
 import io.github.jd2005l.budgetcopilot.ui.Type
+import io.github.jd2005l.budgetcopilot.ui.words
 import io.github.jd2005l.budgetcopilot.ui.WordField
 import kotlinx.coroutines.launch
 
@@ -210,6 +212,9 @@ fun backupGuide(b: Backups, pickPlace: suspend () -> Done): Guide {
 fun restoreGuide(b: Backups, hasSome: () -> Boolean, pickFile: suspend () -> Done): Guide {
     var typed by mutableStateOf("")
     var back = false
+    /** The day to bring back, once there is a choice. */
+    var which by mutableStateOf<Long?>(null)
+    fun days() = which != null && b.inside != null
     return Guide(
         RESTORE,
         "bringing back your backup",
@@ -234,30 +239,39 @@ fun restoreGuide(b: Backups, hasSome: () -> Boolean, pickFile: suspend () -> Don
             Step(
                 "code",
                 Block.BILL,
-                { "Now your recovery code." },
-                { if (hasSome()) "What's in the app now will be replaced by the backup." else "Big or small letters and the dashes don't matter." },
+                { if (days()) "Which day do you want back?" else "Now your recovery code." },
+                { if (days()) "The newest is right for nearly everyone. Pick an earlier one only if something went wrong after it." else if (hasSome()) "What's in the app now will be replaced by the backup." else "Big or small letters and the dashes don't matter." },
                 {
                     val activity = activityOf()
                     val scope = rememberCoroutineScope()
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (days()) {
+                        val all = b.inside?.let { listOf(it) + it.older }.orEmpty()
+                        Pick(all.map { it.made }, which ?: all.first().made, { it.words() }, { m -> if (m == all.first().made) "The newest" else null }) { which = it }
+                    } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         WordField("Recovery code", typed, "Type or paste it") { typed = it }
                         var none by remember { mutableStateOf(false) }
                         SmallButton("Get it from my passwords", { scope.launch { codeFromPasswords(activity).let { if (it != null) typed = it; none = it == null } } })
                         if (none) Text("Nothing was picked there. You can type or paste the code.", style = Type.strong, color = Look.colors.bill.on)
                     }
                 },
-                { "Bring it back" },
+                { if (b.inside == null) "Open it" else "Bring it back" },
                 act = {
                     val code = Code.read(typed)
                     when {
-                        back -> Done.Next
+                        back && b.found == null -> Done.Next
                         b.found == null -> Done.Problem("Go back one step and pick the backup again.")
                         code == null -> Done.Problem("That isn't the whole code, or one sign is off. It has five groups of five letters and digits.")
-                        else -> b.restore(code).also { back = it == Done.Next }
+                        else -> {
+                            // Opened, and with earlier days in it: the same step then asks which one.
+                            val opened = if (b.inside == null) b.unlock(code) else Done.Next
+                            if (opened != Done.Next) opened
+                            else if (which == null && b.inside?.older?.isNotEmpty() == true) Done.Stay.also { which = b.inside?.made }
+                            else b.restore(code, which).also { back = it == Done.Next }
+                        }
                     }
                 },
                 wordsFirst = true,
-                help = Help("Only this code opens the backup.", "Look in your password manager under BudgetCopilot backup, or for the page you printed. Without the code it can't be opened. Then start fresh with an import: the bank has your transactions."),
+                help = Help("Only this code opens the backup. It keeps how things were on a few earlier days too, and all of them stay in the file.", "Look in your password manager under BudgetCopilot backup, or for the page you printed. Without the code it can't be opened. Then start fresh with an import: the bank has your transactions."),
             ),
             Step(
                 "done",

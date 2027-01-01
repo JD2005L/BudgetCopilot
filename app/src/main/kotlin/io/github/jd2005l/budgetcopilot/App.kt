@@ -58,6 +58,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        Notes.start(this)
         prefs = Prefs(this)
         prefs.tfsaLimits?.let(TfsaLimits::learn)
         updates = Updates(this, prefs)

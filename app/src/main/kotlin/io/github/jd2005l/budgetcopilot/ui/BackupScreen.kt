@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
 
 private val whenSaved = DateTimeFormatter.ofPattern("MMMM d, h:mm a", Locale.ENGLISH)
 
-private fun Long.words() = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).format(whenSaved)
+internal fun Long.words() = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).format(whenSaved)
 
 private fun String.at() = if (this == Backups.PHONE) "on $this" else "in $this"
 

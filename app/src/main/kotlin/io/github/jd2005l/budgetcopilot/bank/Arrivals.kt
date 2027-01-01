@@ -1,5 +1,6 @@
 package io.github.jd2005l.budgetcopilot.bank
 
+import io.github.jd2005l.budgetcopilot.Notes
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -71,8 +72,10 @@ private fun take(ctx: Context, uri: Uri, type: String?, asked: Kind?): Arrived {
         val facts = f.statements.joinToString("; ") { s ->
             "${f.format} read: ${s.entries.size} entries, account ${s.kind ?: "not named"}, balance ${if (s.balance != null) "yes" else "no"}, pending ${s.entries.count { it.pending }}"
         }
+        Notes.add("${f.format} file read, ${f.statements.sumOf { it.entries.size }} transactions, ${f.skipped} lines skipped")
         Arrived(f, null, listOf(head, facts, "skipped lines ${f.skipped}", f.notes.joinToString("; ").ifEmpty { "nothing guessed" }, describe(bytes)).joinToString("\n"))
     } catch (e: UnreadableFile) {
+        Notes.add("a file from the bank wasn't read")
         Arrived(null, "The app can't read that kind of file yet. Its layout is noted, so that can be fixed.", "$head\nNOT READ: ${e.message}\n${describe(bytes)}")
     }
 }
