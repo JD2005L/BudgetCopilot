@@ -41,6 +41,8 @@ data class Regular(
     val knownTo: LocalDate,
     /** It started with the first of [seen]. */
     val fresh: Boolean = false,
+    /** The ones up to this day that never came won't come any more: someone said so. */
+    val skipped: LocalDate? = null,
 ) {
     /** The first pay of a new job is often for a few days only, which says nothing about the next one. */
     private val typical = seen.map { it.amount.size() }.let { a -> if (fresh && a.size > 1 && a[0].value * 10 < a.drop(1).minOf { it.value } * 6) a.drop(1) else a }
@@ -60,10 +62,13 @@ data class Expected(val regular: Regular, val day: LocalDate) {
 }
 
 /** What someone has said about one: not regular after all, or how often it really comes. */
-class Choice(val off: Boolean = false, val rhythm: Rhythm? = null, /** Only what came from this day on counts: it is new, or started again. */ val since: LocalDate? = null)
+class Choice(val off: Boolean = false, val rhythm: Rhythm? = null, /** Only what came from this day on counts: it is new, or started again. */ val since: LocalDate? = null,
+    /** See [Regular.skipped]. */ val skipped: LocalDate? = null, /** Someone looked at it and said it is right. */ val sure: Boolean = false)
 
 private const val LOOK_BACK = 6
 private const val GRACE = 5L
+/** A bill someone said is right isn't let go before they had every chance to say what became of it. */
+private const val SURE = 100L
 private const val LEAST_PAY = 5_000L
 
 private fun Cents.size() = Cents(abs(value))
@@ -140,9 +145,9 @@ fun regulars(pots: List<Pot>, choices: Map<String, Choice> = emptyMap()): List<R
                 val income = key[0] == '+'
                 val rhythm = choice?.rhythm ?: rhythmOf(seen, income) ?: return@mapNotNull null
                 if (seen.isEmpty()) return@mapNotNull null
-                Regular(key, seen.last().name, income, rhythm, seen, pot.knownTo, fresh = choice?.since != null)
+                Regular(key, seen.last().name, income, rhythm, seen, pot.knownTo, fresh = choice?.since != null, skipped = choice?.skipped)
                     // One that stopped coming is let go, later if someone said themselves how often it comes.
-                .takeIf { choice?.off != true && pot.knownTo <= seen.last().date.plusDays(maxOf(rhythm.days * 2L + GRACE, if (choice?.rhythm != null && !income) 75 else 0)) }
+                .takeIf { choice?.off != true && pot.knownTo <= seen.last().date.plusDays(maxOf(rhythm.days * 2L + GRACE, if (income) 0L else if (choice?.sure == true) SURE else if (choice?.rhythm != null) 75L else 0L)) }
             }
     }.sortedBy { it.next() }
 
@@ -175,7 +180,7 @@ internal fun rhythmOf(seen: List<Entry>, income: Boolean): Rhythm? {
 }
 
 /** Every day it could come after the last time, without end. */
-private fun Regular.days(): Sequence<LocalDate> {
+fun Regular.days(): Sequence<LocalDate> {
     val last = seen.last().date
     return when (rhythm) {
         Rhythm.WEEKLY, Rhythm.TWO_WEEKS -> {
@@ -199,9 +204,17 @@ private fun Regular.days(): Sequence<LocalDate> {
     }
 }
 
-/** The ones still to come, through [until]. One that is a few days late is still waited for; after that it is let go. */
-fun Regular.expected(until: LocalDate): List<Expected> =
-    days().dropWhile { it.plusDays(GRACE) <= knownTo }.takeWhile { it <= until }.map { Expected(this, it) }.toList()
+/**
+ * The ones still to come, through [until]. Pay that is a few days late is still waited for; after that it is let go. A bill that
+ * didn't show up may still have to be paid, so the last of those stays, until it comes or someone says it won't.
+ */
+fun Regular.expected(until: LocalDate): List<Expected> {
+    val late = overdue()
+    return days().dropWhile { it.plusDays(GRACE) <= knownTo && it != late }.takeWhile { it <= until }.map { Expected(this, it) }.toList()
+}
+
+/** The day of a bill that should have been here by now, and that nobody has said anything about. */
+fun Regular.overdue(): LocalDate? = if (income) null else days().takeWhile { it.plusDays(GRACE) <= knownTo }.lastOrNull { skipped == null || it > skipped }
 
 fun Regular.next(): LocalDate = days().first { it.plusDays(GRACE) > knownTo }
 

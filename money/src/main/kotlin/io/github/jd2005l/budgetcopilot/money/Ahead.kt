@@ -15,7 +15,7 @@ class CardBill(val name: String, val owed: Cents, val on: LocalDate?)
 enum class What { PAY, BILL, CARD, GOAL }
 
 /** Something on a day of the calendar. [amount] has a minus when it goes out. */
-class Happening(val name: String, val amount: Cents, val what: What)
+class Happening(val name: String, val amount: Cents, val what: What, /** An estimate, because it isn't the same every time. */ val about: Boolean = false)
 
 /** One day of the calendar: what comes and goes, and about what is [left] at the end of it. */
 class AheadDay(val day: LocalDate, val left: Cents, val floor: Cents, val happens: List<Happening>)
@@ -57,7 +57,7 @@ class Ahead(val days: List<AheadDay>, /** What is spent on a usual day. */ val e
  * The days ahead, one by one. It starts from the same money as [outlook], only here a card is paid on its own day and
  * [everyday] is what someone usually spends, not the most they could. What is set aside for goals isn't counted as left.
  */
-fun ahead(pots: List<Pot>, regulars: List<Regular>, savings: List<Saving>, cards: List<CardBill>, everyday: Cents, floor: Floor, today: LocalDate, until: LocalDate): Ahead? {
+fun ahead(pots: List<Pot>, regulars: List<Regular>, savings: List<Saving>, cards: List<CardBill>, everyday: Cents, floor: Floor, today: LocalDate, until: LocalDate, taps: List<Tap> = emptyList()): Ahead? {
     val chequing = pots.filter { it.kind == Kind.CHEQUING }
     if (chequing.isEmpty() || missingBalance(pots) != null) return null
     val knownTo = chequing.minOf { it.knownTo }
@@ -68,14 +68,16 @@ fun ahead(pots: List<Pot>, regulars: List<Regular>, savings: List<Saving>, cards
     val main = mainPay(regulars)
     val months = if (known) emptySet() else paydays(null, today, end).toSet()
 
-    var left = chequing.map { it.balance!! }.total() - savings.map { it.held }.total() - Cents(everyday.value * DAYS.between(first, today))
+    var left = chequing.map { it.balance!! }.total() - savings.map { it.held }.total() -
+        taps.filter { it.day < first }.map { it.amount }.total() - maxOf(Cents(everyday.value * DAYS.between(first, today)), taps.filter { it.day >= first && it.day < today }.map { it.amount }.total())
+    val now = taps.filter { it.day >= today }.map { it.amount }.total()
     val togo = savings.map { it.left.value }.toLongArray()
     var times = 0
     val days = generateSequence(today) { it.plusDays(1) }.takeWhile { it <= end }.map { day ->
         val here = mutableListOf<Happening>()
         val due = all[day].orEmpty()
-        due.filter { it.regular.income }.forEach { here += Happening(it.regular.name, it.amount, What.PAY) }
-        due.filter { !it.regular.income }.forEach { here += Happening(it.regular.name, Cents(-it.amount.value), What.BILL) }
+        due.filter { it.regular.income }.forEach { here += Happening(it.regular.name, it.amount, What.PAY, it.regular.varies) }
+        due.filter { !it.regular.income }.forEach { here += Happening(it.regular.name, Cents(-it.amount.value), What.BILL, it.regular.varies) }
         cards.filter { maxOf(today, it.on ?: today) == day && it.owed > Cents.ZERO }.forEach { here += Happening(it.name, Cents(-it.owed.value), What.CARD) }
         val pays = if (known) due.count { it.regular.key == main?.key } else if (day in months) 1 else 0
         repeat(pays) {
@@ -84,7 +86,7 @@ fun ahead(pots: List<Pot>, regulars: List<Regular>, savings: List<Saving>, cards
             put.filter { it.second }.sumOf { it.first }.let { if (it > 0) here += Happening("Goals", Cents(-it), What.GOAL) }
             put.filter { !it.second }.sumOf { it.first }.let { if (it > 0) here += Happening("Clearing a card", Cents(-it), What.GOAL) }
         }
-        left = left + here.map { it.amount }.total() - everyday
+        left = left + here.map { it.amount }.total() - if (day == today) maxOf(everyday, now) else everyday
         AheadDay(day, left, floor.after(times), here)
     }.toList()
     return Ahead(days, everyday, known)

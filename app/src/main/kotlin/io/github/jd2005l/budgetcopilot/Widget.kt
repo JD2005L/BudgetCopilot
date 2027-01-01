@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import io.github.jd2005l.budgetcopilot.bank.MoneyData
 import io.github.jd2005l.budgetcopilot.bank.figures
+import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.asDollars
 import io.github.jd2005l.budgetcopilot.ui.Colours
 import io.github.jd2005l.budgetcopilot.ui.Palette
@@ -37,7 +38,7 @@ fun widgetWords(data: MoneyData, today: LocalDate, hidden: Boolean): WidgetWords
         o == null -> WidgetWords("BudgetCopilot", "Tap", "to set up your number")
         hidden -> WidgetWords("BudgetCopilot", "Tap", "to see your number")
         o.knownTo < today.minusDays(5) -> WidgetWords("You can spend", o.perDay.asDollars(), "a day, as of ${o.knownTo.format(day)}")
-        else -> WidgetWords("You can spend", o.perDay.asDollars(), "a day" + (o.payday?.day?.takeIf { it > today }?.let { " until " + if (it < today.plusDays(7)) it.near(today) else it.format(short) } ?: ""))
+        else -> WidgetWords("You can spend", o.perDay.asDollars(), if (o.spentToday > Cents.ZERO) "a day, about ${o.leftToday.asDollars()} left today" else "a day" + (o.payday?.day?.takeIf { it > today }?.let { " until " + if (it < today.plusDays(7)) it.near(today) else it.format(short) } ?: ""))
     }
 }
 

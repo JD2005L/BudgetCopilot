@@ -44,7 +44,8 @@ fun BackupScreen(b: Backups, onStart: () -> Unit, onRestore: () -> Unit, confirm
     val scope = rememberCoroutineScope()
     var code by remember { mutableStateOf(false) }
     var said by remember { mutableStateOf<String?>(null) }
-    var sure by remember { mutableStateOf<String?>(null) }
+    var ask by remember { mutableStateOf<Ask?>(null) }
+    Sure(ask) { ask = null }
     val p = b.place
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (p?.file == null) {
@@ -58,7 +59,7 @@ fun BackupScreen(b: Backups, onStart: () -> Unit, onRestore: () -> Unit, confirm
             BigButton("Turn on the backup", onStart)
             Group {
                 OpenRow("I have a backup", "Bring it back on this phone", onRestore)
-                if (b.open) OpenRow(if (sure == "none") "Tap again for no backup" else "I don't want a backup", "The app stops asking about it") { if (sure != "none") sure = "none" else b.refuse() }
+                if (b.open) OpenRow("I don't want a backup", "The app stops asking about it") { ask = Ask("No backup?", "If you lose this phone, everything in this app is gone with it.", "No backup", "Go back", b::refuse) }
             }
             return@Column
         }
@@ -80,13 +81,13 @@ fun BackupScreen(b: Backups, onStart: () -> Unit, onRestore: () -> Unit, confirm
             if (!code) OpenRow("Show my recovery code", "To save it again somewhere") { scope.launch { if (confirm()) code = true } }
             if (!move) OpenRow("Keep it somewhere else", "Pick another place. The code stays the same.", onStart)
             OpenRow("Bring back a backup", "Replaces what's in the app now", onRestore)
-            OpenRow(if (sure == "stop") "Tap again to turn it off" else "Turn it off", "The file stays where it is, and the code still opens it") {
-                if (sure != "stop") sure = "stop" else scope.launch { b.stop(delete = false); said = "The backup is off. The file is still ${p.app.at()}." }
+            OpenRow("Turn it off", "The file stays where it is, and the code still opens it") {
+                ask = Ask("Turn the backup off?", "Nothing new is saved after this. If you lose this phone, you only have what's in the file now.", "Turn it off", "Keep it on") { scope.launch { b.stop(delete = false); said = "The backup is off. The file is still ${p.app.at()}." } }
             }
-            OpenRow(if (sure == "delete") "Tap again to delete it" else "Turn it off and delete the file", "Nothing in the app changes") {
-                if (sure != "delete") sure = "delete" else scope.launch {
+            OpenRow("Turn it off and delete the file", "Nothing in the app changes") {
+                ask = Ask("Delete your backup?", "If you lose this phone after this, everything in this app is gone with it.", "Delete it", "Keep it") { scope.launch {
                     said = if (b.stop(delete = true)) "The backup is off and its file is deleted." else "The backup is off, but ${p.app} didn't let the app delete the file. It's called ${p.name}. Nobody can open it without your code."
-                }
+                } }
             }
         }
     }

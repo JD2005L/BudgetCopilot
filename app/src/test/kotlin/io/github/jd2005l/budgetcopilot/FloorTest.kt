@@ -109,9 +109,9 @@ class FloorTest {
             val a = d.ahead(on)!!
             assertEquals("$on", 53_00, d.figures(on).outlook!!.perDay.value / 100 * 100)
             assertEquals("$on", d.plan, d.settled(on).plan)
-            assertEquals("$on", listOf(Mood.FINE, Mood.FINE), listOf(0L, 300).map { a.outcome(Cents.dollars(it), on).mood })
-            val later = a.best(Cents.dollars(1200))!!
-            assertTrue("$on", later > on && a.outcome(Cents.dollars(1200), on).mood != Mood.FINE && a.outcome(Cents.dollars(1200), later).mood == Mood.FINE)
+            assertEquals("$on", listOf(Mood.FINE, Mood.FINE), listOf(0L, 200).map { a.outcome(Cents.dollars(it), on).mood })
+            val later = a.best(Cents.dollars(450))!!
+            assertTrue("$on", later > on && a.outcome(Cents.dollars(450), on).mood != Mood.FINE && a.outcome(Cents.dollars(450), later).mood == Mood.FINE)
         }
     }
 }

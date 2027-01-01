@@ -1,6 +1,7 @@
 package io.github.jd2005l.budgetcopilot.demo
 
 import io.github.jd2005l.budgetcopilot.bank.Account
+import io.github.jd2005l.budgetcopilot.bank.Alert
 import io.github.jd2005l.budgetcopilot.bank.Goal
 import io.github.jd2005l.budgetcopilot.bank.MoneyData
 import io.github.jd2005l.budgetcopilot.bank.Plan
@@ -21,6 +22,7 @@ import io.github.jd2005l.budgetcopilot.money.Rhythm
 import io.github.jd2005l.budgetcopilot.money.bankKeyOf
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 
 /** A made-up person's money, in the same shape as real money, so that every screen works with it. Every name and amount is invented. */
@@ -53,10 +55,10 @@ object Demo {
             monthly(payday.plusDays(8), INTERNET, 75, 75, 75) + monthly(payday.plusDays(13), RENT, 1150, 1150, 1150) +
             // Nobody has looked at this one yet, so the app asks.
             if (more) monthly(payday.plusDays(10), "LAKESIDE GYM 20417 PREAUTH PMT", 42, 42, 42) else emptyList()
-        val small = listOf(3L to 12L, 8L to 47L, 19L to 23L, 33L to 61L).map { (ago, a) -> entry(today.minusDays(ago), -a, "Corner Market") }
+        val small = listOf(2L to 18L, 4L to 64L, 8L to 47L, 11L to 82L, 15L to 39L, 18L to 76L, 22L to 58L, 25L to 71L, 29L to 44L, 33L to 61L, 37L to 90L, 43L to 52L).map { (ago, a) -> entry(today.minusDays(ago), -a, "Corner Market") }
         val moved = if (more) listOf(entry(today.minusDays(9), -100, "Transfer to TFSA"), entry(today.minusDays(15), -60, "Customer Transfer")) else emptyList()
         val card = monthly(payday.plusDays(16), MUSIC, 12, 12, 12) +
-            listOf(1L to 34L, 5L to 118L, 11L to 72L, 24L to 19L, 40L to 146L).map { (ago, a) -> entry(today.minusDays(ago), -a, "Example Groceries") }
+            listOf(1L to 34L, 5L to 118L, 9L to 56L, 12L to 92L, 17L to 64L, 20L to 105L, 24L to 49L, 27L to 88L, 31L to 97L, 36L to 63L, 40L to 146L).map { (ago, a) -> entry(today.minusDays(ago), -a, "Example Groceries") }
         val day = today.toEpochDay()
         val said = mapOf("+" to JOB to "Northwind Books", "-" to PHONE to "Phone bill", "-" to POWER to "Power", "-" to INTERNET to "Internet", "-" to RENT to "Rent", "-" to MUSIC to "Music").entries
             .associate { (k, name) -> bankKeyOf(Entry(today, Cents(if (k.first == "+") 1 else -1), k.second)) to Said(name = name, sure = day) } + if (more) listOf(
@@ -73,6 +75,8 @@ object Demo {
                 Goal("goal-2", "Sam's birthday", 80_00, payday.plusWeeks(7).toEpochDay(), each = 15_00, kept = 30_00, counted = day, sort = Sort.DAY, into = STAYS, chosen = 0).takeIf { more },
                 Goal("goal-3", "TFSA", 5_000_00, each = 25_00, kept = 125_00, moved = 1_140_00, counted = day, sort = Sort.TFSA,
                     tfsa = Tfsa(6_000_00, today.year, listOf(Put(today.withDayOfYear(1).toEpochDay(), 400_00, within = true)), day - 20, 38_00, since = day - 20, first = day - 90)).takeIf { more }),
+            // A purchase the bank told about, which no download has shown yet.
+            alerts = if (more) listOf(Alert(today.atTime(0, 5).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), "Purchase alert", "A purchase of $18.40 was made at Maple Market on your card.")) else emptyList(),
         ).tfsaCounted(today)
         // More in the account is never less a day, so the smallest amount that gives $53 can be searched for.
         fun find(step: Long): Long {

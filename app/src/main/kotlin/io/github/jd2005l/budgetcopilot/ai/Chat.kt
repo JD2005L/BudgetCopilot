@@ -1,5 +1,9 @@
 package io.github.jd2005l.budgetcopilot.ai
 
+import io.github.jd2005l.budgetcopilot.money.lastWeek
+import io.github.jd2005l.budgetcopilot.bank.notSpending
+import io.github.jd2005l.budgetcopilot.bank.pots
+import io.github.jd2005l.budgetcopilot.bank.usual
 import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -57,7 +61,7 @@ val HOW_TO_ANSWER = """
 
 fun moneyFacts(data: MoneyData, today: LocalDate): String {
     val f = data.figures(today)
-    val number = f.outlook?.takeIf { data.plan.ready }?.let { numberFacts(it, data.counted(f.found), data.floor()) }
+    val number = f.outlook?.takeIf { data.plan.ready }?.let { numberFacts(it, data.counted(f.found), data.floor(), data.usual(f.found), lastWeek(data.pots(), data.counted(f.found), data.notSpending())) }
     return listOfNotNull(accountFacts(data, today), number, planFacts(data, f.outlook), goalFacts(data, today)).joinToString("\n")
 }
 

@@ -179,7 +179,8 @@ fun ChatGptScreen(s: SignIn, hasChat: Boolean, a: ChatGptActions) {
     val scope = rememberCoroutineScope()
     var note by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(false) }
-    var sure by remember { mutableStateOf(false) }
+    var ask by remember { mutableStateOf<Ask?>(null) }
+    Sure(ask) { ask = null }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         note?.let { BlockCard(Look.colors.bill, Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) { Text(it, style = Type.body, color = Look.colors.bill.on) } }
         if (s.refresh != null) {
@@ -205,12 +206,11 @@ fun ChatGptScreen(s: SignIn, hasChat: Boolean, a: ChatGptActions) {
             if (s.clientId != null) Group { OpenRow("Use a different account", s.email?.let { "Last time it was $it" }, a.onOther) }
         }
         if (hasChat) Group {
-            OpenRow(if (sure) "Tap again to clear it" else "Clear my chat", "It is only kept on this phone") {
-                if (sure) {
+            OpenRow("Clear my chat", "It is only kept on this phone") {
+                ask = Ask("Clear your chat?", "It can't be brought back. Your money and goals stay as they are.", "Clear it", "Keep it") {
                     a.onForgetChat()
-                    sure = false
                     note = "Your chat is cleared."
-                } else sure = true
+                }
             }
         }
     }

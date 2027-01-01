@@ -1,5 +1,7 @@
 package io.github.jd2005l.budgetcopilot.ui
 
+import io.github.jd2005l.budgetcopilot.money.nearestDollars
+import io.github.jd2005l.budgetcopilot.bank.usual
 import io.github.jd2005l.budgetcopilot.bank.STAYS
 import io.github.jd2005l.budgetcopilot.bank.free
 import io.github.jd2005l.budgetcopilot.bank.goalsIn
@@ -299,6 +301,7 @@ fun GoalEffect(data: MoneyData, draft: Goal, today: LocalDate) {
     val pay = remember(data.accounts, data.plan) { data.goalPay(today) }
     val lines = remember(data, draft) {
         val before = data.figures(today).outlook?.takeIf { data.plan.ready }
+        val usual = data.usual(data.figures(today).found)
         val after = data.copy(draft = draft).withDraft(today).figures(today).outlook
         listOfNotNull(
             if (draft.target == 0L) null else doneBy(Cents(maxOf(0, draft.target - draft.saved)), Cents(draft.each), pay, today)?.let {
@@ -309,6 +312,7 @@ fun GoalEffect(data: MoneyData, draft: Goal, today: LocalDate) {
             else if (after.isShort && !before.isShort) "That's more than your bills leave room for. Try less."
             else if (after.perDay.asDollars() == before.perDay.asDollars()) "Your number stays at ${before.perDay.asDollars()} a day for now."
             else "Your number goes from ${before.perDay.asDollars()} to ${after.perDay.asDollars()} a day.",
+            if (before != null && after != null && usual != null && !after.isShort && after.perDay < usual && after.perDay < before.perDay) "You usually spend about ${usual.nearestDollars()} a day." else null,
         )
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { lines.forEach { Text(it, style = Type.strong, color = paint.on) } }

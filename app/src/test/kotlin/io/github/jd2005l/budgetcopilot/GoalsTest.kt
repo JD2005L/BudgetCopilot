@@ -95,7 +95,7 @@ class GoalsTest {
         // The phone bill is the day before payday.
         val before = payday.minusDays(3)
         var d = data
-        val given = generateSequence(before) { it.plusDays(1) }.takeWhile { it < payday.plusDays(30) }.mapNotNull { day ->
+        val given = generateSequence(before) { it.plusDays(1) }.takeWhile { it < payday.plusDays(40) }.mapNotNull { day ->
             reminder(d, day, all)?.also { r ->
                 d = d.reminded(r, day)
                 assertNull(reminder(d, day, all))
@@ -103,7 +103,7 @@ class GoalsTest {
         }.toList()
         assertEquals(before to About.BILL, given.first())
         assertTrue(payday to About.PAYDAY in given)
-        assertEquals("stops asking", 3, given.count { it.second == About.NEWER })
+        assertEquals("less often after three, and it doesn't stop", 4, given.count { it.second == About.NEWER })
         assertEquals(given.size, d.told.size)
         assertNull(reminder(data, before, setOf(About.NEWER)))
         assertNull(reminder(MoneyData(), today, all))

@@ -43,10 +43,28 @@ fun MoneyData.floorIs(cents: Long, today: LocalDate) = copy(
 /** What is spent on a usual day, or three quarters of the number while that isn't known. */
 private fun MoneyData.everyday(counted: List<Regular>, most: Cents): Cents = usualDay(pots(), counted, notSpending())?.let { maxOf(Cents.ZERO, it) } ?: Cents(most.value * 3 / 4)
 
+/** What someone usually spends a day besides bills, on debit and cards together. Null while too little is known. */
+fun MoneyData.usual(found: List<Regular>): Cents? = usualDay(pots(), counted(found), notSpending())?.takeIf { it > Cents.ZERO }
+
+/** What a payday has over after bills, usual spending and what goals take already. Null while usual spending isn't known. */
+fun MoneyData.overEachPayday(today: LocalDate): Cents? {
+    val found = figures(today).found
+    val counted = counted(found)
+    val pay = mainPay(counted) ?: return null
+    val usual = usual(found) ?: return null
+    return Cents(over(counted, usual) / pay.rhythm.perYear - goals.filter { !rests(it) && it.left(today) > 0 }.sumOf { it.each } - accounts.filter { it.plans }.sumOf { it.each } - plan.floorStep)
+}
+
+private fun over(counted: List<Regular>, usual: Cents) = counted.filter { it.income }.map { it.aYear() }.total().value - counted.filter { !it.income }.map { it.aYear() }.total().value - usual.value * 365
+
+/** An easy start for something without a date: a little of each pay, and less when usual spending doesn't leave that. */
+fun MoneyData.easy(left: Cents, today: LocalDate): Cents =
+    easyAmount(left, goalPay(today)).let { e -> overEachPayday(today)?.let { minOf(e, maxOf(Cents.dollars(5), Cents(Math.floorDiv(it.value / 2, 5_00L) * 5_00))) } ?: e }.let { minOf(it, left) }
+
 /** Paydays make it grow, and a tight time takes some of it. What was in the app before there was a floor counts as its start. */
 internal fun MoneyData.withFloor(today: LocalDate): MoneyData {
     if (!plan.ready) return this
-    val f = figures(today)
+    val f = figures(today, alerts = false)
     val o = f.outlook ?: return this
     val counted = counted(f.found)
     val pay = mainPay(counted)
@@ -76,17 +94,18 @@ private fun MoneyData.floorStep(counted: List<Regular>, pay: Regular?, usual: Ce
     val left = plan.floorTo - plan.cushion
     if (left <= 0 || pay == null || cardFirst) return 0
     val times = pay.rhythm.perYear
-    val over = counted.filter { it.income }.map { it.aYear() }.total().value - counted.filter { !it.income }.map { it.aYear() }.total().value - usual.value * 365
+    val over = over(counted, usual)
     val goals = goals.filter { !rests(it) && it.left(today) > 0 }.sumOf { it.each }
     val most = minOf(left, if (usualDay(pots(), counted, notSpending()) == null) easyAmount(Cents(left), pay).value else (over / times - goals) / 2)
-    fun number(step: Long) = copy(plan = plan.copy(floorStep = step)).figures(today).outlook!!.most
+    fun number(step: Long) = copy(plan = plan.copy(floorStep = step)).figures(today, alerts = false).outlook!!.most
     val without = number(0)
     return generateSequence(most / STEP * STEP) { it / 2 / STEP * STEP }.takeWhile { it > 0 }.find { number(it) >= minOf(without, usual) } ?: 0
 }
 
 /** The days ahead with everything on them: this month and the two after it. */
-fun MoneyData.ahead(today: LocalDate): Ahead? {
-    val f = figures(today)
+fun MoneyData.ahead(today: LocalDate): Ahead? = figures(today).let { withPayments().aheadOf(it, today) }
+
+private fun MoneyData.aheadOf(f: Figures, today: LocalDate): Ahead? {
     val most = f.outlook?.most ?: return null
     val counted = counted(f.found)
     val cards = accounts.filter { it.kind == Kind.CARD && it.balance != null && (it.linked || !plan.ready) }.map { a ->
@@ -95,5 +114,5 @@ fun MoneyData.ahead(today: LocalDate): Ahead? {
         val on = due?.let { if (it.paid == null) it.on else a.dueDay!!.let { d -> it.on.withDayOfMonth(1).plusMonths(1).let { m -> m.withDayOfMonth(minOf(d, m.lengthOfMonth())) } } }
         CardBill(a.called, Cents(maxOf(0, Math.abs(a.balance!!) - (a.carried ?: 0))), on)
     }
-    return ahead(pots(), counted, savings(today), cards, everyday(counted, most), floor(), today, today.withDayOfMonth(1).plusMonths(3).plusDays(6))
+    return ahead(pots(), counted, savings(today), cards, everyday(counted, most), floor(), today, today.withDayOfMonth(1).plusMonths(3).plusDays(6), f.outlook.taps)
 }

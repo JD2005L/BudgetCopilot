@@ -1,5 +1,6 @@
 package io.github.jd2005l.budgetcopilot.guide
 
+import io.github.jd2005l.budgetcopilot.bank.usual
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
@@ -141,7 +142,7 @@ fun clearGuide(money: Money, id: String?): Guide? {
                 "speed",
                 Block.BILL,
                 { "Let's clear the ${owed.asDollars()} on ${a.called}." },
-                { if ((speeds ?: work()).isEmpty()) "There isn't room for more than your bills right now. Keep paying at least the card's minimum, and try this again after payday." else "Set aside by itself, before your number is worked out. Pick a speed." },
+                { if ((speeds ?: work()).isEmpty()) "There isn't room for more than your bills right now. Keep paying at least the card's minimum, and try this again after payday." else "Set aside by itself, before your number is worked out. Pick a speed." + (money.data.usual(money.data.figures(today).found)?.let { " You usually spend about ${it.nearestDollars()} a day." } ?: "") },
                 {
                     val all = speeds ?: work()
                     if (all.isEmpty()) BigIcon(Icons.bills, Look.colors.bill)

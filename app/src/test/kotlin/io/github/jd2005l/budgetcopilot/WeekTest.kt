@@ -69,7 +69,8 @@ class WeekTest {
     @Test fun theWidgetNeverShowsMoreThanItShould() {
         val w = widgetWords(data, today, hidden = false)
         assertEquals("$53", w.big)
-        assertTrue(w.under, w.under.startsWith("a day until "))
+        assertTrue(w.under, Regex("a day, about \\$\\d+ left today").matches(w.under))
+        assertTrue(widgetWords(data.copy(alerts = emptyList()), today, hidden = false).under.startsWith("a day until "))
         assertFalse('$' in widgetWords(data, today, hidden = true).toString())
         assertFalse('$' in widgetWords(MoneyData(), today, hidden = false).toString())
         assertTrue("old numbers say so", "as of March 4" in widgetWords(data, today.plusDays(8), hidden = false).under)

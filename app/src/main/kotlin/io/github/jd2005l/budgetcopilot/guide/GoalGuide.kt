@@ -17,7 +17,7 @@ import io.github.jd2005l.budgetcopilot.bank.knownDay
 import io.github.jd2005l.budgetcopilot.bank.withDraft
 import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.asDollars
-import io.github.jd2005l.budgetcopilot.money.easyAmount
+import io.github.jd2005l.budgetcopilot.bank.easy
 import io.github.jd2005l.budgetcopilot.money.eachPayday
 import io.github.jd2005l.budgetcopilot.ui.AmountField
 import io.github.jd2005l.budgetcopilot.ui.GoalEffect
@@ -53,7 +53,7 @@ fun goalGuide(money: Money): Guide {
     fun propose() = set { g ->
         val pay = money.data.goalPay(today())
         val by = g.by
-        g.copy(each = (if (by == null) easyAmount(Cents(g.left(today())), pay) else eachPayday(Cents(g.left(today())), pay, today(), LocalDate.ofEpochDay(by))).value)
+        g.copy(each = (if (by == null) money.data.easy(Cents(g.left(today())), today()) else eachPayday(Cents(g.left(today())), pay, today(), LocalDate.ofEpochDay(by))).value)
     }
     fun needed() = draft().let { g -> g.by?.let { eachPayday(Cents(g.left(today())), money.data.goalPay(today()), today(), LocalDate.ofEpochDay(it)).value } }
     val typed = mutableMapOf<String, String>()

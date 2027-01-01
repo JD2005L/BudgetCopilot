@@ -21,7 +21,7 @@ import io.github.jd2005l.budgetcopilot.bank.withDraft
 import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.Fund
 import io.github.jd2005l.budgetcopilot.money.asDollars
-import io.github.jd2005l.budgetcopilot.money.easyAmount
+import io.github.jd2005l.budgetcopilot.bank.easy
 import io.github.jd2005l.budgetcopilot.ui.AmountField
 import io.github.jd2005l.budgetcopilot.ui.GoalEffect
 import io.github.jd2005l.budgetcopilot.ui.WordField
@@ -54,7 +54,7 @@ internal fun respGuide(money: Money): Guide {
         g.copy(tfsa = tfsa().copy(year = year, puts = listOf(Put(LocalDate.of(year, 1, 1).toEpochDay(), put, within = true)).filter { put > 0 } + found?.took.orEmpty(), since = today.toEpochDay()))
     }
     fun propose() {
-        if (!changing) set { g -> g.copy(each = easyAmount(Cents(minOf(g.left(today), g.grant(today)?.put?.value?.takeIf { it > 0 } ?: Long.MAX_VALUE)), money.data.goalPay(today)).value) }
+        if (!changing) set { g -> g.copy(each = money.data.easy(Cents(minOf(g.left(today), g.grant(today)?.put?.value?.takeIf { it > 0 } ?: Long.MAX_VALUE)), today).value) }
         typed["each"] = if (draft().each == 0L) "" else plain(draft().each)
     }
     return Guide(

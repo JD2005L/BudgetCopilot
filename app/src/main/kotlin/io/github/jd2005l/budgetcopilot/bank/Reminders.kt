@@ -28,9 +28,11 @@ private const val STALE = 5L
 private const val TRIES = 3
 private val WORTH_IT = Cents.dollars(50)
 
+private const val LATER = 14L
+
 /**
  * The one reminder worth giving today, if there is one. Never two on a day, never the same one twice,
- * and after three about newer transactions with no answer it stops asking.
+ * and after three about newer transactions with no answer it asks less often.
  */
 fun reminder(data: MoneyData, today: LocalDate, wanted: Set<About>): Reminder? {
     if (!data.plan.ready || !data.hasEntries) return null
@@ -55,7 +57,7 @@ fun reminder(data: MoneyData, today: LocalDate, wanted: Set<About>): Reminder? {
     }?.let { Reminder(About.BILL, "bill ${it.regular.key} ${it.day}", !o.isShort) }
     val asked = data.told.filter { it.key.startsWith("newer") && it.value > o.knownTo.toEpochDay() }.values
     val newer = Reminder(About.NEWER, "newer $today").takeIf {
-        now - o.knownTo.toEpochDay() > STALE && asked.size < TRIES && asked.all { now - it > STALE }
+        now - o.knownTo.toEpochDay() > STALE && asked.all { now - it > if (asked.size < TRIES) STALE else LATER }
     }
     return listOfNotNull(card, pay, unused, event, room, bill, week, newer).firstOrNull { it.about in wanted }
 }

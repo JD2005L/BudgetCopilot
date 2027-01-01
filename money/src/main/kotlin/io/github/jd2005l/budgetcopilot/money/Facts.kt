@@ -51,9 +51,12 @@ fun facts(accounts: List<AccountFacts>, today: LocalDate): String = buildString 
 }
 
 /** The daily amount and the estimates under it, the way the screens show them. */
-fun numberFacts(o: Outlook, regulars: List<Regular>, floor: Floor? = null): String = buildString {
+fun numberFacts(o: Outlook, regulars: List<Regular>, floor: Floor? = null, usual: Cents? = null, week: Week? = null): String = buildString {
     appendLine("Safe to spend: ${o.perDay.asExact()} a day" + (o.payday?.let { " until pay expected ${it.day}" } ?: " for a month") + ", ${o.total.asExact()} in total. Worked out by the app from chequing, less what counts on cards, bills to come and a safety floor.")
     if (floor != null && floor.now > Cents.ZERO) appendLine("The safety floor is ${floor.now.asExact()} now: money in chequing that is treated as zero." + if (floor.step > Cents.ZERO) " About ${floor.step.asExact()} is added each payday until it is ${floor.most.asExact()}." else "")
+    if (o.taps.isNotEmpty()) appendLine("Bank alerts since the last download, not confirmed yet and already off that: ${o.taps.map { it.amount }.total().asExact()}, of which ${o.spentToday.asExact()} today.")
+    if (usual != null) appendLine("Usual spending besides bills, from the last weeks and every account: about ${usual.asExact()} a day." + if (usual > o.perDay) " That is more than the daily amount." else "")
+    if (week != null) appendLine("Spent besides bills in the seven days to ${week.to}: ${week.spent.asExact()}" + (week.before?.let { ", and ${it.asExact()} in the seven before." } ?: "."))
     if (o.isShort) appendLine("Short by about ${o.short.asExact()} by ${o.shortBy}.")
     if (o.saved > Cents.ZERO) appendLine("${o.saved.asExact()} in chequing is set aside for goals and already left out of that.")
     if (o.heldFor != null) appendLine("${o.held.asExact()} is held back for ${withoutNumbers(o.heldFor.regular.name)} on ${o.heldFor.day}.")

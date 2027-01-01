@@ -1,5 +1,9 @@
 package io.github.jd2005l.budgetcopilot
 
+import io.github.jd2005l.budgetcopilot.ui.StuckActions
+import io.github.jd2005l.budgetcopilot.ui.StuckScreen
+import io.github.jd2005l.budgetcopilot.money.overdue
+import io.github.jd2005l.budgetcopilot.bank.lateBills
 import android.Manifest
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
@@ -23,6 +27,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
@@ -50,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.Role
@@ -72,6 +78,7 @@ import io.github.jd2005l.budgetcopilot.bank.Tfsa
 import io.github.jd2005l.budgetcopilot.bank.CardDue
 import io.github.jd2005l.budgetcopilot.bank.behind
 import io.github.jd2005l.budgetcopilot.bank.cardsDue
+import io.github.jd2005l.budgetcopilot.bank.usual
 import io.github.jd2005l.budgetcopilot.bank.fund
 import io.github.jd2005l.budgetcopilot.bank.Resp
 import io.github.jd2005l.budgetcopilot.bank.uncounted
@@ -153,6 +160,7 @@ import io.github.jd2005l.budgetcopilot.guide.RESTORE
 import io.github.jd2005l.budgetcopilot.guide.backupGuide
 import io.github.jd2005l.budgetcopilot.guide.restoreGuide
 import io.github.jd2005l.budgetcopilot.ui.BankCard
+import io.github.jd2005l.budgetcopilot.ui.AlertsScreen
 import io.github.jd2005l.budgetcopilot.ui.BankScreen
 import io.github.jd2005l.budgetcopilot.ui.BigButton
 import io.github.jd2005l.budgetcopilot.ui.BillsScreen
@@ -380,7 +388,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), AFFORD("Afford"), GOALS("Goals"), ASK("Ask") }
-    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Employer or bill"), FLOOR("Your safety floor"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup"), SECOND("Double-check") }
+    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), TAPS("Bank alerts"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Employer or bill"), FLOOR("Your safety floor"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup"), SECOND("Double-check") }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
@@ -430,7 +438,7 @@ class MainActivity : ComponentActivity() {
                 if (updates.ready == null) updateLine = updates.look()
                 if (updates.ready != null) running = UPDATE else pages = listOf(Page.SETTINGS)
             }
-            if (open == Nudges.OPEN_BANK) pages = listOf(Page.BANK)
+            if (open == Nudges.OPEN_BANK) pages = listOf(Page.TAPS)
             if (open in listOf(Nudges.OPEN_BILLS, Nudges.OPEN_IMPORT, Nudges.OPEN_RENEWS, Nudges.OPEN_WEEK, Nudges.OPEN_GOALS)) {
                 prefs.demo = false
                 pages = emptyList()
@@ -523,7 +531,21 @@ class MainActivity : ComponentActivity() {
             return
         }
 
+        if (app.money.stuck && !prefs.demo) {
+            val copy = remember { app.money.copy() }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 18.dp, vertical = 12.dp)) {
+                StuckScreen(copy?.first, today, if (updates.looking) "Checking" else updateLine, StuckActions(
+                    onCopy = { copy?.let { app.money.replace(it.second) } },
+                    onBackup = { start(RESTORE) },
+                    onUpdate = { if (!updates.looking) scope.launch { updateLine = updates.look(); if (updates.ready != null) running = UPDATE } },
+                    onEmpty = { app.money.replace(MoneyData()) },
+                ))
+            }
+            return
+        }
+
         val figures = remember(money.data, today) { money.data.figures(today) }
+        val usual = remember(money.data, today) { money.data.usual(figures.found) }
         val spare = remember(money.data, today) { if (offeredLately(money.data.offered, SPARE, today) || (figures.outlook?.knownTo ?: today) < today.minusDays(5)) Cents.ZERO else money.data.toSpare(today) }
         fun offer(what: String) = money.change { it.copy(offered = it.offered + (what to today.toEpochDay())) }
         val left = GuidePlace.read(prefs.openGuide)?.let { place -> guide(place.guide)?.let { it to place } }
@@ -540,6 +562,7 @@ class MainActivity : ComponentActivity() {
         val payer = remember(money.data, today) { if (money.data.plan.ready) money.data.payers(today).firstOrNull() else null }
         val unseen = remember(money.data, today) { if (money.data.plan.ready) money.data.unseen(today) else emptyList() }
         val late = remember(money.data, today) { if (money.data.plan.ready) money.data.latePay(today) else null }
+        val lateBill = remember(money.data, today) { if (money.data.plan.ready) money.data.lateBills(today).let { l -> l.find { !offeredLately(money.data.offered, LATE_BILL + it.key, today, 7) } } else null }
         val sights = remember(money.data, today) { if (!prefs.demo && app.second.on) money.data.sights(today).size else 0 }
         LaunchedEffect(money.data, today) { app.second.lookIfNew(today) }
         val noCopy = !prefs.demo && app.backups.open && !app.money.data.isEmpty
@@ -566,6 +589,10 @@ class MainActivity : ComponentActivity() {
             late != null && !offeredLately(money.data.offered, LATE_PAY, today, 7) -> HomeAction("No pay from ${late.name} since ${late.seen.last().date.format(DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH))}", "Is it late, or has it ended?", "Look") {
                 offer(LATE_PAY)
                 openRegular(late.key)
+            }
+            lateBill != null && !offeredLately(money.data.offered, LATE_BILL + lateBill.key, today, 7) -> HomeAction("${lateBill.name} hasn't shown up", "It was due ${lateBill.overdue()!!.format(DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH))}. Its money stays set aside. Did you pay it another way?", "Say") {
+                offer(LATE_BILL + lateBill.key)
+                openRegular(lateBill.key)
             }
             unseen.isNotEmpty() -> unseen.partition { it.income }.let { (pay, bills) ->
                 HomeAction(
@@ -605,6 +632,10 @@ class MainActivity : ComponentActivity() {
             !prefs.demo && money.data.plan.ready && money.data.hasEntries && !app.second.on && !offeredLately(money.data.offered, SECOND_LOOK, today, 30) -> HomeAction("Want a more exact number?", "ChatGPT can double-check your transactions. Personal names and account numbers stay on your phone.", "See how") {
                 offer(SECOND_LOOK)
                 pages = listOf(Page.SECOND)
+            }
+            !prefs.demo && money.data.plan.ready && money.data.hasEntries && !alertsOn && !offeredLately(money.data.offered, ALERTS, today, 45) -> HomeAction("Want today's spending to count today?", "The app can read the Scotiabank app's purchase alerts, so your number doesn't wait for a download.", "See how") {
+                offer(ALERTS)
+                start(ALERTS)
             }
             uncounted != null -> HomeAction("Keep count of your ${uncounted.label}?", if (uncounted == Fund.RESP) "See how much grant can still come this year." else "See how much may still go in this year.", "Look") {
                 offer(uncounted.name)
@@ -716,8 +747,8 @@ class MainActivity : ComponentActivity() {
                         )
                         Page.WHO -> WhoScreen(app.report, { start(CHATGPT) }, prefs.lock, prefs.lookForUpdates, !app.money.data.isEmpty, alertsOn, app.chatGpt.signedIn, app.second.on, app.chat.talk.lines.isNotEmpty(), widget, prefs.lock && !prefs.widgetShows, app.backups.place?.app?.takeIf { app.backups.on })
                         Page.BANK -> BankScreen(
-                            app.money.data, alertsOn,
-                            BankActions({ start(BANK) }, { start(ALERTS) }, { pages = pages + Page.RESULTS }, { pages = pages + Page.ACCOUNTS }, { app.money.forget() }),
+                            app.money.data, alertsOn, app.money.removed,
+                            BankActions({ start(BANK) }, { start(ALERTS) }, { pages = pages + Page.RESULTS }, { pages = pages + Page.ACCOUNTS }, { app.money.forget() }, { app.money.bringBack() }, { app.money.forgetRemoved() }) { pages = pages + Page.TAPS },
                         )
                         Page.CHATGPT -> ChatGptScreen(
                             app.chatGpt.saved, app.chat.talk.lines.isNotEmpty(),
@@ -745,6 +776,7 @@ class MainActivity : ComponentActivity() {
                             if (money.data.plan.ready && money.data.payers(today).any { it.key == key }) start(NEW_PAY) else openRegular(key)
                         }
                         Page.COLOURS -> ColoursScreen(Colours.of(prefs.colours), Shade.of(prefs.shade), ::pick, ::shade)
+                        Page.TAPS -> AlertsScreen(money.data, today) { a, yes -> money.change { d -> d.copy(alerts = d.alerts.map { if (it.at == a.at && it.text == a.text) it.copy(counts = yes) else it }) } }
                         Page.RESULTS -> ResultsScreen(app.money.data, ::share)
                         Page.CARD -> CardScreen(money, card, today, { clearing = card; start(CLEAR) }) { pages = pages.dropLast(1) }
                         Page.BACKUP -> BackupScreen(app.backups, { start(BACKUP) }, { start(RESTORE) }) { !phoneHasLock(this@MainActivity) || confirmItsYou(this@MainActivity, "Show your recovery code") }
@@ -755,7 +787,7 @@ class MainActivity : ComponentActivity() {
                         Page.GOAL -> GoalScreen(money, goal, today, { money.change { d -> d.copy(draft = d.goals.find { it.id == goal }) }; start(GOAL) }, { pages = pages.dropLast(1) })
                         Page.REMINDERS -> RemindersScreen(prefs, nudges) { scope.launch { nudges = askForNudges(); if (!nudges) openNudgeSetting() } }
                         null -> when (tab) {
-                            Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, figures.outlook?.takeIf { money.data.plan.ready && money.data.hasEntries }, money.data.goals.isNotEmpty(), NumberActions(money.data.cardsDue(today), ::openCard, ::openRegular, { tab = Tab.AFFORD }, { tab = Tab.GOALS },
+                            Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, figures.outlook?.takeIf { money.data.plan.ready && money.data.hasEntries }, money.data.goals.isNotEmpty(), NumberActions(usual, { pages = listOf(Page.TAPS) }, money.data.cardsDue(today), ::openCard, ::openRegular, { tab = Tab.AFFORD }, { tab = Tab.GOALS },
                                 money.data.accounts.filter { it.plans && it.aside >= 5_00 }.map { CardDue(it.id, it.called, today, it.toPay()) }, { clearing = it; start(CLEAR) },
                                 money.data.accounts.filter { it.kind == Kind.CARD && it.carried == null && (it.balance ?: 0) != 0L }.map { it.id to it.called },
                                 Cents(money.data.accounts.filter { it.kind == Kind.SAVINGS && it.fund == null }.sumOf { maxOf(0, it.balance ?: 0) }), figures.outlook?.let(money.data::behind) != null, money.data.counted(figures.found).count { it.income }), { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true }, { start(RESTORE) })
@@ -770,24 +802,29 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            // What scrolls fades away before it reaches the bar, so that nothing shows around or under it.
+            if (page == null && !(asking && typing)) Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(0f to Look.colors.ground.copy(alpha = 0f), 0.3f to Look.colors.ground)).navigationBarsPadding().height(104.dp),
+            )
             if (page == null && !(asking && typing)) Tabs(tab, { tab = it }, Modifier.align(Alignment.BottomCenter))
         }
     }
 
     @Composable
     private fun Tabs(now: Tab, onPick: (Tab) -> Unit, modifier: Modifier) {
+        val bar = Look.colors.bar
         // Five words have to fit next to each other, so these stop growing a little earlier than the rest.
         val density = LocalDensity.current
         CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(density.fontScale, 1.4f))) { Row(
             modifier.navigationBarsPadding().padding(start = 18.dp, end = 18.dp, bottom = 12.dp).fillMaxWidth()
-                .clip(RoundedCornerShape(26.dp)).background(Look.colors.card).padding(horizontal = 6.dp, vertical = 8.dp),
+                .clip(RoundedCornerShape(26.dp)).background(bar.fill).padding(horizontal = 6.dp, vertical = 8.dp),
         ) {
             for (t in Tab.entries) {
                 val on = t == now
-                val tint = if (on) Look.colors.onChosen else Look.colors.quiet
+                val tint = if (on) bar.fill else bar.soft
                 Column(
                     Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(18.dp))
-                        .background(if (on) Look.colors.chosen else Look.colors.card)
+                        .background(if (on) bar.on else bar.fill)
                         .selectable(on, role = Role.Tab) { onPick(t) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
@@ -811,5 +848,6 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val SECOND_LOOK = "second"
         const val RUNNING = "running"
+        const val LATE_BILL = "late "
     }
 }

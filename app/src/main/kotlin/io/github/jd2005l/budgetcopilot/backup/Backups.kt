@@ -162,7 +162,7 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
         val f = found ?: return Done.Problem("Go back and pick the backup first.")
         return trying {
             val b = withContext(Dispatchers.Default) { open(f.bytes, code) }
-            money().change { b.money.upToDate() }
+            money().replace(b.money)
             b.talk?.let(chat()::restore)
             // They just showed who they are, with the code.
             Lock.unlocked()
@@ -238,7 +238,7 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
         val p = place ?: return true
         val uri = p.file?.let(Uri::parse) ?: return true
         // Nothing in the app is never worth more than what the file has.
-        if (money().data.isEmpty) return true
+        if (money().data.isEmpty || money().stuck) return true
         val all = whole()
         val holds = brief(all)
         // Writing empties the file first, so it is left alone while it is good and nothing changed.

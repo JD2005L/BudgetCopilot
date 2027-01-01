@@ -12,6 +12,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import io.github.jd2005l.budgetcopilot.App
 import io.github.jd2005l.budgetcopilot.Nudges
+import io.github.jd2005l.budgetcopilot.NumberWidget
 import io.github.jd2005l.budgetcopilot.money.hide
 import io.github.jd2005l.budgetcopilot.money.readAlert
 import kotlinx.coroutines.CoroutineScope
@@ -41,7 +42,8 @@ class BankAlerts : NotificationListenerService() {
         // The bank's app may post the same alert again when it changes how it looks.
         if (app.money.data.alerts.any { it.title == alert.title && it.text == alert.text && alert.at - it.at in 0..10 * 60_000L }) return
         app.money.change { it.copy(alerts = (listOf(alert) + it.alerts).take(KEEP)) }
-        Nudges.alertRead(app)
+        Nudges.alertRead(app, alert.tap() != null && app.money.data.plan.ready)
+        NumberWidget.refresh(app)
     }
 }
 

@@ -24,7 +24,7 @@ import io.github.jd2005l.budgetcopilot.bank.tfsaYear
 import io.github.jd2005l.budgetcopilot.bank.withDraft
 import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.asDollars
-import io.github.jd2005l.budgetcopilot.money.easyAmount
+import io.github.jd2005l.budgetcopilot.bank.easy
 import io.github.jd2005l.budgetcopilot.money.roomSince
 import io.github.jd2005l.budgetcopilot.ui.AmountField
 import io.github.jd2005l.budgetcopilot.ui.GoalEffect
@@ -67,7 +67,7 @@ internal fun tfsaGuide(money: Money): Guide {
         }
     }
     fun propose() {
-        if (!changing) set { g -> g.copy(each = easyAmount(Cents(g.left(today)), money.data.goalPay(today)).value) }
+        if (!changing) set { g -> g.copy(each = money.data.easy(Cents(g.left(today)), today).value) }
         typed["each"] = if (draft().each == 0L) "" else plain(draft().each)
     }
     return Guide(

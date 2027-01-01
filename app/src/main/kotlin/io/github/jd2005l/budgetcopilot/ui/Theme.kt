@@ -13,6 +13,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -48,9 +50,18 @@ data class Palette(
     val income: Paint,
     val press: Paint,
     val dark: Paint,
+    /** The tabs at the bottom. They lie over everything else, so they are as far from [ground] and [card] as the set goes. */
+    val bar: Paint,
 )
 
 private fun paint(fill: Long, on: Long, soft: Long) = Paint(Color(fill), Color(on), Color(soft))
+
+/** The main colour, made lighter until it can't be mistaken for what is behind it. Its words stay readable on it. */
+private fun standsOut(main: Paint, behind: Color): Paint {
+    fun clear(c: Color) = (c.luminance() + 0.05f) / (behind.luminance() + 0.05f) >= 3.1f
+    val fill = generateSequence(0f) { it + 0.02f }.map { lerp(main.fill, Color.White, it) }.first(::clear)
+    return if (fill == main.fill) main else Paint(fill, main.on, main.on)
+}
 
 /** One set to choose from. Every pair of text and block is checked for contrast in ColoursTest. */
 @Immutable
@@ -130,7 +141,7 @@ enum class Colours(val label: String, val day: Palette, val night: Palette, val 
     ;
 
     constructor(label: String, about: String, opening: Int, main: Paint, mainNight: Long, bill: Paint, income: Paint, press: Paint, light: Ground, deep: Ground) :
-        this(label, light.palette(main, bill, income, press), deep.palette(main.copy(fill = Color(mainNight)), bill, income, press), about, opening)
+        this(label, light.palette(main, bill, income, press, night = false), deep.palette(main.copy(fill = Color(mainNight)), bill, income, press, night = true), about, opening)
 
     companion object {
         /** Sets that are gone, and what took their place. A backup may still name one. */
@@ -145,9 +156,9 @@ class Ground(
     private val ground: Long, private val ink: Long, private val quiet: Long, private val line: Long, private val chosen: Long, private val onChosen: Long,
     private val card: Long = 0xFFFFFFFF, private val dark: Long = ink,
 ) {
-    internal fun palette(main: Paint, bill: Paint, income: Paint, press: Paint) = Palette(
+    internal fun palette(main: Paint, bill: Paint, income: Paint, press: Paint, night: Boolean) = Palette(
         Color(ground), Color(ink), Color(quiet), Color(card), Color(line), Color(chosen), Color(onChosen),
-        main, bill, income, press, Paint(Color(dark), Color.White, Color(0xFFD3CFD8)),
+        main, bill, income, press, Paint(Color(dark), Color.White, Color(0xFFD3CFD8)), if (night) standsOut(main, Color(card)) else Paint(Color(dark), Color.White, Color(0xFFD3CFD8)),
     )
 }
 

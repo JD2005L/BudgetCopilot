@@ -48,7 +48,7 @@ internal fun MoneyData.withPace(today: LocalDate): MoneyData {
     if (!plan.ready) return this
     val pots = pots()
     val to = spendingKnownTo(pots) ?: return this
-    val f = figures(today)
+    val f = figures(today, alerts = false)
     val o = f.outlook ?: return this
     val p = pace
     val day = to.toEpochDay()
@@ -64,7 +64,7 @@ internal fun MoneyData.withPace(today: LocalDate): MoneyData {
     }
     val over = catchUp?.let { behind != null || day + 1 >= it.until || o.most.value >= it.usual } == true
     val next = copy(slip = behind, catchUp = if (over) null else catchUp)
-    return next.copy(pace = Pace(day, (if (over) next.figures(today).outlook ?: o else o).perDay.value, newest))
+    return next.copy(pace = Pace(day, (if (over) next.figures(today, alerts = false).outlook ?: o else o).perDay.value, newest))
 }
 
 /** Still true: the number hasn't come back by itself, and money isn't short, which is another matter. */

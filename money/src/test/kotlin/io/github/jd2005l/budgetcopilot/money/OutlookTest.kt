@@ -136,7 +136,22 @@ class OutlookTest {
         val late = look(phone.take(2), 1000, day(3, 22))
         assertEquals(day(3, 20), late.bills.first().day)
         assertEquals("that one and the next, a month later", Cents((1000 - 130) * 100L / 30), late.perDay)
-        assertEquals("let go after five days", day(4, 20), look(phone.take(2), 1000, day(3, 25)).bills.first().day)
+        val weeks = look(phone.take(2), 1000, day(4, 2))
+        assertEquals("its money is never freed by itself", listOf(day(3, 20), day(4, 20)), weeks.bills.take(2).map { it.day })
+        assertEquals(d((1000 - 130) / 30), weeks.perDay)
+        val said = regulars(listOf(pot(phone.take(2), 1000, day(4, 2))), mapOf("-phone example" to Choice(skipped = day(3, 20))))
+        assertEquals("paid another way", day(4, 20), said.single().expected(day(4, 30)).single().day)
+        val long = pot(phone.take(2), 1000, day(5, 10))
+        assertEquals("nobody ever confirmed it", 0, regulars(listOf(long)).size)
+        assertEquals("somebody did", day(4, 20), regulars(listOf(long), mapOf("-phone example" to Choice(sure = true))).single().overdue())
+    }
+
+    @Test fun daysWithoutADownloadCountAsUsual() {
+        val p = pot(phone.take(2), 1000, day(2, 20))
+        fun at(usual: Long) = outlook(listOf(p), regulars(listOf(p)), Cents.ZERO, day(3, 2), usual = d(usual))!!
+        assertEquals("less than the number changes nothing", at(0).perDay, at(5).perDay)
+        assertTrue("more than the number does", at(60).perDay < at(0).perDay)
+        assertEquals("until a download shows it", outlook(listOf(p), regulars(listOf(p)), Cents.ZERO, day(2, 20), usual = d(60))!!.perDay, outlook(listOf(p), regulars(listOf(p)), Cents.ZERO, day(2, 20))!!.perDay)
     }
 
     @Test fun aFullAccountIsNotAllForThisWeek() {

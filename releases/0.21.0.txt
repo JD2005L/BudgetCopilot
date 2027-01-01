@@ -1,0 +1,11 @@
+Purchases count right away. If the app may read the Scotiabank app's alerts, each purchase comes off your number as it happens, marked as not confirmed until your next download shows it. Settings, your Scotiabank transactions, lists every alert it read, and you can turn one off if it wasn't a purchase.
+What you usually spend, on top of bills, is now part of everything. It's shown next to your number, it counts for the days since your last download, and goals, your safety floor and the card plans keep room for it.
+A payment to your card counts once, right away, even before the card's own download shows it.
+A bill that is late stays set aside until it shows up, or until you say it was paid another way. Before, its money was freed after five days. Your number can go down a little if a bill is missing now.
+The calendar under Afford shows paydays and bills as colored tags with their amounts. Tap a day to see what happens on it.
+The bar at the bottom stands out from the page in every color set, light and dark.
+Your data is better protected. The app keeps a copy of each of the last seven days you changed something, on your phone. If the saved file can't be opened, nothing is written over it, and the app helps you go back.
+Removing everything asks on its own screen first, and you can bring it all back for 30 days.
+The reminder to get newer transactions no longer stops after three times. It comes less often instead.
+All of this also goes over what is already in the app.
+No phone permissions or internet addresses were added.

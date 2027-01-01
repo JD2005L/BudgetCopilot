@@ -14,7 +14,7 @@ class ColoursTest {
         return (hi + 0.05f) / (lo + 0.05f)
     }
 
-    private fun pairs(p: Palette) = listOf(p.main, p.bill, p.income, p.press, p.dark).flatMap { listOf(it.on to it.fill, it.soft to it.fill) } + listOf(
+    private fun pairs(p: Palette) = listOf(p.main, p.bill, p.income, p.press, p.dark, p.bar).flatMap { listOf(it.on to it.fill, it.soft to it.fill) } + listOf(
         p.ink to p.ground, p.ink to p.card, p.quiet to p.ground, p.quiet to p.card, p.quiet to p.line,
         p.onChosen to p.chosen, p.onChosen to p.ground, p.onChosen to p.card,
     )
@@ -24,6 +24,12 @@ class ColoursTest {
         for (c in Colours.entries) for ((time, p) in listOf("day" to c.day, "night" to c.night)) pairs(p).forEachIndexed { i, (text, block) ->
             assertTrue("$c $time pair $i: ${contrast(text, block)}", contrast(text, block) >= 4.5f)
         }
+    }
+
+    @Test
+    fun `the bar stands out from everything behind it`() {
+        for (c in Colours.entries) for ((time, p) in listOf("day" to c.day, "night" to c.night)) for (behind in listOf(p.ground, p.card))
+            assertTrue("$c $time: ${contrast(p.bar.fill, behind)}", contrast(p.bar.fill, behind) >= 3f)
     }
 
     @Test

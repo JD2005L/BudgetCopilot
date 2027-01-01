@@ -62,8 +62,8 @@ object Nudges {
         show(ctx, "An update is ready", "See what changed in $version, then decide.", OPEN_UPDATE)
 
     /** No amount or shop: this can show on a locked screen. */
-    fun alertRead(ctx: Context) =
-        show(ctx, "A bank alert was read", "Tap to see it.", OPEN_BANK, BANK, BANK_ID)
+    fun alertRead(ctx: Context, counts: Boolean) =
+        show(ctx, if (counts) "A purchase came off your number" else "A bank alert was read", if (counts) "Tap to see it, or to say it isn't one." else "Tap to see it.", OPEN_BANK, BANK, BANK_ID)
 
     /** No amount or name here either. */
     fun remind(ctx: Context, r: Reminder) = when (r.about) {

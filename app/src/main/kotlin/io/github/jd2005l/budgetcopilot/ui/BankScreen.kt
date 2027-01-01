@@ -1,5 +1,6 @@
 package io.github.jd2005l.budgetcopilot.ui
 
+import io.github.jd2005l.budgetcopilot.bank.Money
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,8 @@ import androidx.compose.ui.unit.dp
 import io.github.jd2005l.budgetcopilot.bank.Account
 import io.github.jd2005l.budgetcopilot.bank.Alert
 import io.github.jd2005l.budgetcopilot.bank.MoneyData
+import io.github.jd2005l.budgetcopilot.bank.Told
+import io.github.jd2005l.budgetcopilot.bank.told
 import io.github.jd2005l.budgetcopilot.bank.results
 import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.asExact
@@ -32,26 +35,37 @@ import java.util.Locale
 
 private val shortDay = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
 
-class BankActions(val onFetch: () -> Unit, val onAlerts: () -> Unit, val onResults: () -> Unit, val onAccounts: () -> Unit, val onForget: () -> Unit)
+class BankActions(val onFetch: () -> Unit, val onAlerts: () -> Unit, val onResults: () -> Unit, val onAccounts: () -> Unit, val onForget: () -> Unit, val onBringBack: () -> Unit, val onForgetRemoved: () -> Unit, val onRead: () -> Unit)
 
 /** What came from the bank, next to the ways of getting more. */
 @Composable
-fun BankScreen(data: MoneyData, alertsOn: Boolean, a: BankActions) {
-    var sure by remember { mutableStateOf(false) }
+fun BankScreen(data: MoneyData, alertsOn: Boolean, removed: LocalDate?, a: BankActions) {
+    var ask by remember { mutableStateOf<Ask?>(null) }
+    Sure(ask) { ask = null }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         data.accounts.filter { it.linked }.forEach { AccountCard(it, if (it.kind.owed) Look.colors.bill else Look.colors.income) }
-        if (data.alerts.isNotEmpty()) AlertsCard(data.alerts)
         Group {
             OpenRow(if (!data.hasEntries) "Import from Scotiabank" else "Get newer transactions", "Step by step, on the bank's own page", a.onFetch)
             OpenRow("Add or change accounts", if (data.accounts.isEmpty()) "Make a place for each one" else data.accounts.joinToString { it.called }, a.onAccounts)
-            OpenRow("Bank alerts", if (alertsOn) "On. Purchases show up here on their own." else "See purchases the moment they happen", a.onAlerts)
+            OpenRow("Bank alerts", if (alertsOn) "On. Purchases come off your number right away." else "Let purchases come off your number right away", a.onAlerts)
+            if (data.alerts.isNotEmpty()) OpenRow("Alerts read", "What they said, and what counts", a.onRead)
         }
         if (!data.isEmpty) Group {
             OpenRow("Results of the bank check", "To share by hand. Names, shops and amounts are hidden.", a.onResults)
-            OpenRow(
-                if (sure) "Tap again to remove it all" else "Remove everything from my bank",
-                "Off this phone, your goals too. Your bank keeps its own records, and a backup stays until you delete it.",
-            ) { if (sure) a.onForget() else sure = true }
+            OpenRow("Remove everything from my bank", "Your goals too. Your bank keeps its own records, and a backup stays until you delete it.") {
+                ask = Ask("Remove everything?", "Your transactions, bills, pay and goals leave the app. Changed your mind? You can bring them back for ${Money.UNDO_DAYS} days.", "Remove it all", "Keep it", a.onForget)
+            }
+        }
+        if (removed != null) {
+            Text("You removed everything on ${removed.format(shortDay)}. It's kept on this phone until ${removed.plusDays(Money.UNDO_DAYS).format(shortDay)}, in case that was a mistake.", style = Type.body, color = Look.colors.quiet)
+            Group {
+                OpenRow("Bring it back", if (data.isEmpty) "As it was" else "In the place of what's in the app now") {
+                    if (data.isEmpty) a.onBringBack() else ask = Ask("Bring it back?", "It takes the place of what's in the app now.", "Bring it back", "Leave it", a.onBringBack)
+                }
+                OpenRow("Delete it for good", "It can't be brought back after that") {
+                    ask = Ask("Delete it for good?", "It can't be brought back after that, unless you have a backup.", "Delete it", "Keep it", a.onForgetRemoved)
+                }
+            }
         }
     }
 }
@@ -84,20 +98,38 @@ private fun AccountCard(a: Account, paint: Paint) {
     }
 }
 
+/** Every alert with an amount, what became of it, and the way to say it's wrong. */
 @Composable
-private fun AlertsCard(alerts: List<Alert>) {
-    val paint = Look.colors.press
-    BlockCard(paint, Modifier.fillMaxWidth(), corner = 32) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Alerts read", style = Type.name, color = paint.on, modifier = Modifier.semantics { heading() })
-            alerts.take(5).forEach {
-                val facts = readAlert(it.text.ifBlank { it.title })
-                val at = Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault())
-                Line(if (facts.amount == null) "Not a purchase" else facts.where ?: it.title, at.format(DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.ENGLISH)), facts.amount?.asExact(), paint)
+fun AlertsScreen(data: MoneyData, today: LocalDate, onCounts: (Alert, Boolean) -> Unit) {
+    val told = remember(data, today) { data.told(today) }
+    val shown = data.alerts.filter { readAlert("${it.title}. ${it.text}").amount != null }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(
+            if (shown.isEmpty()) "No purchases so far. They show up here as the Scotiabank app tells about them."
+            else "Purchases the Scotiabank app told you about. Each one counts until your next download shows the real thing, so nothing is counted twice. If one isn't a purchase, turn it off.",
+            style = Type.body, color = Look.colors.quiet,
+        )
+        val (open, settled) = shown.partition { told[it.at] != Told.SETTLED }
+        if (open.isNotEmpty()) Group {
+            open.forEach { a ->
+                SwitchRow(a.heading(), a.time() + ". " + when (told[a.at]) {
+                    Told.COUNTS -> "Counted as spent. Not confirmed yet."
+                    Told.BILL -> "A bill. Money for it was set aside already."
+                    else -> "Not counted. Turn it on if you paid this."
+                }, told[a.at] != Told.NOT) { onCounts(a, it) }
+            }
+        }
+        if (settled.isNotEmpty()) BlockCard(Paint(Look.colors.card, Look.colors.ink, Look.colors.quiet), Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Your downloads took over", style = Type.name, modifier = Modifier.semantics { heading() })
+                settled.take(20).forEach { a -> Line(a.heading(), a.time(), null, Paint(Look.colors.card, Look.colors.ink, Look.colors.quiet)) }
             }
         }
     }
 }
+
+private fun Alert.heading() = readAlert(text.ifBlank { title }).where.let { where -> readAlert("$title. $text").amount!!.asExact() + if (where == null) "" else ", $where" }
+private fun Alert.time(): String = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.ENGLISH))
 
 /** The whole text is on screen before anything can be shared. */
 @Composable

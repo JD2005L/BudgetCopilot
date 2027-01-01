@@ -1,5 +1,7 @@
 package io.github.jd2005l.budgetcopilot.ui
 
+import io.github.jd2005l.budgetcopilot.money.days
+import io.github.jd2005l.budgetcopilot.money.overdue
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
@@ -90,7 +92,7 @@ private fun String.capital() = replaceFirstChar { it.uppercase() }
 /** An estimate says that it is one. */
 fun Regular.about() = if (varies) "About ${estimate.asDollars()}" else estimate.asDollars()
 
-class NumberActions(val cards: List<CardDue>, val onCard: (String) -> Unit, val onRegular: (String) -> Unit, val onAfford: () -> Unit, val onGoals: () -> Unit, /** What to pay to cards that are being cleared, by id. */ val toPay: List<CardDue> = emptyList(), val onClear: (String) -> Unit = {}, /** Cards that were going to be paid in full. */ val full: List<Pair<String, String>> = emptyList(), /** In savings accounts. */ val savings: Cents = Cents.ZERO, /** Spent more than the number, and not made up yet. */ val behind: Boolean = false, /** More than one of them pays, so a payday needs a name. */ val pays: Int = 1)
+class NumberActions(/** What is usually spent a day besides bills. */ val usual: Cents?, val onTaps: () -> Unit, val cards: List<CardDue>, val onCard: (String) -> Unit, val onRegular: (String) -> Unit, val onAfford: () -> Unit, val onGoals: () -> Unit, /** What to pay to cards that are being cleared, by id. */ val toPay: List<CardDue> = emptyList(), val onClear: (String) -> Unit = {}, /** Cards that were going to be paid in full. */ val full: List<Pair<String, String>> = emptyList(), /** In savings accounts. */ val savings: Cents = Cents.ZERO, /** Spent more than the number, and not made up yet. */ val behind: Boolean = false, /** More than one of them pays, so a payday needs a name. */ val pays: Int = 1)
 
 /** The number worked out from someone's own transactions, and what it rests on. */
 @Composable
@@ -106,6 +108,20 @@ fun RealNumber(o: Outlook, today: LocalDate, goals: Boolean, a: NumberActions) {
             else -> "until payday " + payday.day.near(today).let { if (it == "tomorrow") it else "on $it" }
         },
         state = if (o.isShort) "Short" else if (o.pull != null) "Catching up" else if (a.behind) "A bit over" else if (o.perDay < Cents.dollars(10)) "Tight" else "On track",
+    )
+    if (o.taps.isNotEmpty()) Group {
+        val all = o.taps.map { it.amount }.total().asExact()
+        val n = "${o.taps.size} ${if (o.taps.size == 1) "purchase" else "purchases"}"
+        if (o.spentToday > Cents.ZERO) OpenRow(
+            if (o.leftToday > Cents.ZERO) "About ${o.leftToday.asDollars()} left for today" else "Today's amount is used up",
+            "${o.spentToday.asExact()} spent today" + (if (o.spentToday < o.taps.map { it.amount }.total()) ", $all since your last download" else "") + ". From bank alerts, so not confirmed yet.", a.onTaps,
+        ) else OpenRow("$n since your last download", "$all, off your number already. From bank alerts, so not confirmed yet.", a.onTaps)
+    }
+    if (!o.isShort && a.usual != null) Text(
+        "You usually spend about ${a.usual.nearestDollars()} a day, on top of bills. " + Cents(a.usual.value - o.perDay.value).let { over ->
+            if (over > Cents.dollars(3)) "That's about ${over.nearestDollars()} more than this." else "That fits."
+        },
+        Modifier.padding(horizontal = 6.dp), style = Type.small, color = Look.colors.quiet,
     )
     if (o.isShort) Note(
         "About ${o.short.nearestDollars()} is missing by ${o.shortBy!!.near(today)}",
@@ -152,7 +168,7 @@ fun RealNumber(o: Outlook, today: LocalDate, goals: Boolean, a: NumberActions) {
     )
     o.news.take(2).forEach { NewsNote(it, today, a.onRegular) }
     if (ChronoUnit.DAYS.between(o.knownTo, today) > 3) Text(
-        "Worked out from what the bank showed on ${o.knownTo.format(brief)}. Newer transactions make it exact.",
+        "Worked out from what the bank showed on ${o.knownTo.format(brief)}" + (a.usual?.let { ", with about ${it.nearestDollars()} a day spent since" } ?: "") + ". Newer transactions make it exact.",
         Modifier.padding(horizontal = 6.dp), style = Type.small, color = Look.colors.quiet,
     )
 }
@@ -339,6 +355,15 @@ fun RegularScreen(money: Money, key: String, f: Figures, today: LocalDate, onDon
                     if (ended != null) "Ended on ${ended.format(brief)}" else if (said?.rhythm != null && !said.off && saved.isNotEmpty()) "Nothing since ${saved[0].open().date.format(brief)}, so it isn't counted" else "Not counted",
                     style = Type.strong, color = paint.on,
                 )
+            }
+        }
+        val late = r?.overdue()
+        if (late != null && said?.out != true) {
+            Text("It was due ${late.format(brief)}, and your downloads don't show it. Its money stays set aside until it does.", style = Type.strong)
+            Group {
+                OpenRow("It still has to be paid", "Keep the money aside", onDone)
+                OpenRow("I paid it another way, or it's skipped", "Counts again from ${r.days().first { it > late }.near(today)}") { change { it.copy(skipped = late.toEpochDay()) } }
+                OpenRow("It has ended", "Stop setting money aside for it") { change { it.copy(off = true) } }
             }
         }
         Text(if (income) "Who pays this?" else "What is this bill?", style = Type.name)

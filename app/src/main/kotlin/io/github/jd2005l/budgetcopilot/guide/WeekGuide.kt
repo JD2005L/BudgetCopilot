@@ -16,6 +16,7 @@ import io.github.jd2005l.budgetcopilot.bank.Money
 import io.github.jd2005l.budgetcopilot.bank.MoneyData
 import io.github.jd2005l.budgetcopilot.bank.counted
 import io.github.jd2005l.budgetcopilot.bank.figures
+import io.github.jd2005l.budgetcopilot.bank.notSpending
 import io.github.jd2005l.budgetcopilot.bank.pots
 import io.github.jd2005l.budgetcopilot.bank.say
 import io.github.jd2005l.budgetcopilot.money.Cents
@@ -53,7 +54,7 @@ fun weekGuide(money: Money, onNewer: () -> Unit): Guide {
     val today = LocalDate.now()
     fun data() = money.data
     fun regulars() = data().counted(data().figures(today).found)
-    fun week() = lastWeek(data().pots(), regulars())
+    fun week() = lastWeek(data().pots(), regulars(), data().notSpending())
     fun coming(): List<Expected> = data().figures(today).outlook?.let { o -> (o.bills + o.pay).filter { it.day <= today.plusDays(6) }.sortedBy { it.day } }.orEmpty()
     return Guide(
         WEEK,

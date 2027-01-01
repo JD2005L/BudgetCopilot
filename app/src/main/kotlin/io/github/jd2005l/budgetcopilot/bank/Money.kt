@@ -1,9 +1,11 @@
 package io.github.jd2005l.budgetcopilot.bank
 
 import android.content.Context
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.jd2005l.budgetcopilot.money.overdue
 import io.github.jd2005l.budgetcopilot.Sealed
 import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.Answered
@@ -33,6 +35,14 @@ import io.github.jd2005l.budgetcopilot.money.missed
 import io.github.jd2005l.budgetcopilot.money.moves
 import io.github.jd2005l.budgetcopilot.money.newPayers
 import io.github.jd2005l.budgetcopilot.money.outlook
+import io.github.jd2005l.budgetcopilot.money.Tap
+import io.github.jd2005l.budgetcopilot.money.notBills
+import io.github.jd2005l.budgetcopilot.money.paymentsOnTheWay
+import io.github.jd2005l.budgetcopilot.money.readAlert
+import io.github.jd2005l.budgetcopilot.money.unconfirmed
+import io.github.jd2005l.budgetcopilot.money.wentOut
+import java.time.Instant
+import java.time.ZoneId
 import io.github.jd2005l.budgetcopilot.money.paydays
 import io.github.jd2005l.budgetcopilot.money.regulars
 import io.github.jd2005l.budgetcopilot.money.Fund
@@ -105,6 +115,8 @@ data class Said(val off: Boolean = false, val rhythm: Rhythm? = null, val name: 
     val ended: Long? = null,
     /** The day someone looked at what was found and said it is right. */
     val sure: Long? = null,
+    /** A bill due up to this day that never showed up won't come any more: paid another way, or skipped. */
+    val skipped: Long? = null,
 ) {
     /** Left out of the number. */
     val out get() = off || ended != null
@@ -258,7 +270,14 @@ fun Goal.spent(today: LocalDate, pay: Regular?): Goal {
 }
 
 @Serializable
-data class Alert(val at: Long, val title: String, val text: String)
+data class Alert(val at: Long, val title: String, val text: String, /** What someone said about it: it counts, or it doesn't. Null: the wording decides. */ val counts: Boolean? = null)
+
+/** What it said went out, if that is what it's about. */
+fun Alert.tap(): Tap? {
+    val all = "$title. $text"
+    val amount = readAlert(all).amount?.takeIf { it > Cents.ZERO } ?: return null
+    return if (counts ?: wentOut(all)) Tap(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate(), amount, readAlert(text.ifBlank { title }).where, at) else null
+}
 
 /** What happened on the way through the bank's site. Files are described with everything personal already hidden. */
 @Serializable
@@ -401,10 +420,16 @@ fun MoneyData.due(a: Account, today: LocalDate): Due? = a.dueDay?.let {
 /** A card that has to be paid in the next days, with no payment seen. */
 data class CardDue(val id: String, val name: String, val on: LocalDate, /** All that is there for it. Null when some stays on it and there is no plan. */ val pay: Cents? = null)
 
-fun MoneyData.cardsDue(today: LocalDate): List<CardDue> = accounts.mapNotNull { a ->
+fun MoneyData.cardsDue(today: LocalDate): List<CardDue> = paidSince(today).let { paid -> accounts.mapNotNull { a ->
     // Nothing owed, nothing to pay. What is owed can have either sign: banks write it with a minus, people without.
-    if (a.balance == 0L) null
+    if (a.balance == 0L || a.id in paid) null
     else due(a, today)?.takeIf { it.paid == null && it.on <= today.plusDays(4) }?.let { CardDue(a.id, a.called, it.on, a.toPay()?.takeIf { p -> p > Cents.ZERO }) }
+} }
+
+/** Cards with a payment on its way, as chequing shows. Only one from the last weeks is for the payment that is due now. */
+private fun MoneyData.paidSince(today: LocalDate): Set<String> {
+    val counted = accounts.filter { counts(it) }
+    return paymentsOnTheWay(pots()).filterValues { l -> l.any { it.date > today.minusDays(24) } }.keys.map { counted[it].id }.toSet()
 }
 
 /** Accounts that have to have a balance before there can be a number. */
@@ -413,13 +438,41 @@ fun MoneyData.unknown(): List<Account> = accounts.filter { (it.kind == Kind.CHEQ
 /** What the screens show: everything regular that was found, what is left after someone's corrections, and the number. */
 class Figures(val found: List<Regular>, val outlook: Outlook?)
 
-fun MoneyData.figures(today: LocalDate, spend: Cents = Cents.ZERO, on: LocalDate = today): Figures {
-    val pots = pots()
-    val found = regulars(pots, plan.said.mapValues { Choice(rhythm = it.value.rhythm, since = it.value.since?.let(LocalDate::ofEpochDay)) })
+/** What went out by bank alerts and no download has shown yet. */
+fun MoneyData.unconfirmed(today: LocalDate): List<Tap> = alerts.mapNotNull { it.tap() }.let { if (it.isEmpty()) it else unconfirmed(it, pots(), today) }
+
+/** What became of an alert. */
+enum class Told { /** It isn't about money that went out. */ NOT, /** Off the number, and no download has shown it yet. */ COUNTS, /** Money for it was set aside before. */ BILL, /** A download has shown it, or should have by now. */ SETTLED }
+
+fun MoneyData.told(today: LocalDate): Map<Long, Told> {
+    val open = unconfirmed(today).map { it.at }.toSet()
+    val off = notBills(unconfirmed(today), counted(figures(today).found), today).map { it.at }.toSet()
+    return alerts.associate { it.at to if (it.tap() == null) Told.NOT else if (it.at in off) Told.COUNTS else if (it.at in open) Told.BILL else Told.SETTLED }
+}
+
+/** Payments to a card that left chequing, while the card's own list is older: what is owed on it is less by now. */
+fun MoneyData.withPayments(): MoneyData {
+    val counted = accounts.filter { counts(it) }
+    val paid = paymentsOnTheWay(pots()).entries.associate { (i, l) -> counted[i].id to l.sumOf { -it.amount.value } }
+    return if (paid.isEmpty()) this else copy(accounts = accounts.map { a ->
+        val p = paid[a.id] ?: return@map a
+        val owed = maxOf(0, Math.abs(a.balance!!) - p)
+        // A bank writes it with a minus, people without.
+        a.copy(balance = if (a.balance < 0) -owed else owed).carrying(a.carried?.let { minOf(it, owed) })
+    })
+}
+
+/** [alerts] off: only what downloads have shown, without guesses for the days since, for what is kept and compared over time. */
+fun MoneyData.figures(today: LocalDate, spend: Cents = Cents.ZERO, on: LocalDate = today, alerts: Boolean = true): Figures {
+    val data = withPayments()
+    val pots = data.pots()
+    val found = regulars(pots, plan.said.mapValues { Choice(rhythm = it.value.rhythm, since = it.value.since?.let(LocalDate::ofEpochDay), skipped = it.value.skipped?.let(LocalDate::ofEpochDay), sure = it.value.sure != null || it.value.name != null) })
         .map { r -> r.copy(name = plan.said[r.key]?.name ?: plainName(r.name)) }
     // The floor grows with each payday, so that is no money to spend either.
     val floor = Saving(Cents.ZERO, Cents(plan.floorStep), Cents(maxOf(0, plan.floorTo - plan.cushion)), goal = false)
-    return Figures(found, outlook(pots, counted(found), Cents(plan.cushion), today, savings(today) + floor, spend, on, pull(today)))
+    val counted = counted(found)
+    val taps = if (alerts) notBills(unconfirmed(today), counted, today) else emptyList()
+    return Figures(found, outlook(pots, counted, Cents(plan.cushion), today, data.savings(today) + floor, spend, on, pull(today), taps, if (alerts) usual(found) ?: Cents.ZERO else Cents.ZERO))
 }
 
 /** What goals and cards that are being cleared keep out of the number. */
@@ -457,6 +510,9 @@ fun MoneyData.before(p: Payer, today: LocalDate): List<Regular> =
     figures(today).found.filter { it.income && it.key != p.key && plan.said[it.key]?.off != true && it.seen.first().date < p.run.first().date }
 
 /** Pay that should have been here by now. */
+/** A bill that should have shown up in a download by now, and still has its money set aside. */
+fun MoneyData.lateBills(today: LocalDate): List<Regular> = counted(figures(today).found).filter { it.overdue() != null }
+
 fun MoneyData.latePay(today: LocalDate): Regular? = counted(figures(today).found).find { it.income && it.missed() }
 
 /** The key of someone who pays or is paid, by the name someone gave them. */
@@ -573,32 +629,111 @@ fun MoneyData.say(key: String, how: (Said) -> Said) = copy(plan = plan.copy(said
 fun MoneyData.balanceIs(id: String, cents: Long, today: LocalDate) =
     copy(accounts = accounts.map { a -> if (a.id == id) a.copy(balance = cents, balanceDay = today.toEpochDay()).carrying(a.carried?.let { minOf(it, Math.abs(cents)) }) else a })
 
-/** Everything about money, in one encrypted file. If it can't be opened, the bank still has all of it. */
-class Money private constructor(private val file: Sealed<MoneyData>?, start: MoneyData, private val onChange: () -> Unit = {}) {
+/**
+ * Everything about money, in one encrypted file. A file that is there and doesn't open is never written over: nothing is saved
+ * until someone has said how to go on, and an update that can open it finds it as it was.
+ */
+class Money private constructor(private val file: Sealed<MoneyData>?, start: MoneyData?, private val onChange: () -> Unit = {}) {
     /** [onChange] is told after every change, on whatever thread made it. */
     constructor(ctx: Context, onChange: () -> Unit) : this(Sealed(ctx, "money", MoneyData.serializer()), onChange)
-    private constructor(file: Sealed<MoneyData>, onChange: () -> Unit) : this(file, file.read()?.upToDate() ?: MoneyData(), onChange)
+    private constructor(file: Sealed<MoneyData>, onChange: () -> Unit) : this(file, file.opened(), onChange)
 
     /** Made-up money: it behaves the same, and is gone when the app closes. */
     constructor(practice: MoneyData) : this(null, practice)
 
-    var data by mutableStateOf(start)
+    var data by mutableStateOf(start ?: MoneyData())
         private set
+
+    /** The saved file didn't open. What [data] says is not what there was. */
+    var stuck by mutableStateOf(start == null)
+        private set
+
+    /** The day everything was removed, while it can still be brought back. */
+    var removed by mutableStateOf(file?.removedOn())
+        private set
+
+    init {
+        if (removed?.let { it < LocalDate.now().minusDays(UNDO_DAYS) } == true) forgetRemoved()
+    }
 
     @Synchronized
     fun change(how: (MoneyData) -> MoneyData) {
+        if (stuck) return
         val today = LocalDate.now()
         val next = how(data).settled(today).let { if (it.plan.ready && it.weekDone == null) it.copy(weekDone = today.toEpochDay()) else it }
         if (next == data) return
-        file?.write(next)
+        file?.writeKeeping(next, today)
         data = next
         onChange()
     }
 
+    /** [all] in the place of everything here, such as from a backup. A file that didn't open is kept next to it. */
+    @Synchronized
+    fun replace(all: MoneyData) {
+        if (stuck) {
+            file?.setAside(UNREADABLE)
+            stuck = false
+        }
+        change { all.upToDate() }
+    }
+
+    /** The newest copy on this phone that opens, and its day. */
+    fun copy(): Pair<LocalDate, MoneyData>? = file?.days()?.firstNotNullOfOrNull { day -> file.readCopy(day).ready()?.let { day to it } }
+
+    /** Off the app at once. For [UNDO_DAYS] days it can be brought back, unless someone says [forgetRemoved]. */
     @Synchronized
     fun forget() {
-        file?.delete()
+        file?.run {
+            if (there) setAside(REMOVED)
+            aside(REMOVED)?.setLastModified(System.currentTimeMillis())
+            aside(UNREADABLE)?.delete()
+            deleteCopies()
+        }
+        stuck = false
         data = MoneyData()
+        removed = file?.removedOn()
         onChange()
+    }
+
+    /** False when it doesn't open any more. */
+    @Synchronized
+    fun bringBack(): Boolean {
+        val was = file?.readAside(REMOVED).ready() ?: return false
+        change { was }
+        file?.aside(REMOVED)?.delete()
+        removed = null
+        return true
+    }
+
+    @Synchronized
+    fun forgetRemoved() {
+        file?.aside(REMOVED)?.delete()
+        removed = null
+        if (file?.there == false) file.delete()
+    }
+
+    companion object {
+        const val UNDO_DAYS = 30L
+        private const val REMOVED = ".removed"
+        private const val UNREADABLE = ".unreadable"
+
+        private fun Sealed<MoneyData>.removedOn(): LocalDate? = aside(REMOVED)?.let { Instant.ofEpochMilli(it.lastModified()).atZone(ZoneId.systemDefault()).toLocalDate() }
+
+        /** What was saved, nothing yet, or null when it is there and doesn't open. The phone's keys can be slow to answer after a restart. */
+        private fun Sealed<MoneyData>.opened(): MoneyData? {
+            if (!there) return MoneyData()
+            repeat(3) { i ->
+                read().ready()?.let { return it }
+                Thread.sleep(100L * (i + 1))
+            }
+            return null
+        }
+
+        private fun MoneyData?.ready(): MoneyData? = try {
+            this?.upToDate()
+        } catch (e: RuntimeException) {
+            Log.w("Money", "couldn't bring it up to date: ${e.javaClass.simpleName}")
+            null
+        }
     }
 }

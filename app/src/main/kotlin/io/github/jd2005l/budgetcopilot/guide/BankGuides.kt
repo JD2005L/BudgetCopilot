@@ -191,8 +191,8 @@ fun alertsGuide(money: Money) = Guide(
         Step(
             "what",
             Block.MAIN,
-            { "See purchases the moment they happen." },
-            { "The Scotiabank app can send an alert for each purchase. BudgetCopilot can read those alerts, and drops every other notification unread." },
+            { "Let purchases count the moment they happen." },
+            { "The Scotiabank app can send an alert for each purchase. BudgetCopilot can read those alerts and take each one off your number right away. It drops every other notification unread." },
             { BigIcon(Icons.bell, Look.colors.main) },
             { "Next" },
             help = Help(
