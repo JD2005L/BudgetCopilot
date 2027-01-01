@@ -206,7 +206,7 @@ fun WidgetScreen(words: WidgetWords, there: Boolean, canAdd: Boolean, lock: Bool
         Text(if (there) "Your number is on your home screen." else "See your number without opening the app.", style = Type.say)
         Text(
             if (there) "It changes by itself. To take it away, hold it and drag it to Remove."
-            else if (canAdd) "Your phone asks once more, then puts it there. It keeps your colors."
+            else if (canAdd) "Your phone asks once more, then puts it there. It keeps your colours."
             else "On your home screen, hold an empty spot, tap Widgets, then BudgetCopilot.",
             style = Type.body, color = Look.colors.quiet,
         )

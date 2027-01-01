@@ -40,7 +40,7 @@ fun Backups.line(): String = when {
 
 /** [confirm] asks for a fingerprint or the phone's PIN before the code is shown. */
 @Composable
-fun BackupScreen(b: Backups, onStart: () -> Unit, onRestore: () -> Unit, confirm: suspend () -> Boolean) {
+fun BackupScreen(b: Backups, onStart: () -> Unit, onFind: () -> Unit, onRestore: () -> Unit, confirm: suspend () -> Boolean) {
     val scope = rememberCoroutineScope()
     var code by remember { mutableStateOf(false) }
     var said by remember { mutableStateOf<String?>(null) }
@@ -68,7 +68,7 @@ fun BackupScreen(b: Backups, onStart: () -> Unit, onRestore: () -> Unit, confirm
         BlockCard(paint, Modifier.fillMaxWidth(), corner = 32) {
             Column(Modifier.padding(6.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (b.working) "Saving" else if (p.failed != null) "It couldn't be saved" else "Your backup is on", style = Type.say, color = paint.on)
-                Text("${p.name}, ${p.app.at()}. " + (p.saved?.let { "Last saved ${it.words()}." } ?: "Not saved yet."), style = Type.body, color = paint.soft)
+                Text("${p.name}, ${p.app.at()}. " + (p.saved?.let { "Last saved ${it.words()}." } ?: "Not saved yet.") + (p.checked?.let { " Opened again ${it.words()}, and it was whole." } ?: ""), style = Type.body, color = paint.soft)
                 if (p.failed == null) Text("It saves by itself every day, and after every change.", style = Type.body, color = paint.on)
                 if (p.failed != null) Text("${p.app.replaceFirstChar(Char::uppercase)} didn't answer on ${p.failed.words()}. Press Save now to try again. If the file was moved or deleted, keep it somewhere else.", style = Type.body, color = paint.on)
                 else if (p.app == Backups.PHONE) Text("It's on this phone, so it would be lost with it. Keep it somewhere else to be safe.", style = Type.body, color = paint.on)
@@ -78,6 +78,7 @@ fun BackupScreen(b: Backups, onStart: () -> Unit, onRestore: () -> Unit, confirm
         else BigButton("Save now", { if (!b.working) scope.launch { b.save() } })
         if (code) BlockCard(Look.colors.bill, Modifier.fillMaxWidth(), corner = 32) { CodeKeeper(p.code) { } }
         Group {
+            if (!p.proven) OpenRow("Check that you have the code", "Bring it back one time, from where you keep it", onFind)
             if (!code) OpenRow("Show my recovery code", "To save it again somewhere") { scope.launch { if (confirm()) code = true } }
             if (!move) OpenRow("Keep it somewhere else", "Pick another place. The code stays the same.", onStart)
             OpenRow("Bring back a backup", "Replaces what's in the app now", onRestore)

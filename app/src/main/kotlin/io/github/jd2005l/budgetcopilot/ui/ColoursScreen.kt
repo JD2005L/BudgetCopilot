@@ -73,7 +73,7 @@ fun ColoursScreen(now: Colours, shade: Shade, onPick: (Colours) -> Unit, onShade
 fun Swatches(now: Colours, onPick: (Colours) -> Unit, onMore: () -> Unit) {
     val night = isSystemInDarkTheme()
     Group {
-        OpenRow("Colors", "${now.label}. ${now.about}.", onMore)
+        OpenRow("Colours", "${now.label}. ${now.about}.", onMore)
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp).selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Colours.entries.chunked(4).forEach { line ->
                 Row(Modifier.fillMaxWidth()) {

@@ -264,11 +264,12 @@ fun PickRegulars(money: Money, found: List<Regular>, today: LocalDate) {
             val yes = said?.out != true
             // The name as it is typed: an empty one is kept empty here, and goes back to the guess.
             var name by remember(r.key) { mutableStateOf(said?.name ?: r.name) }
+            val later = settling()
             Group {
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     WordField("Name", name, if (r.income) "Employer's name" else "Name of the bill", fill = Look.colors.ground) {
                         name = it
-                        money.change { d -> d.say(r.key) { s -> s.copy(name = name.trim().ifEmpty { null }) } }
+                        later { money.change { d -> d.say(r.key) { s -> s.copy(name = it.trim().ifEmpty { null }) } } }
                     }
                     Text("The bank writes \"${r.seen.last().name}\". It came ${r.seen.size} times, last on ${r.seen.last().date.format(brief)}.", Modifier.padding(horizontal = 6.dp), style = Type.small, color = Look.colors.quiet)
                 }
@@ -380,9 +381,10 @@ fun RegularScreen(money: Money, key: String, f: Figures, today: LocalDate, onDon
             }
         }
         Text(if (income) "Who pays this?" else "What is this bill?", style = Type.name)
+        val later = settling()
         WordField("Name", name, if (income) "Employer's name" else "Name of the bill") {
             name = it
-            change { s -> s.copy(name = name.trim().ifEmpty { null }) }
+            later { change { s -> s.copy(name = it.trim().ifEmpty { null }) } }
         }
         val other = remember(money.data, name) { money.data.called(key, name, today) }
         if (other != null) Group { OpenRow("You have another ${name.trim()}", "Tap to put them together. All the lines of both then count as one.") { money.change { it.joined(key, other) }; onDone() } }

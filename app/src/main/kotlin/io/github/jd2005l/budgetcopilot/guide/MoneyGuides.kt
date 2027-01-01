@@ -122,7 +122,7 @@ fun clearGuide(money: Money, id: String?): Guide? {
     ).distinctBy { it.second.each }.also { speeds = it }
     var fast by mutableStateOf(true)
     fun chosen() = (speeds ?: work()).let { if (fast) it.firstOrNull() else it.lastOrNull() }
-    val owed = Cents(a.carried ?: Math.abs(a.balance ?: 0))
+    val owed = Cents(a.carried ?: a.owing)
     return Guide(
         CLEAR,
         "clearing ${a.called}",

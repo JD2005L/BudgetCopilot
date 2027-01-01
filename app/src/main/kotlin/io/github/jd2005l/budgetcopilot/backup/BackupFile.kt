@@ -58,9 +58,12 @@ object Code {
 
     /** What someone typed or pasted, however they wrote it. Null when it can't be a code. */
     fun read(typed: String): String? {
-        val code = typed.uppercase().replace('O', '0').replace('I', '1').replace('L', '1').filter { it in SIGNS }
+        val code = clean(typed)
         return code.takeIf { it.length == LENGTH && check(it.dropLast(1)) == it.last() }
     }
+
+    /** Only the signs a code can have, with the ones that look alike put right. */
+    fun clean(typed: String) = typed.uppercase().replace('O', '0').replace('I', '1').replace('L', '1').filter { it in SIGNS }
 
     private fun check(start: String): Char = SIGNS[(sha(start.toByteArray())[0].toInt() and 0xff) % SIGNS.length]
 }

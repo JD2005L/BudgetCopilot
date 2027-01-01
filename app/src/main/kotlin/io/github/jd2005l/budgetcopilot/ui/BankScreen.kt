@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.jd2005l.budgetcopilot.bank.Account
 import io.github.jd2005l.budgetcopilot.bank.Alert
@@ -74,7 +75,7 @@ fun BankScreen(data: MoneyData, alertsOn: Boolean, removed: LocalDate?, a: BankA
 private fun Line(name: String, day: String, amount: String?, paint: Paint) {
     Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
-            Text(name.ifBlank { "No description" }, style = Type.strong, color = paint.on, maxLines = 2)
+            Text(name.ifBlank { "No description" }, style = Type.strong, color = paint.on, maxLines = 4, overflow = TextOverflow.Ellipsis)
             Text(day, style = Type.small, color = paint.soft)
         }
         if (amount != null) Text(amount, style = Type.strong, color = paint.on)
@@ -89,7 +90,7 @@ private fun AccountCard(a: Account, paint: Paint) {
             a.balance?.let {
                 Column {
                     Text((if (a.kind.owed) Cents(Math.abs(it)) else Cents(it)).asExact(), style = Type.total, color = paint.on)
-                    Text((if (a.kind.owed) "Owed" else "Balance") + (a.balanceDay?.let { d -> " on ${LocalDate.ofEpochDay(d).format(shortDay)}" } ?: ""), style = Type.small, color = paint.soft)
+                    Text((if (a.credit) "The bank owes you this" else if (a.kind.owed) "Owed" else "Balance") + (a.balanceDay?.let { d -> " on ${LocalDate.ofEpochDay(d).format(shortDay)}" } ?: ""), style = Type.small, color = paint.soft)
                 }
             }
             a.entries.take(5).forEach { Line(it.name, LocalDate.ofEpochDay(it.day).format(shortDay) + if (it.pending) ", pending" else "", Cents(it.cents).asExact(), paint) }

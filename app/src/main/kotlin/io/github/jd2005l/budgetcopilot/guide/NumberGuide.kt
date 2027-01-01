@@ -178,8 +178,8 @@ private fun PaidOff(money: Money, id: String) {
     val a = money.data.account(id) ?: return
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Pick(listOf(true, false), a.carried == null, { if (it) "Yes, all of it" else "No, some stays on it" }) { yes ->
-            money.change { d -> d.copy(accounts = d.accounts.map { if (it.id == id) if (yes) it.copy(carried = null, each = 0, aside = 0) else if (it.carried != null) it else it.copy(carried = Math.abs(it.balance ?: 0)) else it }) }
+            money.change { d -> d.copy(accounts = d.accounts.map { if (it.id == id) if (yes) it.copy(carried = null, each = 0, aside = 0) else if (it.carried != null) it else it.copy(carried = it.owing) else it }) }
         }
-        a.balance?.let { Text("${Cents(Math.abs(it)).asDollars()} is owed on it now.", style = Type.small, color = Look.colors.bill.on) }
+        a.balance?.let { Text("${Cents(a.owing).asDollars()} is owed on it now.", style = Type.small, color = Look.colors.bill.on) }
     }
 }

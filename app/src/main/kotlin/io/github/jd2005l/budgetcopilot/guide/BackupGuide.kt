@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 
 const val BACKUP = "backup"
 const val RESTORE = "restore"
+const val FIND_CODE = "find-code"
 
 @Composable
 private fun Ticks(lines: List<Pair<String, Boolean>>) {
@@ -91,6 +92,40 @@ internal fun CodeKeeper(code: String, onKept: () -> Unit) {
         said?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = Type.strong, color = c.on) }
     }
 }
+
+/** A code counts as kept once it has been brought back. Copied isn't pasted, and a print can be cancelled. */
+private fun findStep(b: Backups, moving: () -> Boolean): Step {
+    var typed by mutableStateOf("")
+    return Step(
+        "find",
+        Block.BILL,
+        { "Can you find the code again?" },
+        { "Look where you put it, and bring it back one time. On a new phone it's the only way in." },
+        {
+            val activity = activityOf()
+            val scope = rememberCoroutineScope()
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                var none by remember { mutableStateOf(false) }
+                SmallButton("Get it from my passwords", { scope.launch { codeFromPasswords(activity).let { if (it != null) typed = it; none = it == null } } })
+                if (none) Text("Nothing was picked there. You can type it instead.", style = Type.strong, color = Look.colors.bill.on)
+                WordField("Recovery code", typed, "Or type its last five signs") { typed = it }
+            }
+        },
+        { "That's it" },
+        act = {
+            if (b.prove(typed)) Done.Next
+            else if (typed.isBlank()) Done.Problem("Get it from your passwords, or type the last five letters and digits of it.")
+            else Done.Problem("That isn't the code of this backup. You can see the right one in Settings, under Backup, and save it again.")
+        },
+        skip = "Later",
+        notNeeded = { moving() || b.place?.proven == true },
+        wordsFirst = true,
+        help = Help("Copying a code isn't the same as having it. This makes sure it's really somewhere.", "Not there? Go to Settings, Backup, Show my recovery code, and save it again. Later means the app asks another day."),
+    )
+}
+
+/** For a backup that is on, with a code nobody has brought back yet. */
+fun findCodeGuide(b: Backups) = Guide(FIND_CODE, "finding your recovery code", listOf(findStep(b) { false }))
 
 /** Turning the backup on: what it is, the code, and where to keep the file. */
 fun backupGuide(b: Backups, pickPlace: suspend () -> Done): Guide {
@@ -154,6 +189,7 @@ fun backupGuide(b: Backups, pickPlace: suspend () -> Done): Guide {
                     "No Drive in the list? Open the Drive app once and sign in, then press Pick a place again. Any other place that isn't this phone works too.",
                 ),
             ),
+            findStep(b) { moving },
             Step(
                 "done",
                 Block.IN,

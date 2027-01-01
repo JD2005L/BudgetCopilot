@@ -57,6 +57,10 @@ data class BackupPlace(
     val writing: Boolean = false,
     /** What is in the file, in short, so that it's only written when something changed. */
     val holds: String? = null,
+    /** The last time the file was opened again without having been written first, so on a later day than it was sent. */
+    val checked: Long? = null,
+    /** Someone brought the code back from where they keep it. */
+    val proven: Boolean = false,
 )
 
 /**
@@ -111,9 +115,17 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
     }
 
     /** Not saved for three days, although it tried. */
-    fun stale() = place?.run { failed != null && failed - (saved ?: 0) > 3 * 24 * 60 * 60_000L } == true
+    fun stale() = place?.run { failed != null && failed - maxOf(saved ?: 0, checked ?: 0) > 3 * 24 * 60 * 60_000L } == true
 
     class Found(val uri: Uri, val bytes: ByteArray)
+
+    /** True when [typed] is the code, or its last group. It is remembered, and then not asked about again. */
+    fun prove(typed: String): Boolean {
+        val p = place ?: return false
+        val right = Code.read(typed) == p.code || Code.clean(typed) == p.code.takeLast(5)
+        if (right) keep(p.copy(proven = true))
+        return right
+    }
 
     /** The guide has said what went wrong. */
     fun heard() {
@@ -134,7 +146,7 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
             val r = ctx.contentResolver
             r.takePersistableUriPermission(uri, BOTH)
             val old = place?.file?.takeIf { it != uri.toString() }
-            val next = BackupPlace(code(), uri.toString(), appOf(uri), nameOf(uri))
+            val next = BackupPlace(code(), uri.toString(), appOf(uri), nameOf(uri), proven = place?.proven == true)
             withContext(Dispatchers.IO) {
                 write(uri, seal(whole(), next.code))
                 open(read(uri), next.code)
@@ -169,7 +181,7 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
             prefs.restore(b, phoneHasLock(ctx))
             prefs.again = b.had.joinToString(",") { it.name }.ifEmpty { null }
             val mine = ctx.contentResolver.persistedUriPermissions.any { it.uri == f.uri && it.isWritePermission }
-            keep(BackupPlace(code, f.uri.toString().takeIf { mine }, appOf(f.uri), nameOf(f.uri), b.made))
+            keep(BackupPlace(code, f.uri.toString().takeIf { mine }, appOf(f.uri), nameOf(f.uri), b.made, proven = true))
             daily(anew = true)
             found = null
         }
@@ -242,9 +254,13 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
         val all = whole()
         val holds = brief(all)
         // Writing empties the file first, so it is left alone while it is good and nothing changed.
+        var wrote = true
         val well = trying {
             withContext(Dispatchers.IO) {
-                if (!p.writing && p.holds == holds && opens(uri, p.code)) return@withContext
+                if (!p.writing && p.holds == holds && opens(uri, p.code)) {
+                    wrote = false
+                    return@withContext
+                }
                 keep(p.copy(writing = true))
                 val bytes = seal(all, p.code)
                 write(uri, bytes)
@@ -256,7 +272,7 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
         } == Done.Next
         trouble = null
         // It may have been turned off while this was busy.
-        if (place?.file == p.file) keep(if (well) p.copy(saved = System.currentTimeMillis(), failed = null, writing = false, holds = holds) else (place ?: p).copy(failed = System.currentTimeMillis()))
+        if (place?.file == p.file) keep(if (well && !wrote) p.copy(checked = System.currentTimeMillis(), failed = null) else if (well) p.copy(saved = System.currentTimeMillis(), failed = null, writing = false, holds = holds) else (place ?: p).copy(failed = System.currentTimeMillis()))
         return well
     }
 

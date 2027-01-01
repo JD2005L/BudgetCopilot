@@ -42,13 +42,13 @@ import io.github.jd2005l.budgetcopilot.money.Kind
 import io.github.jd2005l.budgetcopilot.money.asExact
 
 @Composable
-fun AccountsScreen(money: Money, onLink: () -> Unit, onBalance: (String) -> Unit) {
+fun AccountsScreen(money: Money, onLink: () -> Unit, onCheck: (String) -> Unit, onBalance: (String) -> Unit) {
     var adding by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (adding) AddAccount(money) { adding = false }
         else {
             Text("Each one has its own place, and the import visits them in turn. Tap a name or nickname to change it.", style = Type.body, color = Look.colors.quiet)
-            AccountPlaces(money, onBalance = onBalance)
+            AccountPlaces(money, onBalance = onBalance, onCheck = onCheck)
             Group { OpenRow("Add an account", "Any kind, at any time") { adding = true } }
             if (money.data.accounts.any { !it.linked }) BigButton("Fetch the new ones", onLink)
         }
@@ -129,7 +129,7 @@ fun VisitPlaces(money: Money) {
 
 /** Every account, or those of one [kind]: change the name by typing over it, and give it a nickname. */
 @Composable
-fun AccountPlaces(money: Money, kind: Kind? = null, onBalance: ((String) -> Unit)? = null) {
+fun AccountPlaces(money: Money, kind: Kind? = null, onBalance: ((String) -> Unit)? = null, onCheck: ((String) -> Unit)? = null) {
     var sure by remember { mutableStateOf<String?>(null) }
     fun change(id: String, how: (Account) -> Account) = money.change { d -> d.copy(accounts = d.accounts.map { if (it.id == id) how(it) else it }) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -157,6 +157,11 @@ fun AccountPlaces(money: Money, kind: Kind? = null, onBalance: ((String) -> Unit
                             Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { onBalance(a.id) }.padding(vertical = 13.dp),
                             style = Type.strong, color = Look.colors.onChosen,
                         )
+                        if (onCheck != null && a.entries.isNotEmpty() && a.balance != null) Text(
+                            "Check its balance",
+                            Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { onCheck(a.id) }.padding(vertical = 13.dp),
+                            style = Type.strong, color = Look.colors.onChosen,
+                        )
                     }
                     IconButton(Icons.close, "Remove ${a.called}", {
                         if (!a.linked || sure == a.id) {
@@ -174,6 +179,7 @@ fun AccountPlaces(money: Money, kind: Kind? = null, onBalance: ((String) -> Unit
 private fun NameField(start: String, label: String, hint: String?, onChange: (String) -> Unit) {
     var name by remember { mutableStateOf(TextFieldValue(start)) }
     var chosen by remember { mutableStateOf(false) }
+    val later = settling()
     Box(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         if (hint != null && name.text.isEmpty()) Text(hint, style = Type.body, color = Look.colors.quiet)
         BasicTextField(
@@ -182,7 +188,8 @@ private fun NameField(start: String, label: String, hint: String?, onChange: (St
                 // The tap that opens the keyboard also places the cursor, which would undo the selection.
                 name = if (chosen && typed.text == name.text) name else if (typed.text.length > 30) name else typed
                 chosen = false
-                onChange(name.text.trim())
+                val said = name.text.trim()
+                later { onChange(said) }
             },
             Modifier.fillMaxWidth().onFocusChanged {
                 if (it.isFocused) {

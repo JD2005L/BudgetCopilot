@@ -160,13 +160,13 @@ fun welcomeGuide(prefs: Prefs, askForNudges: suspend () -> Boolean, onColour: (C
         Step(
             "colours",
             Block.IN,
-            { "Pick your colors." },
+            { "Pick your colours." },
             { "Tap a set to put it on. You can change it later in Settings." },
             { ColourChoices(Colours.of(prefs.colours), onColour) },
             { "Next" },
             wordsFirst = true,
             help = Help(
-                "It only changes how the app looks. Each color keeps its meaning: one for what you can spend, one for bills, one for money coming in and one for buttons.",
+                "It only changes how the app looks. Each colour keeps its meaning: one for what you can spend, one for bills, one for money coming in and one for buttons.",
                 "Press Next to keep the set that has the thick border.",
             ),
         ),

@@ -76,7 +76,7 @@ fun paymentsOnTheWay(pots: List<Pot>): Map<Int, List<Entry>> {
     }
     val owed = cards.associate { it.index to Math.abs(it.value.balance!!.value) }.toMutableMap()
     val out = mutableMapOf<Int, List<Entry>>()
-    paid.filter { it.amount < Cents.ZERO && it !in moved && TO_A_CARD in it.name && WITH_A_CARD !in it.name }.sortedBy { it.date }
+    paid.filter { it.amount < Cents.ZERO && it !in moved && PAYS_CARD[it.name] }.sortedBy { it.date }
         .forEach { e ->
             val a = -e.amount.value
             // A card that is known for some days after the payment has it in what is owed.

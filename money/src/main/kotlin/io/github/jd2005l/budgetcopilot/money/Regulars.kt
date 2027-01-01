@@ -94,15 +94,18 @@ private fun Cents.size() = Cents(abs(value))
 fun keyOf(e: Entry): String = e.from ?: bankKeyOf(e)
 
 /** The same, going by the bank's words only: this is the payee. */
-fun bankKeyOf(e: Entry): String {
-    return olderKeyOf(e.copy(name = withoutReferences(e.name)))
-}
+fun bankKeyOf(e: Entry): String = (if (e.amount > Cents.ZERO) "+" else "-") + PAYEE[e.name]
+
+private val PAYEE = ByName { lettersOf(withoutReferences(it)) }
 
 /** The name without what is another one each time, such as "A7F3K2". */
 fun withoutReferences(name: String): String = name.replace(WORD) { if (reference(it.value)) " " else it.value }.takeIf { it.any(Char::isLetter) } ?: name
 
 /** What [bankKeyOf] gave until 0.19.0. What was said under it is moved over. */
-fun olderKeyOf(e: Entry): String = (if (e.amount > Cents.ZERO) "+" else "-") + e.name.lowercase().replace(Regex("[^\\p{L}]+"), " ").trim()
+fun olderKeyOf(e: Entry): String = (if (e.amount > Cents.ZERO) "+" else "-") + lettersOf(e.name)
+
+private val OTHERS = Regex("[^\\p{L}]+")
+private fun lettersOf(name: String) = name.lowercase().replace(OTHERS, " ").trim()
 
 private val WORD = Regex("[\\p{L}\\p{N}]+")
 
@@ -120,7 +123,11 @@ internal fun guess(amounts: List<Cents>, income: Boolean): Cents {
 }
 
 /** Money moved between someone's own accounts, or paid to a card whose whole balance is counted already. With [all], also into savings or to a loan. */
-fun moves(pots: List<Pot>, all: Boolean = false): Set<Entry> {
+fun moves(pots: List<Pot>, all: Boolean = false): Set<Entry> = MOVES.of(*pots.flatMap { listOf(it.entries, it.kind, it.settled) }.toTypedArray(), all) { findMoves(pots, all) }
+
+private val MOVES = Remembered<Set<Entry>>(8)
+
+private fun findMoves(pots: List<Pot>, all: Boolean): Set<Entry> {
     val out = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Entry, Boolean>())
     for (from in pots) for (to in pots) if (from !== to) {
         val waiting = to.entries.filter { it.amount > Cents.ZERO }.toMutableList()
@@ -137,18 +144,26 @@ fun moves(pots: List<Pot>, all: Boolean = false): Set<Entry> {
 internal val TO_A_CARD = Regex("visa|mastercard|master card|credit card", RegexOption.IGNORE_CASE)
 internal val WITH_A_CARD = Regex("debit|purchase|point of sale", RegexOption.IGNORE_CASE)
 
+internal val PAYS_CARD = ByName { TO_A_CARD in it && WITH_A_CARD !in it }
+
 /**
  * What could be pay or a bill, by its key, for each account. Only chequing and cards: that is where
  * they are paid from. A payment to a card isn't one while everything on that card is counted.
  */
-fun candidates(pots: List<Pot>): List<Pair<Pot, Map<String, List<Entry>>>> {
+fun candidates(pots: List<Pot>): List<Pair<Pot, Map<String, List<Entry>>>> = pots.filter { it.kind == Kind.CHEQUING || it.kind == Kind.CARD }.zip(
+    CANDIDATES.of(*pots.flatMap { listOf(it.entries, it.kind, it.settled) }.toTypedArray()) { findCandidates(pots) },
+)
+
+private val CANDIDATES = Remembered<List<Map<String, List<Entry>>>>(8)
+
+private fun findCandidates(pots: List<Pot>): List<Map<String, List<Entry>>> {
     val moved = moves(pots)
     val cardsCounted = pots.any { it.kind == Kind.CARD && it.settled }
     return pots.filter { it.kind == Kind.CHEQUING || it.kind == Kind.CARD }.map { pot ->
-        pot to pot.entries
+        pot.entries
             .filter { it !in moved && it.amount != Cents.ZERO }
             .filter { it.amount < Cents.ZERO || pot.kind == Kind.CHEQUING }
-            .filterNot { cardsCounted && pot.kind == Kind.CHEQUING && it.amount < Cents.ZERO && TO_A_CARD in it.name && WITH_A_CARD !in it.name }
+            .filterNot { cardsCounted && pot.kind == Kind.CHEQUING && it.amount < Cents.ZERO && PAYS_CARD[it.name] }
             .groupBy(::keyOf)
     }
 }

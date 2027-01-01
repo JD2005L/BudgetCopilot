@@ -88,6 +88,7 @@ import io.github.jd2005l.budgetcopilot.bank.usual
 import io.github.jd2005l.budgetcopilot.bank.fund
 import io.github.jd2005l.budgetcopilot.bank.Resp
 import io.github.jd2005l.budgetcopilot.bank.uncounted
+import io.github.jd2005l.budgetcopilot.bank.open
 import io.github.jd2005l.budgetcopilot.money.Fund
 import io.github.jd2005l.budgetcopilot.bank.plans
 import io.github.jd2005l.budgetcopilot.bank.toClear
@@ -96,7 +97,9 @@ import io.github.jd2005l.budgetcopilot.bank.sights
 import io.github.jd2005l.budgetcopilot.bank.toSpare
 import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.Kind
+import io.github.jd2005l.budgetcopilot.money.People
 import io.github.jd2005l.budgetcopilot.money.asDollars
+import io.github.jd2005l.budgetcopilot.money.asExact
 import io.github.jd2005l.budgetcopilot.money.nearestDollars
 import io.github.jd2005l.budgetcopilot.bank.figures
 import io.github.jd2005l.budgetcopilot.bank.unknown
@@ -151,11 +154,14 @@ import io.github.jd2005l.budgetcopilot.ui.AskActions
 import io.github.jd2005l.budgetcopilot.ui.AskFirst
 import io.github.jd2005l.budgetcopilot.ui.AskScreen
 import io.github.jd2005l.budgetcopilot.ui.BackupScreen
+import io.github.jd2005l.budgetcopilot.ui.BalanceScreen
 import io.github.jd2005l.budgetcopilot.ui.line
 import io.github.jd2005l.budgetcopilot.ui.BankActions
 import io.github.jd2005l.budgetcopilot.backup.Backups
 import io.github.jd2005l.budgetcopilot.backup.Had
 import io.github.jd2005l.budgetcopilot.guide.BACKUP
+import io.github.jd2005l.budgetcopilot.guide.FIND_CODE
+import io.github.jd2005l.budgetcopilot.guide.findCodeGuide
 import io.github.jd2005l.budgetcopilot.guide.CATCH_UP
 import io.github.jd2005l.budgetcopilot.guide.CLEAR
 import io.github.jd2005l.budgetcopilot.guide.SPARE
@@ -293,8 +299,8 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         PhoneSetting.stopWatching()
         Lock.cameBack()
-        // With the lock on, the app's picture stays out of the recent apps list too.
-        setRecentsScreenshotEnabled(!app.prefs.lock)
+        // The app's picture stays out of the recent apps list: anyone who holds the phone for a moment could see it there.
+        setRecentsScreenshotEnabled(false)
     }
 
     override fun onResume() {
@@ -343,6 +349,7 @@ class MainActivity : ComponentActivity() {
             running = BANK
         }
         CHATGPT -> chatGptGuide(app.chatGpt)
+        FIND_CODE -> findCodeGuide(app.backups).takeIf { app.backups.on }
         BACKUP -> backupGuide(app.backups) { askForFile { makeFile.launch(Backups.FILE_NAME) } }
         RESTORE -> restoreGuide(app.backups, { !app.money.data.isEmpty }) { askForFile { pickFile.launch(arrayOf("*/*")) } }
         else -> null
@@ -398,7 +405,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), AFFORD("Afford"), GOALS("Goals"), ASK("Ask") }
-    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), TAPS("Bank alerts"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Employer or bill"), TYPE("Is this a bill?"), FLOOR("Your safety floor"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup"), SECOND("Double-check") }
+    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), TAPS("Bank alerts"), RESULTS("Bank check"), COLOURS("Colours"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Employer or bill"), BALANCE("Does your bank show this?"), TYPE("Is this a bill?"), FLOOR("Your safety floor"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup"), SECOND("Double-check") }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
@@ -412,6 +419,7 @@ class MainActivity : ComponentActivity() {
         var drafted by remember { mutableStateOf<PlannedBill?>(null) }
         val money = shown
         var card by rememberSaveable { mutableStateOf("") }
+        var balanced by rememberSaveable { mutableStateOf("") }
         var widget by remember { mutableStateOf(NumberWidget.isThere(this)) }
         var goal by rememberSaveable { mutableStateOf("") }
         var nudges by remember { mutableStateOf(Nudges.allowed(this)) }
@@ -466,7 +474,7 @@ class MainActivity : ComponentActivity() {
             open = null
         }
 
-        fun figures() = if (prefs.demo) demoFacts(money.data, LocalDate.now()) else moneyFacts(money.data, LocalDate.now())
+        fun figures() = (if (prefs.demo) demoFacts(money.data, LocalDate.now()) else moneyFacts(money.data, LocalDate.now())) to People(money.data.accounts.flatMap { a -> a.entries.map { it.open() } })
         val now = remember(running, updates.ready) { running?.let(::guide) }
         if (now != null) {
             GuideScreen(
@@ -502,6 +510,8 @@ class MainActivity : ComponentActivity() {
                         prefs.welcomed = true
                         if (!prefs.demo && !money.data.hasEntries) start(BANK)
                     }
+                    // Back to where it was asked, Home or the backup page.
+                    if (now.id == FIND_CODE) return@GuideScreen
                     if (now.id == BACKUP) {
                         pages = listOf(Page.SETTINGS, Page.BACKUP)
                         return@GuideScreen
@@ -574,6 +584,9 @@ class MainActivity : ComponentActivity() {
         val unseen = remember(money.data, today) { if (money.data.plan.ready) money.data.unseen(today) else emptyList() }
         val late = remember(money.data, today) { if (money.data.plan.ready) money.data.latePay(today) else null }
         val maybe = remember(money.data, today) { if (money.data.plan.ready) money.data.maybeBill(today)?.takeIf { !offeredLately(money.data.offered, MAYBE + it.amount.value, today) && !offeredLately(money.data.offered, NOT_A_BILL + it.amount.value, today, 3650) } else null }
+        val unsure = if (money.data.plan.ready) money.data.accounts.find { it.ask && it.balance != null && !offeredLately(money.data.offered, UNSURE + it.id, today, 3) } else null
+        // An old hole no longer changes what is expected.
+        val gap = if (money.data.plan.ready) money.data.accounts.find { it.gapFrom != null && it.gapTo != null && it.gapTo > today.toEpochDay() - 60 && !offeredLately(money.data.offered, GAP + it.id, today) } else null
         val lateBill = remember(money.data, today) { if (money.data.plan.ready) money.data.lateBills(today).let { l -> l.find { !offeredLately(money.data.offered, LATE_BILL + it.key, today, 7) } } else null }
         val sights = remember(money.data, today) { if (!prefs.demo && app.second.on) money.data.sights(today).size else 0 }
         LaunchedEffect(money.data, today) { app.second.lookIfNew(today) }
@@ -597,6 +610,16 @@ class MainActivity : ComponentActivity() {
                 if (left?.first?.id == NEW_PAY) running = NEW_PAY else start(NEW_PAY)
             }
             figures.outlook?.let(money.data::behind) != null -> HomeAction("About ${Cents(money.data.slip!!.over).nearestDollars()} over your number", "Pick how to make it up. Every bill is still covered.", "See how", first = true) { start(CATCH_UP) }
+            // These two come before late pay and late bills: a hole in the downloads is often why one is missing.
+            unsure != null -> HomeAction("Does ${unsure.called} show ${(if (unsure.kind.owed) Cents(Math.abs(unsure.balance!!)) else Cents(unsure.balance!!)).asExact()}?", "You typed its balance, and the download changed it. A look at your bank makes sure nothing counted twice.", "Check", first = true) {
+                offer(UNSURE + unsure.id)
+                balanced = unsure.id
+                pages = pages + Page.BALANCE
+            }
+            gap != null -> HomeAction("Some days may be missing", "${gap.called} has nothing between ${LocalDate.ofEpochDay(gap.gapFrom!!).format(DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH))} and ${LocalDate.ofEpochDay(gap.gapTo!!).format(DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH))}. Bring that time in too: choose dates that go back far enough.", "Get them") {
+                offer(GAP + gap.id)
+                start(BANK)
+            }
             late != null && !offeredLately(money.data.offered, LATE_PAY, today, 7) -> HomeAction("No pay from ${late.name} since ${late.seen.last().date.format(DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH))}", "Is it late, or has it ended?", "Look") {
                 offer(LATE_PAY)
                 openRegular(late.key)
@@ -661,6 +684,10 @@ class MainActivity : ComponentActivity() {
             uncounted != null -> HomeAction("Keep count of your ${uncounted.label}?", if (uncounted == Fund.RESP) "See how much grant can still come this year." else "See how much may still go in this year.", "Look") {
                 offer(uncounted.name)
                 if (uncounted == Fund.RESP) newGoal(sort = Sort.RESP, tfsa = Tfsa(resp = Resp())) else newGoal(sort = Sort.TFSA, tfsa = Tfsa())
+            }
+            !prefs.demo && app.backups.on && app.backups.place?.proven == false && !offeredLately(money.data.offered, FIND_CODE, today) -> HomeAction("Can you find your recovery code?", "Without it, your backup can't be opened on a new phone. One minute makes sure.", "Check") {
+                offer(FIND_CODE)
+                start(FIND_CODE)
             }
             !prefs.demo && app.backups.place?.failed != null && app.backups.stale() -> HomeAction("Your backup needs a look", "It hasn't been saved for a few days.", "Look") { pages = listOf(Page.SETTINGS, Page.BACKUP) }
             spare >= Cents.dollars(50) -> HomeAction("About ${spare.asDollars()} to spare", "That's after bills, goals and what you usually spend. Give it a job?", "See where") {
@@ -738,7 +765,6 @@ class MainActivity : ComponentActivity() {
                                             Lock.unlocked()
                                             prefs.lock = on
                                             NumberWidget.refresh(this@MainActivity)
-                                            setRecentsScreenshotEnabled(!on)
                                         }
                                     }
                                 },
@@ -788,7 +814,7 @@ class MainActivity : ComponentActivity() {
                             ),
                         )
                         Page.SECOND -> SecondScreen(app.second, app.money, app.chatGpt.signedIn, today) { start(CHATGPT) }
-                        Page.ACCOUNTS -> AccountsScreen(app.money, { start(BANK) }) { linking = it; start(LINK) }
+                        Page.ACCOUNTS -> AccountsScreen(app.money, { start(BANK) }, { balanced = it; pages = pages + Page.BALANCE }) { linking = it; start(LINK) }
                         Page.REGULAR -> if (regular.startsWith("=")) PlannedScreen(money, regular, figures, today) { pages = pages.dropLast(1) } else RegularScreen(money, regular, figures, today) { pages = pages.dropLast(1) }
                         Page.MISSING -> AddRegularScreen(money, today) { key ->
                             pages = pages.dropLast(1)
@@ -804,8 +830,9 @@ class MainActivity : ComponentActivity() {
                         Page.COLOURS -> ColoursScreen(Colours.of(prefs.colours), Shade.of(prefs.shade), ::pick, ::shade)
                         Page.TAPS -> AlertsScreen(money.data, today) { a, yes -> money.change { d -> d.copy(alerts = d.alerts.map { if (it.at == a.at && it.text == a.text) it.copy(counts = yes) else it }) } }
                         Page.RESULTS -> ResultsScreen(app.money.data, ::share)
+                        Page.BALANCE -> BalanceScreen(money, balanced, today) { pages = pages.dropLast(1) }
                         Page.CARD -> CardScreen(money, card, today, { clearing = card; start(CLEAR) }) { pages = pages.dropLast(1) }
-                        Page.BACKUP -> BackupScreen(app.backups, { start(BACKUP) }, { start(RESTORE) }) { !phoneHasLock(this@MainActivity) || confirmItsYou(this@MainActivity, "Show your recovery code") }
+                        Page.BACKUP -> BackupScreen(app.backups, { start(BACKUP) }, { start(FIND_CODE) }, { start(RESTORE) }) { !phoneHasLock(this@MainActivity) || confirmItsYou(this@MainActivity, "Show your recovery code") }
                         Page.RENEWS -> SubscriptionsScreen(money.data, figures.found, today, ::openRegular)
                         Page.WIDGET -> WidgetScreen(widgetWords(app.money.data, today, prefs.lock && !prefs.widgetShows), widget, NumberWidget.canAdd(this@MainActivity), prefs.lock, prefs.widgetShows, { NumberWidget.add(this@MainActivity) }) { prefs.widgetShows = it; NumberWidget.refresh(this@MainActivity) }
                         Page.FLOOR -> FloorScreen(money, today)
@@ -876,6 +903,8 @@ class MainActivity : ComponentActivity() {
         const val RUNNING = "running"
         const val LATE_BILL = "late "
         const val MAYBE = "maybe "
+        const val UNSURE = "unsure "
+        const val GAP = "gap "
         const val NOT_A_BILL = "not a bill "
     }
 }

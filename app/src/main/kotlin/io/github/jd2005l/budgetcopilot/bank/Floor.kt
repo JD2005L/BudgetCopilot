@@ -113,7 +113,7 @@ private fun MoneyData.aheadOf(f: Figures, today: LocalDate): Ahead? {
         val due = due(a, today)
         // Paid already: what is on it now is for the next time.
         val on = due?.let { if (it.paid == null) it.on else a.dueDay!!.let { d -> it.on.withDayOfMonth(1).plusMonths(1).let { m -> m.withDayOfMonth(minOf(d, m.lengthOfMonth())) } } }
-        CardBill(a.called, Cents(maxOf(0, Math.abs(a.balance!!) - (a.carried ?: 0))), on)
+        CardBill(a.called, Cents(maxOf(0, a.owing - (a.carried ?: 0))), on)
     }
     val until = today.withDayOfMonth(1).plusMonths(3).plusDays(6)
     // One that falls within these days is on its own day. For later ones, what is put aside isn't there to spend.

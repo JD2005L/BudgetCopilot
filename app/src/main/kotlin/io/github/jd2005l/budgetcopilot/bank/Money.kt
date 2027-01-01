@@ -26,6 +26,7 @@ import io.github.jd2005l.budgetcopilot.money.Pay
 import io.github.jd2005l.budgetcopilot.money.Payer
 import io.github.jd2005l.budgetcopilot.money.Pot
 import io.github.jd2005l.budgetcopilot.money.Regular
+import io.github.jd2005l.budgetcopilot.money.Remembered
 import io.github.jd2005l.budgetcopilot.money.Rhythm
 import io.github.jd2005l.budgetcopilot.money.Room
 import io.github.jd2005l.budgetcopilot.money.Saving
@@ -102,7 +103,16 @@ data class Account(
     val comingDay: Long = 0,
     /** The part of it that was typed, and hasn't been seen leaving chequing. */
     val tapped: Long = 0,
+    /** For a card: [balance] is what the bank owes, not what is owed to it. */
+    val credit: Boolean = false,
+    /** Its balance was typed, and has moved since by what a download showed. Whether those were in it already, only the bank's page can say. */
+    val ask: Boolean = false,
+    /** Between these days a download may be missing: the balances before and after don't add up, or nobody knows. */
+    val gapFrom: Long? = null,
+    val gapTo: Long? = null,
 ) {
+    /** What is owed on a card, whichever sign the balance has: a bank writes it with a minus, people without. */
+    val owing get() = if (credit) 0 else Math.abs(balance ?: 0)
     val called get() = nick ?: name
 
 
@@ -357,6 +367,10 @@ fun MoneyData.withSpace(kind: Kind, name: String? = null): MoneyData {
     return copy(accounts = (accounts + space).sortedBy { it.kind })
 }
 
+/** The same ones each time, for as long as the list is the same. */
+fun Account.opened(): List<Entry> = OPENED.of(entries) { entries.map { it.open() } }
+private val OPENED = Remembered<List<Entry>>(24)
+
 fun SavedEntry.open() = Entry(LocalDate.ofEpochDay(day), Cents(cents), name, id, pending, from)
 private fun Entry.saved() = SavedEntry(date.toEpochDay(), amount.value, name, id, pending, from)
 
@@ -391,8 +405,15 @@ fun add(data: MoneyData, id: String, s: Statement, today: LocalDate? = null): Pa
     val newer = s.balance != null && (old.balanceDay == null || on == null || on >= old.balanceDay)
     // A file without a balance still moves the one that is known, by what has come in since.
     fun since(list: List<Entry>) = old.balanceDay?.let { d -> list.filter { it.date.toEpochDay() >= d }.sumOf { it.amount.value } } ?: 0
-    val moved = if (old.kind.owed && (old.balance ?: 0) > 0) since(have) - since(all) else since(all) - since(have)
-    val balance = if (newer) s.balance?.value else old.balance?.plus(moved)
+    val moved = if (old.kind.owed && (old.balance ?: 0) > 0 && !old.credit || old.credit && (old.balance ?: 0) < 0) since(have) - since(all) else since(all) - since(have)
+    val reckoned = old.balance?.plus(moved)
+    val balance = if (newer) s.balance?.value else reckoned
+    val adds = reckoned != null && balance != null && Math.abs(Math.abs(reckoned) - Math.abs(balance)) <= 1_00
+    // Paid more than was owed: the balance went through zero. It only counts as that when the sums agree, because a file says it with either sign.
+    val credit = old.kind.owed && adds && reckoned != 0L && if (old.balance == 0L) moved > 0 else if ((reckoned > 0) == (old.balance > 0)) old.credit else !old.credit
+    val from = s.entries.minOfOrNull { it.date.toEpochDay() }
+    val gap = have.isNotEmpty() && from != null && from > old.known + 9 && !(newer && adds)
+    val filled = old.gapTo != null && from != null && from < old.gapTo
     val account = old.copy(
         entries = all.map { it.saved() },
         balance = balance,
@@ -400,7 +421,11 @@ fun add(data: MoneyData, id: String, s: Statement, today: LocalDate? = null): Pa
         ending = old.ending ?: s.ending,
         checked = today?.toEpochDay() ?: old.checked,
         noFile = all.isEmpty(),
-    ).carrying(old.carried?.let { c -> minOf(c, lowest(Math.abs(balance ?: c), old, if (all.size > have.size) all else emptyList())) })
+        credit = credit,
+        ask = !newer && balance != null && (old.ask || moved != 0L),
+        gapFrom = if (gap) old.known else old.gapFrom.takeIf { !filled },
+        gapTo = if (gap) from else old.gapTo.takeIf { !filled },
+    ).carrying(old.carried?.let { c -> minOf(c, lowest(if (credit) 0 else Math.abs(balance ?: c), old, if (all.size > have.size) all else emptyList())) })
     return data.copy(accounts = data.accounts.map { if (it.id == id) account else it }) to maxOf(0, all.size - have.size)
 }
 
@@ -414,8 +439,8 @@ private fun MoneyData.counts(a: Account) = a.linked || !plan.ready
 /** The accounts the daily amount is made of. One whose balance nobody knows is in there too, because it would change it. */
 fun MoneyData.pots(): List<Pot> = accounts.filter { counts(it) }.map { a ->
     Pot(
-        a.entries.map { it.open() },
-        a.balance?.let(::Cents),
+        a.opened(),
+        a.balance?.let { Cents(if (a.credit) 0 else it) },
         LocalDate.ofEpochDay(if (a.skip) maxOf(a.known, accounts.filter { !it.skip }.maxOfOrNull { it.known } ?: 0) else a.known),
         a.kind,
         a.carried?.let(::Cents),
@@ -438,7 +463,7 @@ data class CardDue(val id: String, val name: String, val on: LocalDate, /** All 
 
 fun MoneyData.cardsDue(today: LocalDate): List<CardDue> = paidSince(today).let { paid -> accounts.mapNotNull { a ->
     // Nothing owed, nothing to pay. What is owed can have either sign: banks write it with a minus, people without.
-    if (a.balance == 0L || a.id in paid) null
+    if (a.balance == 0L || a.credit || a.id in paid) null
     else due(a, today)?.takeIf { it.paid == null && it.on <= today.plusDays(4) }?.let { CardDue(a.id, a.called, it.on, a.toPay()?.takeIf { p -> p > Cents.ZERO }) }
 } }
 
@@ -472,9 +497,9 @@ fun MoneyData.withPayments(): MoneyData {
     val paid = paymentsOnTheWay(pots()).entries.associate { (i, l) -> counted[i].id to l.sumOf { -it.amount.value } }
     return if (paid.isEmpty()) this else copy(accounts = accounts.map { a ->
         val p = paid[a.id] ?: return@map a
-        val owed = maxOf(0, Math.abs(a.balance!!) - p)
-        // A bank writes it with a minus, people without.
-        a.copy(balance = if (a.balance < 0) -owed else owed).carrying(a.carried?.let { minOf(it, owed) })
+        if (a.credit) return@map a
+        val owed = maxOf(0, a.owing - p)
+        a.copy(balance = if (a.balance!! < 0) -owed else owed).carrying(a.carried?.let { minOf(it, owed) })
     })
 }
 
@@ -683,9 +708,9 @@ fun plainName(name: String): String {
 
 fun MoneyData.say(key: String, how: (Said) -> Said) = copy(plan = plan.copy(said = plan.said + (key to how(plan.said[key] ?: Said()))))
 
-/** A balance someone read off the bank's page. */
-fun MoneyData.balanceIs(id: String, cents: Long, today: LocalDate) =
-    copy(accounts = accounts.map { a -> if (a.id == id) a.copy(balance = cents, balanceDay = today.toEpochDay()).carrying(a.carried?.let { minOf(it, Math.abs(cents)) }) else a })
+/** A balance someone read off the bank's page. [credit]: on a card, the bank owes it to them. */
+fun MoneyData.balanceIs(id: String, cents: Long, today: LocalDate, credit: Boolean = false) =
+    copy(accounts = accounts.map { a -> if (a.id == id) a.copy(balance = cents, balanceDay = today.toEpochDay(), credit = credit, ask = false).carrying(a.carried?.let { minOf(it, if (credit) 0 else Math.abs(cents)) }) else a })
 
 /**
  * Everything about money, in one encrypted file. A file that is there and doesn't open is never written over: nothing is saved

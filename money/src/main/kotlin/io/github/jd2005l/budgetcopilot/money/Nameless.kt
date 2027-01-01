@@ -20,16 +20,16 @@ private val KNOWN = listOf(
 )
 
 /** Kinds of things, in the words a bank or a shop puts in. */
-private val KINDS = listOf(
+internal val KINDS = listOf(
     "insurance", "mortgage", "loan", "rent", "condo", "hydro", "electric", "energy", "water", "utilities", "internet", "mobile", "wireless", "subscription", "membership", "fitness", "gym",
     "parking", "transit", "gas", "grocery", "groceries", "market", "restaurant", "cafe", "coffee", "pizza", "liquor", "hardware", "fee", "interest", "tax",
 )
 
 /** Sent by one person to another, or written by hand: whatever else is in there could be somebody's name. */
-private val BETWEEN_PEOPLE = Regex("transfer|\\betfr\\b|\\be-?tfr\\b|\\btfr\\b|interac|\\bsend\\b|\\bsent\\b|\\bto\\b|\\bfrom\\b|paypal|\\bwise\\b|remit", RegexOption.IGNORE_CASE)
+internal val BETWEEN_PEOPLE = Regex("transfer|\\betfr\\b|\\be-?tfr\\b|\\btfr\\b|interac|\\bsend\\b|\\bsent\\b|\\bto\\b|\\bfrom\\b|paypal|\\bwise\\b|remit", RegexOption.IGNORE_CASE)
 
-private fun plain(s: String) = " " + s.lowercase().replace("'", "").replace(Regex("[^\\p{L}]+"), " ").trim() + " "
-private val COMPANIES = KNOWN.map { plain(it) to it }
+internal fun plain(s: String) = " " + s.lowercase().replace("'", "").replace(Regex("[^\\p{L}]+"), " ").trim() + " "
+internal val COMPANIES = KNOWN.map { plain(it) to it }
 
 /** What is said about one: never the bank's own words. */
 internal fun kindOf(e: Entry): String {

@@ -66,7 +66,7 @@ fun MoneyData.toClear(): Account? = accounts.filter { it.kind == Kind.CARD && (i
 /** [each] payday for it from now on. What is owed today is what has to go. */
 fun MoneyData.clear(id: String, each: Long, today: LocalDate): MoneyData {
     val from = (goalPay(today)?.seen?.last()?.date ?: today).toEpochDay()
-    return card(id) { it.copy(carried = it.carried ?: Math.abs(it.balance ?: 0), each = each, counted = if (it.plans) it.counted else from) }
+    return card(id) { it.copy(carried = it.carried ?: it.owing, each = each, counted = if (it.plans) it.counted else from) }
 }
 
 /** Goals that can wait for a card: those without a day to be ready by. */

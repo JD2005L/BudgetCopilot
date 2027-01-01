@@ -1,0 +1,10 @@
+The app checks that you can find your recovery code. Bring it back one time, from your passwords or by typing its last five signs. If your backup is on already, it asks you about that soon.
+Backup in Settings says when the file was last opened again and was whole.
+"Does your bank show this?" If you typed a balance and a download added to it, the app asks you to compare once, so nothing counts twice. You can also check any balance yourself, in Settings under your accounts.
+If days may be missing between two downloads, the app says which ones.
+A card the bank owes you money on no longer counts as debt. That happens after a refund, or if you paid more than was owed. The app sees it by itself when the sums agree, or you can say it at Check its balance.
+When you ask ChatGPT something, names of people in your transfers stay on your phone. ChatGPT gets "Person 1" in place of the name, and you see the name in the answer. It goes by the way banks write transfers, so it can miss one.
+Once you leave the app, the list of recent apps shows a blank card instead of your money, with or without the fingerprint lock.
+The app stays quick with years of transactions.
+All of this also goes over what is already in the app.
+No phone permissions or internet addresses were added.

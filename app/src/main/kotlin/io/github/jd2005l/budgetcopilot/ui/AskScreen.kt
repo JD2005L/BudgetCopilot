@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import io.github.jd2005l.budgetcopilot.money.People
 import io.github.jd2005l.budgetcopilot.ai.AiProblem
 import io.github.jd2005l.budgetcopilot.ai.Chat
 import io.github.jd2005l.budgetcopilot.ai.Fix
@@ -63,7 +64,7 @@ fun AskFirst(onStart: () -> Unit) {
     }
 }
 
-class AskActions(val onImport: () -> Unit, val onSignIn: () -> Unit, val onUsage: () -> Unit, val facts: () -> String)
+class AskActions(val onImport: () -> Unit, val onSignIn: () -> Unit, val onUsage: () -> Unit, val facts: () -> Pair<String, People>)
 
 private val IDEAS = listOf("Where did my money go this month?", "What do I pay for every month?", "Did I spend more than last month?")
 private val DEMO_IDEAS = listOf("Can I spend $80 this weekend?", "Which bills are coming up?", "How is my number worked out?")
