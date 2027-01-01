@@ -1,0 +1,5 @@
+Before an update, your ChatGPT now reports on one thing: your privacy. It says what leaves your phone, who gets it and what is taken out first.
+It reads every source file that changed, in parts if it's a lot. Nothing is skipped for being too big.
+New in Settings: Privacy report from ChatGPT. It reads the whole app as it is on your phone now and reports the same way.
+The backup is safer. Each save is read back to see that it opens, a save that was cut off is done over, and a good file is left alone when nothing changed.
+No phone permissions or internet addresses were added.

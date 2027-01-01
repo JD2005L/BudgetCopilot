@@ -5,7 +5,7 @@ github.com                   updates, the source changes behind each one, and th
 
 # Contacted only after someone connects their own ChatGPT:
 auth.openai.com              signing in to ChatGPT, and out of it
-api.openai.com               their questions, and the check of an update before it's installed
+api.openai.com               their questions, the double-check, and the privacy report
 
 # Opened in Chrome when someone presses the button, never contacted by the app itself:
 www.scotiaonline.scotiabank.com   the bank's own sign-in page

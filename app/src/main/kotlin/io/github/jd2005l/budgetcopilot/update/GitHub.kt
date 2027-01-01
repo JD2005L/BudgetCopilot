@@ -16,10 +16,18 @@ object GitHub {
     fun changesUrl(from: String, to: String) = "$REPOSITORY/compare/v$from...v$to"
 
     /** The same, as plain text, up to the exact commit a release was built from. Null when it isn't there. */
-    fun changes(from: String, commit: String): String? = get("$REPOSITORY/compare/v$from...$commit.diff") { c ->
+    fun changes(from: String, commit: String): String? = get("$REPOSITORY/compare/${if (from == FIRST) from else "v$from"}...$commit.diff") { c ->
         val bytes = c.inputStream.use { it.readNBytes(MAX_CHANGES + 1) }
         if (bytes.size > MAX_CHANGES) throw IOException("too many changes")
         bytes.decodeToString()
+    }
+
+    /** All the source of one version: what came since the very first commit, and the few files that are still as they were then. */
+    fun everything(version: String): String? = changes(FIRST, "v$version")?.let { all ->
+        all + SINCE_THEN.filter { "diff --git a/$it " !in all }.joinToString("") { path ->
+            val text = get("$REPOSITORY/raw/v$version/$path") { c -> c.inputStream.use { it.readNBytes(MAX_CHANGES) }.decodeToString() } ?: throw IOException("not there")
+            "diff --git a/$path b/$path\n" + text.trimEnd().lines().joinToString("") { "+$it\n" }
+        }
     }
 
     /** Null when nothing has been published yet. */
@@ -82,6 +90,11 @@ object GitHub {
     fun allowed(url: URL): Boolean =
         url.protocol == "https" && (url.host == "github.com" || url.host.endsWith(".githubusercontent.com"))
 
+    private const val FIRST = "7c066313b1dfcdde4228f942152d9d17e8c68711"
+    private val SINCE_THEN = listOf(
+        "tools/permissions.txt", "tools/signer.txt", "app/src/main/res/xml/data_extraction_rules.xml", "app/src/main/kotlin/io/github/jd2005l/budgetcopilot/lock/Lock.kt", "build.gradle.kts", "settings.gradle.kts",
+        "gradle.properties", "money/build.gradle.kts", "app/proguard-rules.pro", "gradle/wrapper/gradle-wrapper.properties", "app/src/main/kotlin/io/github/jd2005l/budgetcopilot/ui/Icons.kt",
+    )
     private const val MAX_CHANGES = 16 * 1024 * 1024
     private const val MAX_ANNOUNCEMENT = 64 * 1024
 }

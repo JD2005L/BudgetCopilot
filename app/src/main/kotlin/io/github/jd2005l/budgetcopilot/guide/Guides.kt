@@ -24,6 +24,7 @@ import io.github.jd2005l.budgetcopilot.ai.Reviews
 import io.github.jd2005l.budgetcopilot.ai.ChatGpt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import io.github.jd2005l.budgetcopilot.BuildConfig
@@ -205,7 +206,7 @@ private fun ChangesPicture(updates: Updates, activity: Activity, onConnect: (() 
         BlockCard(Paint(Look.colors.card, Look.colors.ink, Look.colors.quiet), Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Column {
                 QuietButton("See every change in the source", { openWeb(activity, GitHub.changesUrl(BuildConfig.VERSION_NAME, r.versionName)) }, Modifier.fillMaxWidth())
-                if (onConnect != null) QuietButton("Have my ChatGPT check updates first", onConnect, Modifier.fillMaxWidth())
+                if (onConnect != null) QuietButton("Have my ChatGPT check my privacy first", onConnect, Modifier.fillMaxWidth())
                 QuietButton("Ask another AI app about this update", { askMyAi(activity, r.versionName) }, Modifier.fillMaxWidth())
             }
         }
@@ -217,14 +218,22 @@ private fun ReviewPicture(reviews: Reviews, onAgain: () -> Unit) {
     val c = Look.colors.income
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         reviews.found().forEach { Text(it, style = Type.strong, color = c.on) }
+        PrivacyReport(reviews, c.on, onAgain)
+    }
+}
+
+/** The report, or how far it is. Also the page in Settings. */
+@Composable
+internal fun PrivacyReport(reviews: Reviews, on: Color, onAgain: () -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val problem = reviews.problem
         BlockCard(Paint(Look.colors.card, Look.colors.ink, Look.colors.quiet), Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(plain(problem?.why ?: reviews.text.ifEmpty { "This can take a minute." }), style = Type.body, color = Look.colors.ink)
+                Text(plain(problem?.why ?: reviews.text.ifEmpty { "This can take a few minutes. You can leave this page, but keep the app open." }), style = Type.body, color = Look.colors.ink)
                 if (problem != null) SmallButton("Try again", onAgain)
             }
         }
-        reviews.changes?.leftOut?.takeIf { it.isNotEmpty() }?.let { Text("Too big to send, so not read: ${it.joinToString()}", style = Type.small, color = c.on) }
+        reviews.far()?.let { Text(it, style = Type.small, color = on) }
     }
 }
 
@@ -248,14 +257,14 @@ fun updateGuide(updates: Updates, reviews: Reviews, gpt: ChatGpt, onConnect: () 
         Step(
             "review",
             Block.IN,
-            { if (reviews.problem != null) "ChatGPT couldn't check this one." else if (reviews.done) "Here's what your ChatGPT makes of it." else "Your ChatGPT is reading the changes." },
+            { if (reviews.problem != null) "ChatGPT couldn't finish the privacy report." else if (reviews.done) "Here's your ChatGPT's privacy report." else "Your ChatGPT is checking your privacy." },
             { if (reviews.done) "This is advice, and it can be wrong. You decide." else "It reads the public source for this update. None of your money is sent." },
             { ReviewPicture(reviews) { updates.ready?.let { reviews.start(it, again = true) } } },
             { if (reviews.done || reviews.problem != null) "Continue" else "Continue without waiting" },
             notNeeded = { !gpt.signedIn },
             wordsFirst = true,
             help = Help(
-                "The app fetches every line of source that changed, for exactly the build on offer, and your own ChatGPT reads it for you. The two lines at the top are checked by the app itself.",
+                "The app fetches every line of source that changed, for exactly the build on offer, and your own ChatGPT reads all of it for you and reports on your privacy: what leaves your phone, who gets it and what is taken out first. The two lines at the top are checked by the app itself.",
                 "You can carry on without it, or press the X to leave this version alone. The one you have keeps working.",
             ),
         ),
@@ -326,12 +335,12 @@ fun reviewQuestion(from: String, to: String) = """
     I use BudgetCopilot, an open-source Android app that keeps my budget on my phone. It wants to update from version $from to $to. Please read the source changes here:
     ${GitHub.changesUrl(from, to)}
 
-    Tell me in plain words:
-    1. What changed for me?
-    2. Does it change what happens to my data, or who can see it?
+    Tell me in plain words, about my privacy only:
+    1. What information leaves my phone, who gets it, and what is taken out first?
+    2. Does this update change any of that, or who can see my data?
     3. Does the app contact any new internet address?
     4. Does it ask my phone for any new permission?
-    5. Is there anything you would want explained before installing it?
+    5. Is there any privacy concern I should know about before installing it?
 
     If you can't open the link or can't see all of the changes, say so instead of guessing.
 """.trimIndent()

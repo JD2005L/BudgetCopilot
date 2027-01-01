@@ -46,6 +46,7 @@ class SettingsActions(
     val backupLine: String,
     val onBackup: () -> Unit,
     val onWho: () -> Unit,
+    val onPrivacy: () -> Unit,
     val onColours: () -> Unit,
     val onColour: (Colours) -> Unit,
     val onChatGpt: () -> Unit,
@@ -70,6 +71,7 @@ fun SettingsScreen(lock: Boolean, demo: Boolean, motion: Boolean, looks: Boolean
             SwitchRow("Fingerprint lock", "Ask it's you before showing anything", lock, a.onLock)
             OpenRow("Backup", a.backupLine, a.onBackup)
             OpenRow("Who can see my data", "Everyone, and exactly what they see", a.onWho)
+            OpenRow("Privacy report from ChatGPT", "It reads this app's source and tells you what it does with your data", a.onPrivacy)
         }
         Group {
             SwitchRow("Made-up numbers", "Look around without real money showing", demo, a.onDemo)
@@ -148,7 +150,7 @@ fun WhoScreen(lock: Boolean, looks: Boolean, bank: Boolean, alerts: Boolean, cha
         ),
         Viewer(
             "OpenAI, which runs ChatGPT",
-            if (chatGpt) "Each question you send, with your balances, card plans, any overspending, savings goals, TFSA, RESP and the last four months of transactions, but no account numbers. Before an update, the app's public source." + (if (second) " For the double-check, at most once a day: the dates and amounts of those transactions, with a number in place of each name unless it's a well-known company." else "") + " It also knows which ChatGPT account it is."
+            if (chatGpt) "Each question you send, with your balances, card plans, any overspending, savings goals, TFSA, RESP and the last four months of transactions, but no account numbers. For a privacy report or an update, the app's public source and none of your data." + (if (second) " For the double-check, at most once a day: the dates and amounts of those transactions, with a number in place of each name unless it's a well-known company." else "") + " It also knows which ChatGPT account it is."
             else "Nothing. ChatGPT isn't connected.",
             if (chatGpt) "Sign out in Settings, under ChatGPT." else null,
         ),

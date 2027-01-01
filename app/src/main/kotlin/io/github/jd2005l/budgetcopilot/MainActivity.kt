@@ -168,6 +168,7 @@ import io.github.jd2005l.budgetcopilot.ui.RemindersScreen
 import io.github.jd2005l.budgetcopilot.ui.ResultsScreen
 import io.github.jd2005l.budgetcopilot.ui.ScreenTitle
 import io.github.jd2005l.budgetcopilot.ui.SettingsActions
+import io.github.jd2005l.budgetcopilot.ui.PrivacyScreen
 import io.github.jd2005l.budgetcopilot.ui.SecondScreen
 import io.github.jd2005l.budgetcopilot.ui.SettingsScreen
 import io.github.jd2005l.budgetcopilot.ui.Shade
@@ -367,7 +368,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), GOALS("Goals"), ASK("Ask") }
-    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Something missing"), AFFORD("Can I afford this?"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup"), SECOND("Double-check") }
+    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Something missing"), AFFORD("Can I afford this?"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup"), SECOND("Double-check"), PRIVACY("Privacy report") }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
@@ -447,7 +448,7 @@ class MainActivity : ComponentActivity() {
                     running = null
                     if (now.id == CHATGPT) {
                         // Asked for from there, so back there to turn it on.
-                        if (pages.lastOrNull() != Page.SECOND) {
+                        if (pages.lastOrNull() != Page.SECOND && pages.lastOrNull() != Page.PRIVACY) {
                             pages = emptyList()
                             tab = Tab.ASK
                         }
@@ -655,6 +656,7 @@ class MainActivity : ComponentActivity() {
                                 backupLine = app.backups.line(),
                                 onBackup = { pages = pages + Page.BACKUP },
                                 onWho = { pages = pages + Page.WHO },
+                                onPrivacy = { pages = pages + Page.PRIVACY },
                                 onWelcome = {
                                     start(WELCOME)
                                 },
@@ -682,6 +684,7 @@ class MainActivity : ComponentActivity() {
                                 onSecond = { pages = pages + Page.SECOND },
                             ),
                         )
+                        Page.PRIVACY -> PrivacyScreen(app.report, app.chatGpt.signedIn) { start(CHATGPT) }
                         Page.SECOND -> SecondScreen(app.second, app.money, app.chatGpt.signedIn, today) { start(CHATGPT) }
                         Page.ACCOUNTS -> AccountsScreen(app.money, { start(BANK) }) { linking = it; start(LINK) }
                         Page.REGULAR -> RegularScreen(money, regular, figures, today) { pages = pages.dropLast(1) }

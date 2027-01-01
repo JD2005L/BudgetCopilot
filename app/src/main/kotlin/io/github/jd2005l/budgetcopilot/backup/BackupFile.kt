@@ -70,6 +70,9 @@ private fun key(code: String, salt: ByteArray) =
 
 fun isBackup(file: ByteArray) = file.size > MAGIC.size + SALT + IV && file.copyOf(MAGIC.size).contentEquals(MAGIC)
 
+/** The same for the same contents, whenever they were saved. */
+fun brief(what: Backup): String = sha(Json.encodeToString(Backup.serializer(), what.copy(made = 0)).toByteArray()).joinToString("") { "%02x".format(it) }
+
 /** Encrypts with a key only the code can make. AES-GCM also shows whether a single byte was changed since. */
 fun seal(what: Backup, code: String, random: SecureRandom = SecureRandom()): ByteArray {
     val zipped = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(Json.encodeToString(Backup.serializer(), what).toByteArray()) } }.toByteArray()

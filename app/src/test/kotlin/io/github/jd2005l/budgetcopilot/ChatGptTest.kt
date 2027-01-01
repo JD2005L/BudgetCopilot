@@ -8,6 +8,7 @@ import io.github.jd2005l.budgetcopilot.ai.USE_PLAN
 import io.github.jd2005l.budgetcopilot.ai.answer
 import io.github.jd2005l.budgetcopilot.ai.changes
 import io.github.jd2005l.budgetcopilot.ai.firstModel
+import io.github.jd2005l.budgetcopilot.ai.halves
 import io.github.jd2005l.budgetcopilot.ai.problem
 import io.github.jd2005l.budgetcopilot.ai.query
 import io.github.jd2005l.budgetcopilot.ai.question
@@ -121,14 +122,20 @@ class ChatGptTest {
         val c = changes(file("tools/addresses.txt", "+# note", "+new.example.com  why", "-old.example.com  why", "+old.example.com  a better why") + file("tools/permissions.txt", "+android.permission.CAMERA") + file("app/src/main/A.kt", "+x"))
         assertEquals(listOf("new.example.com  why"), c.newAddresses)
         assertEquals(listOf("android.permission.CAMERA"), c.newPermissions)
-        assertTrue(c.leftOut.isEmpty())
+        assertEquals(3, c.files)
     }
 
     @Test
-    fun `what doesn't fit is named, and what matters most goes in first`() {
-        val c = changes(file("docs/a.md", "+" + "x".repeat(500)) + file("app/src/test/T.kt", "+y") + file("PRIVACY.md", "+z"), room = 300)
-        assertTrue(c.text.startsWith("diff --git a/PRIVACY.md"))
-        assertEquals(listOf("docs/a.md"), c.leftOut)
+    fun `all of the app is read, in parts, with privacy first`() {
+        val long = (1..200).map { "+line$it" }.toTypedArray()
+        val c = changes(file("app/src/main/Look.kt", *long) + file("app/src/main/Send.kt", "+URL(\"x\").openConnection()") + file("docs/a.md", "+doc") + file("app/src/test/T.kt", "+test") + file("PRIVACY.md", "+z"), room = 300)
+        assertTrue(c.parts[0].startsWith("diff --git a/PRIVACY.md") && "Send.kt" in c.parts[0])
+        assertEquals(3, c.files)
+        assertTrue(c.parts.all { it.length <= 300 })
+        val lines = c.parts.joinToString("").lines()
+        for (l in long) assertEquals(l, 1, lines.count { it == l })
+        assertFalse(lines.any { it == "+doc" || it == "+test" })
+        assertEquals(long.joinToString("\n"), halves(long.joinToString("\n")).joinToString(""))
     }
 
     @Test

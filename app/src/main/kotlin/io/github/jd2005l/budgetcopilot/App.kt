@@ -37,6 +37,9 @@ class App : Application() {
     val chatGpt by lazy { ChatGpt(this) { Colours.of(prefs.colours) } }
     val chat by lazy { Chat(this, chatGpt) }
     val reviews by lazy { Reviews(chatGpt) }
+
+    /** The same for the version that is already here. */
+    val report by lazy { Reviews(chatGpt) }
     val second by lazy { SecondLook(chatGpt, prefs) { money } }
 
     override fun onCreate() {
