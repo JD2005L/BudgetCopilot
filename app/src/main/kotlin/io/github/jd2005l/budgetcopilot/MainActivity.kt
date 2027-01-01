@@ -54,6 +54,9 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -97,12 +100,16 @@ import io.github.jd2005l.budgetcopilot.guide.WHERE
 import io.github.jd2005l.budgetcopilot.guide.keepGuide
 import io.github.jd2005l.budgetcopilot.bank.homeless
 import io.github.jd2005l.budgetcopilot.bank.whereTo
+import io.github.jd2005l.budgetcopilot.guide.FOUND
 import io.github.jd2005l.budgetcopilot.guide.NEW_PAY
+import io.github.jd2005l.budgetcopilot.guide.foundGuide
 import io.github.jd2005l.budgetcopilot.guide.NUMBER
 import io.github.jd2005l.budgetcopilot.guide.payGuide
 import io.github.jd2005l.budgetcopilot.bank.counted
 import io.github.jd2005l.budgetcopilot.bank.latePay
+import io.github.jd2005l.budgetcopilot.bank.MoneyData
 import io.github.jd2005l.budgetcopilot.bank.payers
+import io.github.jd2005l.budgetcopilot.bank.unseen
 import io.github.jd2005l.budgetcopilot.guide.linkGuide
 import io.github.jd2005l.budgetcopilot.guide.UPDATE
 import io.github.jd2005l.budgetcopilot.guide.WEEK
@@ -122,7 +129,9 @@ import io.github.jd2005l.budgetcopilot.lock.confirmItsYou
 import io.github.jd2005l.budgetcopilot.lock.phoneHasLock
 import io.github.jd2005l.budgetcopilot.ui.AccountsScreen
 import io.github.jd2005l.budgetcopilot.ui.AddGoalScreen
+import io.github.jd2005l.budgetcopilot.ui.AffordFirst
 import io.github.jd2005l.budgetcopilot.ui.AffordScreen
+import io.github.jd2005l.budgetcopilot.ui.FloorScreen
 import io.github.jd2005l.budgetcopilot.ui.AskActions
 import io.github.jd2005l.budgetcopilot.ui.AskFirst
 import io.github.jd2005l.budgetcopilot.ui.AskScreen
@@ -160,7 +169,7 @@ import io.github.jd2005l.budgetcopilot.ui.HomeScreen
 import io.github.jd2005l.budgetcopilot.ui.IconButton
 import io.github.jd2005l.budgetcopilot.ui.Icons
 import io.github.jd2005l.budgetcopilot.ui.Look
-import io.github.jd2005l.budgetcopilot.ui.MissingScreen
+import io.github.jd2005l.budgetcopilot.ui.AddRegularScreen
 import io.github.jd2005l.budgetcopilot.ui.NumberActions
 import io.github.jd2005l.budgetcopilot.ui.RealBills
 import io.github.jd2005l.budgetcopilot.ui.RegularScreen
@@ -304,7 +313,8 @@ class MainActivity : ComponentActivity() {
         LINK -> linkGuide(app.money, linking)
         NUMBER -> numberGuide(shown)
         GOAL -> goalGuide(shown)
-        NEW_PAY -> payGuide(shown)
+        NEW_PAY -> payGuide(shown, payee)
+        FOUND -> foundGuide(shown)
         KEEP -> keepGuide(shown)
         CATCH_UP -> catchUpGuide(shown)
         CLEAR -> clearGuide(shown, clearing)
@@ -325,6 +335,8 @@ class MainActivity : ComponentActivity() {
 
     /** The account whose balance is being typed. Null: each one that isn't linked. */
     private var linking: String? = null
+    /** The payee that the questions about new pay are for. Null: the first one there is. */
+    private var payee: String? = null
 
     /** Made-up money while looking around, otherwise the real thing. */
     private val shown get() = if (app.prefs.demo) app.practice() else app.money
@@ -367,8 +379,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), GOALS("Goals"), ASK("Ask") }
-    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Something missing"), AFFORD("Can I afford this?"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup"), SECOND("Double-check"), PRIVACY("Privacy report") }
+    private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), AFFORD("Afford"), GOALS("Goals"), ASK("Ask") }
+    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Employer or bill"), FLOOR("Your safety floor"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup"), SECOND("Double-check"), PRIVACY("Privacy report") }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
@@ -389,6 +401,11 @@ class MainActivity : ComponentActivity() {
             prefs.openGuide = null
             if (id == BACKUP || id == RESTORE) app.backups.fresh()
             running = id
+        }
+        /** New pay and new bills are asked about right away, because the number goes by them. */
+        fun askWhatIsNew(data: MoneyData) {
+            payee = null
+            if (data.plan.ready) if (data.payers(LocalDate.now()).isNotEmpty()) start(NEW_PAY) else if (data.unseen(LocalDate.now()).isNotEmpty()) start(FOUND)
         }
         var alertsOn by remember { mutableStateOf(PhoneSetting.alertsAllowed(this)) }
         var today by remember { mutableStateOf(LocalDate.now()) }
@@ -482,7 +499,9 @@ class MainActivity : ComponentActivity() {
                         // The number is what the transactions were for.
                         if (!app.money.data.plan.ready || app.money.data.unknown().isNotEmpty()) start(NUMBER) else afterBank?.let { start(it) }
                         afterBank = null
+                        if (running == null) askWhatIsNew(app.money.data)
                     }
+                    if (now.id == NUMBER || now.id == NEW_PAY) askWhatIsNew(money.data)
                     if (now.id == LINK) {
                         pages = if (linking != null) listOf(Page.SETTINGS, Page.BANK, Page.ACCOUNTS) else emptyList()
                         linking = null
@@ -511,6 +530,7 @@ class MainActivity : ComponentActivity() {
         val where = remember(money.data, today) { money.data.whereTo(today)?.first?.size ?: 0 }
         val uncounted = remember(money.data, today) { if (money.data.plan.ready) money.data.uncounted()?.takeIf { !offeredLately(money.data.offered, it.name, today, 60) } else null }
         val payer = remember(money.data, today) { if (money.data.plan.ready) money.data.payers(today).firstOrNull() else null }
+        val unseen = remember(money.data, today) { if (money.data.plan.ready) money.data.unseen(today) else emptyList() }
         val late = remember(money.data, today) { if (money.data.plan.ready) money.data.latePay(today) else null }
         val sights = remember(money.data, today) { if (!prefs.demo && app.second.on) money.data.sights(today).size else 0 }
         LaunchedEffect(money.data, today) { app.second.lookIfNew(today) }
@@ -519,10 +539,16 @@ class MainActivity : ComponentActivity() {
                 if (left?.first?.id == NEW_PAY) running = NEW_PAY else start(NEW_PAY)
             }
             figures.outlook?.let(money.data::behind) != null -> HomeAction("About ${Cents(money.data.slip!!.over).nearestDollars()} over your number", "Pick how to make it up. Every bill is still covered.", "See how", first = true) { start(CATCH_UP) }
-            left != null && left.first.id != BANK && left.first.id != NEW_PAY && (left.first.id != NUMBER || figures.outlook != null) && (left.first.id != GOAL || money.data.draft != null) -> HomeAction("Pick up where you left off", "You were partway through ${left.first.name}.", "Go on") { running = left.first.id }
+            left != null && left.first.id != BANK && left.first.id != NEW_PAY && left.first.id != FOUND && (left.first.id != NUMBER || figures.outlook != null) && (left.first.id != GOAL || money.data.draft != null) -> HomeAction("Pick up where you left off", "You were partway through ${left.first.name}.", "Go on") { running = left.first.id }
             late != null && !offeredLately(money.data.offered, LATE_PAY, today, 7) -> HomeAction("No pay from ${late.name} since ${late.seen.last().date.format(DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH))}", "Is it late, or has it ended?", "Look") {
                 offer(LATE_PAY)
                 openRegular(late.key)
+            }
+            unseen.isNotEmpty() -> unseen.partition { it.income }.let { (pay, bills) ->
+                HomeAction(
+                    if (unseen.size == 1) "${if (pay.isEmpty()) "New bill" else "Pay"} found: ${unseen[0].name}" else if (pay.isEmpty()) "${bills.size} regular bills found" else if (bills.isEmpty()) "${pay.size} kinds of pay found" else "Pay and bills found",
+                    "Is it right? Name it, fix it, or say it isn't one.", "Look", first = true,
+                ) { start(FOUND) }
             }
             !prefs.demo && money.data.plan.ready && money.data.accounts.any { !it.linked } && !offeredLately(money.data.offered, LINK, today) -> money.data.accounts.filter { !it.linked }.let { new ->
                 HomeAction(if (new.size == 1) "${new[0].called} isn't linked yet" else "${new.size} accounts aren't linked yet", "No download at the bank? Its balance is enough.", "Link") {
@@ -688,25 +714,32 @@ class MainActivity : ComponentActivity() {
                         Page.SECOND -> SecondScreen(app.second, app.money, app.chatGpt.signedIn, today) { start(CHATGPT) }
                         Page.ACCOUNTS -> AccountsScreen(app.money, { start(BANK) }) { linking = it; start(LINK) }
                         Page.REGULAR -> RegularScreen(money, regular, figures, today) { pages = pages.dropLast(1) }
-                        Page.MISSING -> MissingScreen(money, figures, ::openRegular)
+                        Page.MISSING -> AddRegularScreen(money, today) { key ->
+                            pages = pages.dropLast(1)
+                            payee = key
+                            // New pay may take the place of other pay, so that gets asked first.
+                            if (money.data.plan.ready && money.data.payers(today).any { it.key == key }) start(NEW_PAY) else openRegular(key)
+                        }
                         Page.COLOURS -> ColoursScreen(Colours.of(prefs.colours), Shade.of(prefs.shade), ::pick, ::shade)
                         Page.RESULTS -> ResultsScreen(app.money.data, ::share)
                         Page.CARD -> CardScreen(money, card, today, { clearing = card; start(CLEAR) }) { pages = pages.dropLast(1) }
                         Page.BACKUP -> BackupScreen(app.backups, { start(BACKUP) }, { start(RESTORE) }) { !phoneHasLock(this@MainActivity) || confirmItsYou(this@MainActivity, "Show your recovery code") }
                         Page.RENEWS -> SubscriptionsScreen(money.data, figures.found, today, ::openRegular)
                         Page.WIDGET -> WidgetScreen(widgetWords(app.money.data, today, prefs.lock && !prefs.widgetShows), widget, NumberWidget.canAdd(this@MainActivity), prefs.lock, prefs.widgetShows, { NumberWidget.add(this@MainActivity) }) { prefs.widgetShows = it; NumberWidget.refresh(this@MainActivity) }
-                        Page.AFFORD -> figures.outlook?.let { AffordScreen(money.data, it, today) { price -> newGoal(price) } }
+                        Page.FLOOR -> FloorScreen(money, today)
                         Page.ADD -> AddGoalScreen(money.data.goals.any { it.isTfsa }, money.data.goals.any { it.resp != null }) { sort, tfsa -> newGoal(sort = sort, tfsa = tfsa) }
                         Page.GOAL -> GoalScreen(money, goal, today, { money.change { d -> d.copy(draft = d.goals.find { it.id == goal }) }; start(GOAL) }, { pages = pages.dropLast(1) })
                         Page.REMINDERS -> RemindersScreen(prefs, nudges) { scope.launch { nudges = askForNudges(); if (!nudges) openNudgeSetting() } }
                         null -> when (tab) {
-                            Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, figures.outlook?.takeIf { money.data.plan.ready && money.data.hasEntries }, money.data.goals.isNotEmpty(), NumberActions(money.data.cardsDue(today), ::openCard, ::openRegular, { pages = listOf(Page.AFFORD) }, { tab = Tab.GOALS },
+                            Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, figures.outlook?.takeIf { money.data.plan.ready && money.data.hasEntries }, money.data.goals.isNotEmpty(), NumberActions(money.data.cardsDue(today), ::openCard, ::openRegular, { tab = Tab.AFFORD }, { tab = Tab.GOALS },
                                 money.data.accounts.filter { it.plans && it.aside >= 5_00 }.map { CardDue(it.id, it.called, today, it.toPay()) }, { clearing = it; start(CLEAR) },
                                 money.data.accounts.filter { it.kind == Kind.CARD && it.carried == null && (it.balance ?: 0) != 0L }.map { it.id to it.called },
                                 Cents(money.data.accounts.filter { it.kind == Kind.SAVINGS && it.fund == null }.sumOf { maxOf(0, it.balance ?: 0) }), figures.outlook?.let(money.data::behind) != null, money.data.counted(figures.found).count { it.income }), { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true }, { start(RESTORE) })
                             Tab.BILLS -> BillsScreen(bank, prefs.demo, { start(NUMBER) }) {
                                 RealBills(money.data, figures, today, ::openRegular, { pages = listOf(Page.MISSING) }, ::openCard) { pages = listOf(Page.RENEWS) }
                             }
+                            Tab.AFFORD -> if (figures.outlook != null && money.data.plan.ready && money.data.hasEntries) AffordScreen(money.data, today, { pages = listOf(Page.FLOOR) }) { price -> newGoal(price) }
+                            else AffordFirst(bank) { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }
                             Tab.GOALS -> GoalsScreen(money, today, remember(money.data, today) { money.data.toSpare(today) }, { offer(SPARE); start(SPARE) }, { pages = listOf(Page.ADD) }, { start(KEEP) }) { goal = it; pages = listOf(Page.GOAL) }
                             Tab.ASK -> AskFirst { start(CHATGPT) }
                         }
@@ -719,7 +752,9 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Tabs(now: Tab, onPick: (Tab) -> Unit, modifier: Modifier) {
-        Row(
+        // Five words have to fit next to each other, so these stop growing a little earlier than the rest.
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(density.fontScale, 1.4f))) { Row(
             modifier.navigationBarsPadding().padding(start = 18.dp, end = 18.dp, bottom = 12.dp).fillMaxWidth()
                 .clip(RoundedCornerShape(26.dp)).background(Look.colors.card).padding(horizontal = 6.dp, vertical = 8.dp),
         ) {
@@ -737,6 +772,7 @@ class MainActivity : ComponentActivity() {
                         when (t) {
                             Tab.HOME -> Icons.home
                             Tab.BILLS -> Icons.bills
+                            Tab.AFFORD -> Icons.afford
                             Tab.GOALS -> Icons.goals
                             Tab.ASK -> Icons.ask
                         },
@@ -745,7 +781,7 @@ class MainActivity : ComponentActivity() {
                     Text(t.label, style = Type.small, color = tint)
                 }
             }
-        }
+        } }
     }
 
     private companion object {

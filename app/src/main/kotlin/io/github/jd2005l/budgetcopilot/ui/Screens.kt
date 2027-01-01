@@ -30,7 +30,7 @@ fun BillsScreen(bank: BankCard, demo: Boolean, onNumber: () -> Unit, real: @Comp
             BigButton(bank.button, bank.onImport)
         } else {
             real()
-            Group { OpenRow("Go through the questions again", "Pay, bills, cards and what stays untouched", onNumber) }
+            Group { OpenRow("Go through the questions again", "Pay, bills, cards and your safety floor", onNumber) }
         }
     }
 }

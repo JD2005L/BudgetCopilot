@@ -46,6 +46,14 @@ class Pull(val usual: Cents, val low: Cents, /** Still to go, from today. */ val
 const val LASTS = 30L
 private const val AHEAD = 45L
 
+/** The day it is counted on. */
+internal fun Expected.moment(knownTo: LocalDate): LocalDate = when {
+    day > knownTo -> day
+    // It should have been here. A bill can come any day; pay is given a few more.
+    regular.income -> knownTo.plusDays(3)
+    else -> knownTo.plusDays(1)
+}
+
 /** Chequing accounts with a balance make a number possible. A card without one would make it too high. */
 fun missingBalance(pots: List<Pot>): Pot? = pots.find { (it.kind == Kind.CHEQUING || it.kind == Kind.CARD) && it.balance == null }
 
@@ -80,12 +88,7 @@ fun outlook(
 
     val end = maxOf(today, start).plusDays(AHEAD)
     val all = regulars.flatMap { r -> r.expected(end) }
-    fun moment(e: Expected) = when {
-        e.day > knownTo -> e.day
-        // It should have been here. A bill can come any day; pay is given a few more.
-        e.regular.income -> knownTo.plusDays(3)
-        else -> knownTo.plusDays(1)
-    }
+    fun moment(e: Expected) = e.moment(knownTo)
     val (pay, bills) = all.sortedBy { it.day }.partition { it.regular.income }
 
     class Point(val day: LocalDate, val money: Cents) {

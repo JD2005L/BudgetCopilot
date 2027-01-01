@@ -32,8 +32,12 @@ fun ways(o: Outlook, usual: Cents, today: LocalDate): Ways {
 
 /** What is left at the tightest moment ahead when [each] is spent every day, in tens. Every bill and everything set aside is paid from the rest. */
 fun Outlook.spare(each: Cents, today: LocalDate): Cents {
+    return Cents(maxOf(0, room(each, today).value) / 10_00 * 10_00)
+}
+
+/** The same to the cent. Below zero, that much is missing. */
+fun Outlook.room(each: Cents, today: LocalDate): Cents {
     val now = maxOf(today, start)
     val gone = most.value * DAYS.between(start, now)
-    val least = points.filter { it.first > now }.minOfOrNull { (day, money) -> money.value - gone - each.value * DAYS.between(now, day) } ?: 0
-    return Cents(maxOf(0, least) / 10_00 * 10_00)
+    return Cents(points.filter { it.first > now }.minOfOrNull { (day, money) -> money.value - gone - each.value * DAYS.between(now, day) } ?: 0)
 }

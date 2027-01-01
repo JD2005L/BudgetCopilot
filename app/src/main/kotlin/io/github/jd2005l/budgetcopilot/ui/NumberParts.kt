@@ -44,9 +44,13 @@ import io.github.jd2005l.budgetcopilot.bank.Figures
 import io.github.jd2005l.budgetcopilot.bank.Money
 import io.github.jd2005l.budgetcopilot.bank.MoneyData
 import io.github.jd2005l.budgetcopilot.bank.SavedEntry
+import io.github.jd2005l.budgetcopilot.bank.called
 import io.github.jd2005l.budgetcopilot.bank.cameFrom
 import io.github.jd2005l.budgetcopilot.bank.counted
+import io.github.jd2005l.budgetcopilot.bank.joined
+import io.github.jd2005l.budgetcopilot.bank.named
 import io.github.jd2005l.budgetcopilot.bank.open
+import io.github.jd2005l.budgetcopilot.bank.plainName
 import io.github.jd2005l.budgetcopilot.bank.pots
 import io.github.jd2005l.budgetcopilot.bank.say
 import io.github.jd2005l.budgetcopilot.bank.tidy
@@ -120,7 +124,7 @@ fun RealNumber(o: Outlook, today: LocalDate, goals: Boolean, a: NumberActions) {
             .clickable(role = Role.Button, onClick = a.onAfford).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(Icons.ask, null, Modifier.size(20.dp), tint = Look.colors.onChosen)
+        Icon(Icons.afford, null, Modifier.size(20.dp), tint = Look.colors.onChosen)
         Text("Can I afford this?", style = Type.strong, modifier = Modifier.weight(1f))
         Icon(Icons.next, null, Modifier.size(18.dp), tint = Look.colors.quiet)
     }
@@ -201,10 +205,12 @@ fun RealBills(data: MoneyData, f: Figures, today: LocalDate, onRegular: (String)
         val cancel = renews.count { data.plan.said[it.key]?.unused == true }
         OpenRow("Subscriptions", "${renews.size} small ${if (renews.size == 1) "thing" else "things"}, about ${Cents(renews.map { it.aYear() }.total().value / 12).asDollars()} a month" + if (cancel > 0) ". $cancel to cancel." else "", onRenews)
     }
-    if (pay.isNotEmpty()) Part("Pay") { pay.forEach { RegularRow(Expected(it, it.next()), o, today, onRegular) } }
+    if (pay.isNotEmpty()) Part("Who pays you") { pay.forEach { RegularRow(Expected(it, it.next()), o, today, onRegular) } }
     val not = f.found.filter(off)
-    if (not.isNotEmpty()) Part("Not counted") { not.forEach { r -> OpenRow(r.name, if (data.plan.said[r.key]?.ended != null) "Ended. Tap if it's back." else "Tap to count it again") { onRegular(r.key) } } }
-    Group { OpenRow("Something missing?", "Pick it from your transactions", onMissing) }
+    // Once it is long ago, it isn't found any more, and it can still come back.
+    val gone = data.plan.said.filter { (k, s) -> s.ended != null && s.name != null && not.none { it.key == k } }
+    if (not.isNotEmpty() || gone.isNotEmpty()) Part("Not counted") { gone.forEach { (k, s) -> OpenRow(s.name!!, "Ended on ${LocalDate.ofEpochDay(s.ended!!).format(brief)}. Tap if it's back.") { onRegular(k) } }; not.forEach { r -> OpenRow(r.name, if (data.plan.said[r.key]?.ended != null) "Ended. Tap if it's back." else "Tap to count it again") { onRegular(r.key) } } }
+    Group { OpenRow("Add an employer or a bill", "Type its name, then tap one of its transactions", onMissing) }
 }
 
 @Composable
@@ -219,13 +225,34 @@ private fun RegularRow(e: Expected, o: Outlook?, today: LocalDate, onOpen: (Stri
     OpenRow(e.regular.name, "${e.regular.about()}. $whenIs.") { onOpen(e.regular.key) }
 }
 
-/** The ones found, to say yes or no to. */
+/** The ones found, with a first guess at their names: to name, to put right, or to say no to. */
 @Composable
 fun PickRegulars(money: Money, found: List<Regular>, today: LocalDate) {
-    Group {
+    var changing by remember { mutableStateOf<String?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         found.forEach { r ->
-            SwitchRow(r.name, "${r.rhythm.label}. ${r.about()}. Next: ${r.next().near(today)}.", money.data.plan.said[r.key]?.out != true) { on ->
-                money.change { it.say(r.key) { s -> s.copy(off = !on, ended = if (on) null else s.ended) } }
+            val said = money.data.plan.said[r.key]
+            val yes = said?.out != true
+            // The name as it is typed: an empty one is kept empty here, and goes back to the guess.
+            var name by remember(r.key) { mutableStateOf(said?.name ?: r.name) }
+            Group {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WordField("Name", name, if (r.income) "Employer's name" else "Name of the bill", fill = Look.colors.ground) {
+                        name = it
+                        money.change { d -> d.say(r.key) { s -> s.copy(name = name.trim().ifEmpty { null }) } }
+                    }
+                    Text("The bank writes \"${r.seen.last().name}\". It came ${r.seen.size} times, last on ${r.seen.last().date.format(brief)}.", Modifier.padding(horizontal = 6.dp), style = Type.small, color = Look.colors.quiet)
+                }
+                SwitchRow(if (r.income) "This is pay" else "This is a regular bill", if (yes) "${r.about()}. Next: ${r.next().near(today)}." else "Your number doesn't count it.", yes) { on ->
+                    money.change { it.say(r.key) { s -> s.copy(off = !on, ended = if (on) null else s.ended) } }
+                }
+                if (yes) OpenRow(r.rhythm.label, if (changing == r.key) null else "Tap if that isn't right") { changing = if (changing == r.key) null else r.key }
+                if (yes && changing == r.key) Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Pick(Rhythm.entries, r.rhythm, { it.label }) { c ->
+                        money.change { it.say(r.key) { s -> s.copy(rhythm = c) } }
+                        changing = null
+                    }
+                }
             }
         }
     }
@@ -284,31 +311,23 @@ fun AmountField(label: String, start: String, focus: Boolean = false, onChange: 
     }
 }
 
-/** One bill or pay: when it came, and every way to put it right. */
+/** One bill or pay: who it is, when it came, and every way to put it right. */
 @Composable
 fun RegularScreen(money: Money, key: String, f: Figures, today: LocalDate, onDone: () -> Unit) {
     val r = f.found.find { it.key == key }
     val said = money.data.plan.said[key]
     val saved = money.data.accounts.flatMap { it.entries }.filter { keyOf(it.open()) == key }.sortedByDescending { it.day }
-    val entries = saved.map { it.open() }
     var naming by remember(key) { mutableStateOf<SavedEntry?>(null) }
+    var all by remember(key) { mutableStateOf(false) }
     val ended = said?.ended?.let(LocalDate::ofEpochDay)
     val income = key.startsWith("+")
-    var name by remember(key) { mutableStateOf(said?.name ?: r?.name ?: entries.firstOrNull()?.let { tidy(it.name) }.orEmpty()) }
+    var name by remember(key) { mutableStateOf(said?.name ?: r?.name ?: saved.firstOrNull()?.let { plainName(it.name) }.orEmpty()) }
     fun change(how: (io.github.jd2005l.budgetcopilot.bank.Said) -> io.github.jd2005l.budgetcopilot.bank.Said) = money.change { it.say(key, how) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         val paint = if (income) Look.colors.income else Look.colors.bill
         BlockCard(paint, Modifier.fillMaxWidth(), corner = 32, padding = PaddingValues(24.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                BasicTextField(
-                    name,
-                    {
-                        name = it.replace("\n", "").take(40)
-                        change { s -> s.copy(name = name.trim().ifEmpty { null }) }
-                    },
-                    Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics { contentDescription = "Name" },
-                    textStyle = Type.name.copy(color = paint.on), cursorBrush = SolidColor(paint.on), singleLine = true,
-                )
+                Text(name.ifBlank { saved.firstOrNull()?.let { plainName(it.name) }.orEmpty() }, style = Type.name, color = paint.on)
                 if (r != null && said?.out != true) {
                     Text(r.about(), style = Type.figure, color = paint.on)
                     Text("Next: ${r.next().near(today)}", style = Type.strong, color = paint.on)
@@ -316,72 +335,111 @@ fun RegularScreen(money: Money, key: String, f: Figures, today: LocalDate, onDon
                         "An estimate from the last ${minOf(6, r.seen.size)}, ${if (income) "on the low side" else "on the high side"}. The real amount takes its place when it comes in.",
                         style = Type.small, color = paint.soft,
                     )
-                } else Text(if (ended != null) "Ended on ${ended.format(brief)}" else "Not counted", style = Type.strong, color = paint.on)
+                } else Text(
+                    if (ended != null) "Ended on ${ended.format(brief)}" else if (said?.rhythm != null && !said.off && saved.isNotEmpty()) "Nothing since ${saved[0].open().date.format(brief)}, so it isn't counted" else "Not counted",
+                    style = Type.strong, color = paint.on,
+                )
             }
         }
+        Text(if (income) "Who pays this?" else "What is this bill?", style = Type.name)
+        WordField("Name", name, if (income) "Employer's name" else "Name of the bill") {
+            name = it
+            change { s -> s.copy(name = name.trim().ifEmpty { null }) }
+        }
+        val other = remember(money.data, name) { money.data.called(key, name, today) }
+        if (other != null) Group { OpenRow("You have another ${name.trim()}", "Tap to put them together. All the lines of both then count as one.") { money.change { it.joined(key, other) }; onDone() } }
+        else Text("The name goes for every line from this payee, the ones to come too.", Modifier.padding(horizontal = 6.dp), style = Type.small, color = Look.colors.quiet)
         if (r != null && said?.out != true && (said?.unused == true || subscriptions(listOf(r)).isNotEmpty())) UnusedRow(said?.unused == true) { on -> change { it.copy(unused = on) } }
-        if (income && r != null && said?.off != true) Group {
-            val last = r.seen.last().date
-            if (ended != null) OpenRow("It still comes", "Count it again") { change { it.copy(ended = null) } }
-            else OpenRow(
-                if (r.missed()) "Nothing since ${last.format(brief)}. Has it ended?" else "Has this job or pay ended?",
-                if (r.missed()) "Tap if it has. Is it only late? Leave it, and it's still counted." else "Tap if it has. Your number stops counting on it.",
-            ) { change { it.copy(ended = last.toEpochDay()) } }
+        if (income && said?.off != true && (r != null || ended != null)) Group {
+            if (ended != null || r == null) OpenRow("It still comes", "Count it again") { change { it.copy(ended = null) } }
+            else {
+                val last = r.seen.last().date
+                OpenRow(
+                    if (r.missed()) "Nothing since ${last.format(brief)}. Has it ended?" else "Has this job or pay ended?",
+                    if (r.missed()) "Tap if it has. Is it only late? Leave it, and it's still counted." else "Tap if it has. Your number stops counting on it.",
+                ) { change { it.copy(ended = last.toEpochDay()) } }
+            }
         }
         if (ended == null) Text("How often it comes", style = Type.name)
-        if (ended == null) Pick<Rhythm?>(Rhythm.entries + null, if (said?.off == true) null else r?.rhythm, { it?.label ?: if (income) "It isn't regular pay" else "It isn't a regular bill" }) { c ->
+        if (ended == null) Pick<Rhythm?>(Rhythm.entries + null, if (said?.off == true) null else r?.rhythm ?: said?.rhythm, { it?.label ?: if (income) "It isn't regular pay" else "It isn't a regular bill" }) { c ->
             change { s -> if (c == null) s.copy(off = true) else s.copy(off = false, rhythm = c) }
         }
-        if (entries.isNotEmpty()) {
-            Text("When it came", style = Type.name)
-            if (income) Text("Is one from another employer? Tap it, and type who paid it.", style = Type.small, color = Look.colors.quiet)
+        if (saved.isNotEmpty()) {
+            Text("Every line from this payee", style = Type.name)
+            Text(if (income) "Is one from another employer? Tap it, and type who paid it." else "Is one for something else? Tap it, and type what it was for.", style = Type.small, color = Look.colors.quiet)
             Group {
-                saved.take(8).forEach { e ->
-                    val it = e.open()
-                    Row(
-                        Modifier.fillMaxWidth().then(if (income) Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Say who paid it") { naming = if (naming == e) null else e } else Modifier).padding(horizontal = 20.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(it.date.format(brief), style = Type.body, modifier = Modifier.weight(1f))
-                        Text(Cents(Math.abs(it.amount.value)).asExact(), style = Type.strong)
-                    }
-                    if (naming == e) WhoPaid(later = saved.any { o -> o.day > e.day }) { who, after ->
+                saved.take(if (all) 100 else 8).forEach { e ->
+                    LineRow(e, if (income) "Say who paid it" else "Say what it was for") { naming = if (naming == e) null else e }
+                    if (naming == e) WhoPaid(income, later = saved.any { o -> o.day > e.day }) { who, after ->
                         naming = null
                         val rest = saved.any { o -> o != e && !(after && o.day >= e.day) }
                         money.change { d -> d.cameFrom(e, who, after) }
                         if (!rest) onDone()
                     }
                 }
+                if (saved.size > 8 && !all) OpenRow("Show all ${saved.size}", null) { all = true }
             }
         }
         BigButton("Done", onDone)
     }
 }
 
-/** Who one deposit came from, when the bank's words don't say it. */
+/** One transaction: who the bank says it was, when, and how much. */
 @Composable
-private fun WhoPaid(later: Boolean, onSave: (String, Boolean) -> Unit) {
+private fun LineRow(e: SavedEntry, label: String, more: String? = null, onClick: () -> Unit) {
+    val it = e.open()
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClickLabel = label, onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(it.name, style = Type.body)
+            Text(it.date.format(brief) + more?.let { m -> ". $m" }.orEmpty(), style = Type.small, color = Look.colors.quiet)
+        }
+        Text(Cents(Math.abs(it.amount.value)).asExact(), style = Type.strong)
+    }
+}
+
+/** Who one deposit came from, or what one payment was for, when the bank's words don't say it. */
+@Composable
+private fun WhoPaid(income: Boolean, later: Boolean, onSave: (String, Boolean) -> Unit) {
     var who by remember { mutableStateOf("") }
     var after by remember { mutableStateOf(true) }
     Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        WordField("Who paid this", who, "Employer's name", fill = Look.colors.ground) { who = it }
+        WordField(if (income) "Who paid this" else "What this was for", who, if (income) "Employer's name" else "Name of the bill", fill = Look.colors.ground) { who = it }
         if (later) SwitchRow("The later ones too", "Newer ones like it get this name as well", after) { after = it }
         BigButton("Save", { if (who.isNotBlank()) onSave(who, after) }, enabled = who.isNotBlank())
     }
 }
 
-/** Everything that isn't regular yet, one row for each shop or payer. */
+/** The other way around: type the name of an employer or a bill, then tap one of its transactions. Its payee does the rest. */
 @Composable
-fun MissingScreen(money: Money, f: Figures, onPick: (String) -> Unit) {
-    val known = f.found.map { it.key }.toSet()
-    val rest = candidates(money.data.pots()).flatMap { it.second.entries }.filter { it.key !in known }.sortedByDescending { (_, l) -> l.maxOf { it.date } }.take(60)
+fun AddRegularScreen(money: Money, today: LocalDate, onPick: (String) -> Unit) {
+    var income by remember { mutableStateOf(true) }
+    var name by remember { mutableStateOf("") }
+    var find by remember { mutableStateOf("") }
+    val lines = remember(money.data, income) {
+        val can = candidates(money.data.pots()).flatMap { it.second.keys }.toSet()
+        money.data.accounts.flatMap { it.entries }.filter { (it.cents > 0) == income && keyOf(it.open()) in can }.sortedByDescending { it.day }
+    }
+    val shown = lines.filter { find.isBlank() || find.trim() in it.name || it.name.contains(find.trim(), ignoreCase = true) || find.trim().removePrefix("$") in Cents(Math.abs(it.cents)).asExact().replace(",", "") }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Tap a bill or pay that comes back. Then say how often.", style = Type.body, color = Look.colors.quiet)
-        if (rest.isEmpty()) Text("Every transaction is accounted for.", style = Type.strong)
+        Pick(listOf(true, false), income, { if (it) "An employer, or other pay" else "A bill" }) { income = it }
+        Text("What do you call it?", style = Type.name)
+        WordField("Name", name, if (income) "Employer's name" else "Name of the bill") { name = it }
+        Text(if (income) "Tap one time they paid you" else "Tap one time you paid it", style = Type.name)
+        Text("One is enough. Every line from the same payee follows, the ones to come too.", style = Type.small, color = Look.colors.quiet)
+        if (lines.size > 12) WordField("Find", find, "Find by name or amount") { find = it }
+        if (shown.isEmpty()) Text(if (lines.isEmpty()) "Nothing here yet. Bring in your transactions first." else "Nothing matches.", style = Type.strong)
         else Group {
-            rest.forEach { (key, l) ->
-                val last = l.maxBy { it.date }
-                OpenRow(tidy(last.name), "${if (last.amount > Cents.ZERO) "In" else "Out"}, ${Cents(Math.abs(last.amount.value)).asExact()} on ${last.date.format(brief)}") { onPick(key) }
+            shown.take(60).forEach { e ->
+                val key = keyOf(e.open())
+                LineRow(e, "Choose", money.data.plan.said[key]?.name?.let { "Called $it now" }) {
+                    // Put together with one that has this name already, it goes on under that one's key.
+                    val other = money.data.called(key, name, today)
+                    money.change { it.named(key, name, today) }
+                    onPick(other ?: key)
+                }
             }
         }
     }

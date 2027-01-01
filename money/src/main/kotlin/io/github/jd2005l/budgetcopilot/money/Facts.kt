@@ -51,8 +51,9 @@ fun facts(accounts: List<AccountFacts>, today: LocalDate): String = buildString 
 }
 
 /** The daily amount and the estimates under it, the way the screens show them. */
-fun numberFacts(o: Outlook, regulars: List<Regular>): String = buildString {
-    appendLine("Safe to spend: ${o.perDay.asExact()} a day" + (o.payday?.let { " until pay expected ${it.day}" } ?: " for a month") + ", ${o.total.asExact()} in total. Worked out by the app from chequing, less what counts on cards, bills to come and a cushion.")
+fun numberFacts(o: Outlook, regulars: List<Regular>, floor: Floor? = null): String = buildString {
+    appendLine("Safe to spend: ${o.perDay.asExact()} a day" + (o.payday?.let { " until pay expected ${it.day}" } ?: " for a month") + ", ${o.total.asExact()} in total. Worked out by the app from chequing, less what counts on cards, bills to come and a safety floor.")
+    if (floor != null && floor.now > Cents.ZERO) appendLine("The safety floor is ${floor.now.asExact()} now: money in chequing that is treated as zero." + if (floor.step > Cents.ZERO) " About ${floor.step.asExact()} is added each payday until it is ${floor.most.asExact()}." else "")
     if (o.isShort) appendLine("Short by about ${o.short.asExact()} by ${o.shortBy}.")
     if (o.saved > Cents.ZERO) appendLine("${o.saved.asExact()} in chequing is set aside for goals and already left out of that.")
     if (o.heldFor != null) appendLine("${o.held.asExact()} is held back for ${withoutNumbers(o.heldFor.regular.name)} on ${o.heldFor.day}.")

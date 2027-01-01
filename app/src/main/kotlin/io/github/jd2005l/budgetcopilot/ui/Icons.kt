@@ -35,6 +35,7 @@ object Icons {
     val next = icon("next", "M9 5l7 7-7 7")
     val home = icon("home", "M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z")
     val bills = icon("bills", box(4f, 5f, 16f, 15f, 2.5f), "M4 10h16M9 3v4M15 3v4")
+    val afford = icon("afford", "M4 5.5A1.5 1.5 0 0 1 5.5 4h6.4l8.1 8.1a1.5 1.5 0 0 1 0 2.1L14.2 20a1.5 1.5 0 0 1-2.1 0L4 11.9zM8.4 8.4h.01")
     val goals = icon("goals", circle(12f, 12f, 8f), circle(12f, 12f, 3.5f))
     val ask = icon("ask", "M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4V16A2.5 2.5 0 0 1 5 13.5z")
     val lock = icon("lock", box(5f, 10.5f, 14f, 10f, 2.5f), "M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2")

@@ -1,0 +1,8 @@
+New tab: Afford. Type a price and a calendar shows every day ahead, with pay, bills and what would be left. Yellow means you're using your safety floor, red means close to zero. A line below shows the next eight weeks.
+Your safety floor is new too. It's money your number treats as zero, $1,000 unless you pick another amount. It builds up bit by bit from what you can spare, so your number may be a little lower at first.
+Pay and bills now go by the payee on the bank's line. You see that line on each transaction, and one name goes for all of them.
+What the app finds gets a name first. You say if it's right, fix it, or turn it down. It asks once about what it has already, and again when something new turns up.
+When someone new pays you, it asks if your other pay has ended or if you get both. Your number and the calendar follow.
+You can also type the name of an employer or a bill yourself, then tap one of its transactions. It's under Bills.
+The example numbers show all of this.
+No phone permissions or internet addresses were added.

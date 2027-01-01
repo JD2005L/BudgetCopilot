@@ -21,13 +21,17 @@ fun spendingKnownTo(pots: List<Pot>): LocalDate? = pots.filter { (it.kind == Kin
 
 private const val USUAL = 28L
 
-/** A usual day of spending, from the last four weeks. Null when those aren't all known. */
+/** A usual day of spending, from the last four weeks without a single dear one. Null when those aren't all known. */
 fun usualDay(pots: List<Pot>, regulars: List<Regular>, not: Set<String> = emptySet()): Cents? {
     val to = spendingKnownTo(pots) ?: return null
     // A card with next to nothing on it is little used, rather than not known for long enough.
     val first = pots.filter { (it.kind == Kind.CHEQUING && it.entries.isNotEmpty()) || (it.kind == Kind.CARD && it.entries.size >= 5) }.maxOfOrNull { p -> p.entries.minOf { it.date } }
     if (first == null || first > to.minusDays(USUAL - 1)) return null
-    return Cents(spending(pots, regulars, not).between(to.minusDays(USUAL), to).value / USUAL)
+    val all = spending(pots, regulars, not)
+    val weeks = (0L until USUAL / 7).map { all.between(to.minusDays(7 * it + 7), to.minusDays(7 * it)).value }.sorted()
+    // One week with something big in it isn't usual.
+    val calm = weeks.dropLast(1)
+    return Cents(if (weeks.last() > 2 * calm.max() && calm.sum() > 0) calm.sum() / (7 * calm.size) else weeks.sum() / USUAL)
 }
 
 /** The last seven days that are known for every account that is spent from. */
@@ -52,12 +56,7 @@ fun subscriptions(regulars: List<Regular>): List<Regular> = regulars.filter { r 
 
 /** What it comes to in a year at its latest price. */
 fun Regular.aYear() = Cents(
-    Math.abs(seen.last().amount.value) * when (rhythm) {
-        Rhythm.WEEKLY -> 52
-        Rhythm.TWO_WEEKS -> 26
-        Rhythm.TWICE_A_MONTH -> 24
-        Rhythm.MONTHLY -> 12
-    },
+    Math.abs(seen.last().amount.value) * rhythm.perYear,
 )
 
 /** When a card has to be paid next, and whether something has been paid toward it. */

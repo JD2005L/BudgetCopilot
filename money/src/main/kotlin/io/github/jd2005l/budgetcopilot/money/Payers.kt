@@ -11,18 +11,20 @@ enum class Pay(val label: String) {
 }
 
 /** What was said about a payer before. */
-class Answered(val off: Boolean, /** The day of the answer. */ val on: LocalDate?, val ended: LocalDate?)
+class Answered(val off: Boolean, /** The day of the answer. */ val on: LocalDate?, val ended: LocalDate?, /** Someone gave it a name, so it is pay whatever the bank calls it. */ val named: Boolean = false)
 
 /** Someone who started paying in, or started again after a long break, and nobody has said yet what it is. */
 class Payer(val key: String, val name: String, /** Since it started, oldest first. */ val run: List<Entry>, val rhythm: Rhythm?, val pay: Pay, /** It paid before, and stopped. */ val back: Boolean)
 
 /** Longer than this without a deposit, and what comes next is a new start. */
 private const val BREAK = 60L
-/** This much has to be known from before the first deposit, or it may only look new because the history starts there. */
+/** This much has to be known from before the first deposit, or it may only look new because the history starts there. Unless someone else paid first. */
 private const val BEFORE = 35L
 /** After pay has ended, a last amount can still come. */
 private const val LAST_PAY = 30L
 private const val CURRENT = 45L
+/** So much earlier, other pay came before this one. Less, and they may both be old. */
+private const val EARLIER = 7L
 private val AT_LEAST = Cents.dollars(150)
 
 private val CASUAL = Regex("transfer|virement|refund|rebate|reversal|return|cheque|check|atm|abm|cash|interest|mobile deposit|branch|tax|gst|hst|credit memo|loan", RegexOption.IGNORE_CASE)
@@ -50,26 +52,31 @@ private fun List<Entry>.lastRun(): List<Entry> {
  */
 fun newPayers(pots: List<Pot>, counted: List<Regular>, said: Map<String, Answered>): List<Payer> {
     val usual = mainPay(counted)?.estimate
+    fun looks(key: String, list: List<Entry>): Boolean {
+        val name = list.last().name
+        val amount = list.maxOf { it.amount }
+        val rhythm = rhythmOf(list, income = true)
+        return when {
+            said[key]?.named == true || list.last().from != null || PAYROLL in name || INSURANCE in name -> true
+            CASUAL in name -> rhythm != null && (list.size > 2 || amount.value >= (usual?.value ?: Long.MAX_VALUE) / 2)
+            else -> rhythm != null || amount >= maxOf(AT_LEAST, Cents((usual?.value ?: 0) / 4))
+        }
+    }
     return candidates(pots).filter { it.first.kind == Kind.CHEQUING }.flatMap { (pot, byKey) ->
         val start = pot.entries.minOfOrNull { it.date } ?: return@flatMap emptyList()
-        byKey.filterKeys { it[0] == '+' }.mapNotNull { (key, list) ->
+        val into = byKey.filterKeys { it[0] == '+' }.mapValues { (_, l) -> l.sortedBy { it.date } }
+        val firsts = into.filter { (key, l) -> said[key]?.off != true && looks(key, l) }.mapValues { it.value.first().date }
+        into.mapNotNull { (key, all) ->
             val s = said[key]
             if (s?.off == true) return@mapNotNull null
-            val all = list.sortedBy { it.date }
             val run = if (s?.ended != null) all.filter { it.date > s.ended.plusDays(LAST_PAY) } else all.lastRun()
             val first = run.firstOrNull()?.date ?: return@mapNotNull null
-            if (s?.ended == null && s?.on != null && first <= s.on) return@mapNotNull null
-            if (first < start.plusDays(BEFORE) || run.last().date < pot.knownTo.minusDays(CURRENT)) return@mapNotNull null
+            if (run.last().date < pot.knownTo.minusDays(CURRENT)) return@mapNotNull null
+            val asked = s?.ended == null && s?.on != null && first <= s.on
+            val after = first >= start.plusDays(BEFORE) || firsts.any { (k, d) -> k != key && d <= first.minusDays(EARLIER) }
+            if (asked || !after) return@mapNotNull null
             val name = run.last().name
-            val amount = run.maxOf { it.amount }
-            val rhythm = rhythmOf(run, income = true)
-            val named = run.last().from != null || PAYROLL in name || INSURANCE in name
-            val looks = when {
-                named -> true
-                CASUAL in name -> rhythm != null && run.size > 2
-                else -> rhythm != null || amount >= maxOf(AT_LEAST, Cents((usual?.value ?: 0) / 2))
-            }
-            if (looks) Payer(key, name, run, rhythm, payOf(name), all.size > run.size || s?.ended != null) else null
+            if (looks(key, run)) Payer(key, name, run, rhythmOf(run, income = true), payOf(name), all.size > run.size || s?.ended != null) else null
         }
     }.sortedBy { it.run.first().date }
 }

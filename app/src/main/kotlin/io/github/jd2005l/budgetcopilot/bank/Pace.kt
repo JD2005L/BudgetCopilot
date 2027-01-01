@@ -39,7 +39,7 @@ internal fun MoneyData.pull(today: LocalDate): Pull? = catchUp?.let { c ->
     Pull(Cents(c.usual), Cents(c.low), maxOf(0, DAYS.between(today, until)), maxOf(0, DAYS.between(maxOf(from, minOf(today, known.plusDays(1))), minOf(today, until))))
 }
 
-private fun MoneyData.notSpending() = goals.flatMap { it.tfsa?.always.orEmpty() }.toSet() +
+internal fun MoneyData.notSpending() = goals.flatMap { it.tfsa?.always.orEmpty() }.toSet() +
     // Put away, as someone said.
     (sent.filter { it.to != STAYS }.map { it.like } - sent.filter { it.to == STAYS }.map { it.like }.toSet())
 

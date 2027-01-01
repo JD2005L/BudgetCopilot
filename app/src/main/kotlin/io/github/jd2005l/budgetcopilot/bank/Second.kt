@@ -43,12 +43,7 @@ private fun MoneyData.all(key: String): List<Entry> = candidates(pots()).flatMap
 fun MoneyData.agreed(f: Finding): MoneyData = when (f.what) {
     Sight.BILL -> say(f.keys[0]) { it.copy(off = false, rhythm = f.every) }
     Sight.HABIT -> say(f.keys[0]) { it.copy(off = true) }
-    Sight.SAME -> {
-        val (old, new) = f.keys
-        val moved = copy(accounts = accounts.map { a -> a.copy(entries = a.entries.map { if (keyOf(it.open()) == old) it.copy(from = new) else it }) })
-        val was = plan.said[old]
-        if (was == null || plan.said[new] != null) moved else moved.say(new) { was }
-    }
+    Sight.SAME -> joined(f.keys[0], f.keys[1])
     Sight.TWICE -> this
 }.let { it.copy(second = it.second.copy(open = it.second.open - f, no = if (f.what == Sight.TWICE) it.second.no + f else it.second.no)) }
 

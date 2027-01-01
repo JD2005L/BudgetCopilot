@@ -9,11 +9,15 @@ import io.github.jd2005l.budgetcopilot.bank.Account
 import io.github.jd2005l.budgetcopilot.bank.Money
 import io.github.jd2005l.budgetcopilot.bank.balanceIs
 import io.github.jd2005l.budgetcopilot.bank.figures
+import io.github.jd2005l.budgetcopilot.bank.seen
 import io.github.jd2005l.budgetcopilot.bank.unknown
+import io.github.jd2005l.budgetcopilot.bank.unseen
 import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.Kind
+import io.github.jd2005l.budgetcopilot.money.Regular
 import io.github.jd2005l.budgetcopilot.money.asDollars
 import io.github.jd2005l.budgetcopilot.ui.AmountField
+import io.github.jd2005l.budgetcopilot.ui.FloorPick
 import io.github.jd2005l.budgetcopilot.ui.Icons
 import io.github.jd2005l.budgetcopilot.ui.Look
 import io.github.jd2005l.budgetcopilot.ui.Pick
@@ -35,38 +39,20 @@ fun numberGuide(money: Money): Guide {
         NUMBER,
         "working out your number",
         (if (short) emptyList() else listOf(
-            Step(
-                "pay",
-                Block.IN,
-                { if (found(true).isEmpty()) "No regular pay found yet." else "Is this your pay?" },
-                { if (found(true).isEmpty()) "That's fine. Your money is shared over a month at a time until some shows up. You can also pick it from your transactions later, under Bills." else "Turn off anything that isn't. It doesn't have to be the same each time: the app expects a little less than usual, then uses the real amount when it comes in." },
-                { if (found(true).isEmpty()) BigIcon(Icons.up, Look.colors.income) else PickRegulars(money, found(true), LocalDate.now()) },
-                { "Next" },
-                wordsFirst = true,
-                help = Help("Knowing when money comes in tells the app how long what you have needs to last.", "Not sure about one? Leave it on. You can change it later under Bills."),
-            ),
-            Step(
-                "bills",
-                Block.BILL,
-                { if (found(false).isEmpty()) "No regular bills found yet." else "Are these your regular bills?" },
-                { if (found(false).isEmpty()) "They show up once the same one has come a few times. You can also pick them from your transactions later, under Bills." else "Turn off anything that isn't. For a bill that changes, the app sets aside a little more than usual, and gives back the difference when it comes in." },
-                { if (found(false).isEmpty()) BigIcon(Icons.bills, Look.colors.bill) else PickRegulars(money, found(false), LocalDate.now()) },
-                { "Next" },
-                wordsFirst = true,
-                help = Help("Money for these is set aside before your number is worked out, so they never come as a surprise.", "Is one missing? Add it later under Bills, with Something missing."),
-            ),
+            payStep(money) { found(true) },
+            billStep(money) { found(false) },
         )) + missing.map { balance(money, it, typed) } +
             (if (short) missing else money.data.accounts).filter { it.kind == Kind.CARD }.map { paidOff(money, it) } +
             listOfNotNull(
                 if (short) null else Step(
                     "cushion",
                     Block.PRESS,
-                    { "How much should stay untouched, just in case?" },
-                    { "Your number leaves this alone, so a surprise doesn't empty your account." },
-                    { Pick(listOf(0L, 50_00L, 100_00L, 200_00L, 500_00L), money.data.plan.cushion, { if (it == 0L) "Nothing" else Cents(it).asDollars() }) { c -> money.change { it.copy(plan = it.plan.copy(cushion = c)) } } },
+                    { "How much should always stay in your account?" },
+                    { "This is your safety floor. The app treats it as zero. You don't need it all now: it grows a little each payday." },
+                    { FloorPick(money, LocalDate.now()) },
                     { "Next" },
                     wordsFirst = true,
-                    help = Help("It covers small things nobody can predict.", "Start with $100. You can change it by going through this again, from the Bills tab."),
+                    help = Help("It covers small things nobody can predict.", "$1,000 is a good aim. You can change it any time, with the Floor button on the Afford tab."),
                 ),
                 Step(
                     "done",
@@ -83,6 +69,50 @@ fun numberGuide(money: Money): Guide {
                 ),
             ),
     )
+}
+
+/** Everything of one kind that was found. Going on says it is right. */
+private fun payStep(money: Money, found: () -> List<Regular>) = Step(
+    "pay",
+    Block.IN,
+    { if (found().isEmpty()) "No regular pay found yet." else "Is this who pays you?" },
+    { if (found().isEmpty()) "That's fine. Your money is shared over a month at a time until some shows up. You can also add it yourself later, under Bills." else "The names are a first guess. Type a better one, or turn off what isn't pay. The amounts don't have to be the same each time." },
+    { if (found().isEmpty()) BigIcon(Icons.up, Look.colors.income) else PickRegulars(money, found(), LocalDate.now()) },
+    { if (found().isEmpty()) "Next" else "That's right" },
+    act = {
+        money.change { it.seen(found().map(Regular::key), LocalDate.now()) }
+        Done.Next
+    },
+    wordsFirst = true,
+    help = Help("Knowing who pays you and when tells the app how long what you have needs to last.", "Not sure about one? Leave it on. You can change it later under Bills."),
+)
+
+private fun billStep(money: Money, found: () -> List<Regular>) = Step(
+    "bills",
+    Block.BILL,
+    { if (found().isEmpty()) "No regular bills found yet." else if (found().size == 1) "Is this a regular bill?" else "Are these your regular bills?" },
+    { if (found().isEmpty()) "They show up once the same one has come a few times. You can also add one yourself later, under Bills." else "The names are a first guess. Type a better one, or turn off what isn't a bill. For one that changes, a little more than usual is set aside." },
+    { if (found().isEmpty()) BigIcon(Icons.bills, Look.colors.bill) else PickRegulars(money, found(), LocalDate.now()) },
+    { if (found().isEmpty()) "Next" else "That's right" },
+    act = {
+        money.change { it.seen(found().map(Regular::key), LocalDate.now()) }
+        Done.Next
+    },
+    wordsFirst = true,
+    help = Help("Money for these is set aside before your number is worked out, so they never come as a surprise.", "Is one missing? Add it later under Bills, with Add an employer or a bill."),
+)
+
+const val FOUND = "found"
+
+/** Pay and bills that showed up in newer transactions, or that nobody has looked at yet. */
+fun foundGuide(money: Money): Guide? {
+    val keys = money.data.unseen(LocalDate.now()).map { it.key }.toSet().ifEmpty { return null }
+    // One that is turned off stays on the page, so that it can be turned on again.
+    fun found(income: Boolean) = money.data.figures(LocalDate.now()).found.filter { it.income == income && it.key in keys }
+    return Guide(FOUND, "looking at new bills", listOfNotNull(
+        if (keys.any { it.startsWith("+") }) payStep(money) { found(true) } else null,
+        if (keys.any { it.startsWith("-") }) billStep(money) { found(false) } else null,
+    ))
 }
 
 private fun balance(money: Money, a: Account, typed: MutableMap<String, String>) = Step(

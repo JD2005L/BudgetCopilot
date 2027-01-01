@@ -22,6 +22,9 @@ import io.github.jd2005l.budgetcopilot.money.Saving
 import io.github.jd2005l.budgetcopilot.money.tfsaRoom
 import io.github.jd2005l.budgetcopilot.money.Statement
 import io.github.jd2005l.budgetcopilot.money.bankKeyOf
+import io.github.jd2005l.budgetcopilot.money.keyOf
+import io.github.jd2005l.budgetcopilot.money.olderKeyOf
+import io.github.jd2005l.budgetcopilot.money.withoutReferences
 import io.github.jd2005l.budgetcopilot.money.cardDue
 import io.github.jd2005l.budgetcopilot.money.eachPayday
 import io.github.jd2005l.budgetcopilot.money.mainPay
@@ -100,6 +103,8 @@ data class Said(val off: Boolean = false, val rhythm: Rhythm? = null, val name: 
     val since: Long? = null,
     /** The last day of a job, or of anything else that paid. */
     val ended: Long? = null,
+    /** The day someone looked at what was found and said it is right. */
+    val sure: Long? = null,
 ) {
     /** Left out of the number. */
     val out get() = off || ended != null
@@ -107,7 +112,22 @@ data class Said(val off: Boolean = false, val rhythm: Rhythm? = null, val name: 
 
 /** The choices behind the daily amount. */
 @Serializable
-data class Plan(val ready: Boolean = false, val cushion: Long = 100_00, val said: Map<String, Said> = emptyMap())
+data class Plan(
+    val ready: Boolean = false,
+    /** Kept out of the number right now: the safety floor, as far as it has been built. */
+    val cushion: Long = 100_00,
+    val said: Map<String, Said> = emptyMap(),
+    /** How far the floor should grow. Null: nobody has said, see [floorTo]. */
+    val floor: Long? = null,
+    /** It never gives way further than this. */
+    val floorBase: Long = 0,
+    /** What each payday adds to it. Worked out again with every change. */
+    val floorStep: Long = 0,
+    /** How far it had been built before some of it was needed. */
+    val floorBuilt: Long = 0,
+    /** Paydays through this day have been counted. 0 until the floor has started. */
+    val floorCounted: Long = 0,
+)
 
 /** The kinds of goals. They differ in the questions asked, and in what happens once the day is there. */
 @Serializable
@@ -278,6 +298,20 @@ data class MoneyData(
     fun upToDate(): MoneyData = if (before.isEmpty()) this else {
         val moved = before.entries.fold(copy(before = emptyMap())) { d, (kind, _) -> d.withSpace(kind) }
         moved.copy(accounts = moved.accounts.map { a -> before[a.kind]?.let { a.copy(entries = it.entries, balance = it.balance, balanceDay = it.balanceDay) } ?: a })
+    }.withPayees()
+
+    /** A payee with a reference in its name was another one each time. What was said about any of them now goes for all its lines. */
+    private fun withPayees(): MoneyData {
+        val now = accounts.flatMap { it.entries }.map { it.open() }.associate { olderKeyOf(it) to bankKeyOf(it) }.filter { (old, new) -> old != new }
+        if (now.isEmpty()) return this
+        fun key(k: String) = now[k] ?: k
+        val said = plan.said.entries.groupBy { key(it.key) }.mapValues { (k, l) -> (l.find { it.key == k } ?: l.maxBy { it.value.asked ?: 0 }).value }
+        return copy(
+            accounts = accounts.map { a -> a.copy(entries = a.entries.map { e -> if (e.from == null) e else e.copy(from = key(e.from)) }) },
+            plan = plan.copy(said = said),
+            goals = goals.map { g -> g.tfsa?.let { t -> g.copy(tfsa = t.copy(always = t.always.map(::key).toSet())) } ?: g },
+            second = second.copy(open = second.open.map { f -> f.copy(keys = f.keys.map(::key)) }, no = second.no.map { f -> f.copy(keys = f.keys.map(::key)) }.toSet()),
+        )
     }
 }
 
@@ -382,10 +416,15 @@ class Figures(val found: List<Regular>, val outlook: Outlook?)
 fun MoneyData.figures(today: LocalDate, spend: Cents = Cents.ZERO, on: LocalDate = today): Figures {
     val pots = pots()
     val found = regulars(pots, plan.said.mapValues { Choice(rhythm = it.value.rhythm, since = it.value.since?.let(LocalDate::ofEpochDay)) })
-        .map { r -> r.copy(name = plan.said[r.key]?.name ?: tidy(r.name)) }
-    val savings = goals.map { Saving(Cents(it.kept), Cents(if (rests(it)) 0 else it.each), Cents(it.left(today))) } + accounts.filter { it.plans }.map(Account::saving)
-    return Figures(found, outlook(pots, counted(found), Cents(plan.cushion), today, savings, spend, on, pull(today)))
+        .map { r -> r.copy(name = plan.said[r.key]?.name ?: plainName(r.name)) }
+    // The floor grows with each payday, so that is no money to spend either.
+    val floor = Saving(Cents.ZERO, Cents(plan.floorStep), Cents(maxOf(0, plan.floorTo - plan.cushion)), goal = false)
+    return Figures(found, outlook(pots, counted(found), Cents(plan.cushion), today, savings(today) + floor, spend, on, pull(today)))
 }
+
+/** What goals and cards that are being cleared keep out of the number. */
+internal fun MoneyData.savings(today: LocalDate): List<Saving> =
+    goals.map { Saving(Cents(it.kept), Cents(if (rests(it)) 0 else it.each), Cents(it.left(today))) } + accounts.filter { it.plans }.map(Account::saving)
 
 /** Without the ones someone has said no to, and without a regular transfer to the TFSA that a goal is already setting money aside for. */
 fun MoneyData.counted(found: List<Regular>): List<Regular> {
@@ -399,11 +438,19 @@ fun MoneyData.counted(found: List<Regular>): List<Regular> {
 }
 
 private fun MoneyData.payers(counted: List<Regular>) =
-    newPayers(pots(), counted, plan.said.mapValues { (_, s) -> Answered(s.off, s.asked?.let(LocalDate::ofEpochDay), s.ended?.let(LocalDate::ofEpochDay)) })
-        .map { p -> Payer(p.key, plan.said[p.key]?.name ?: tidy(p.name), p.run, p.rhythm, p.pay, p.back) }
+    newPayers(pots(), counted, plan.said.mapValues { (_, s) -> Answered(s.off, s.asked?.let(LocalDate::ofEpochDay), s.ended?.let(LocalDate::ofEpochDay), s.name != null) })
+        .map { p -> Payer(p.key, plan.said[p.key]?.name ?: plainName(p.name), p.run, p.rhythm, p.pay, p.back) }
 
 /** Pay from someone new, or someone who is back, that nobody has said anything about. Everything already in the app is looked at. */
 fun MoneyData.payers(today: LocalDate): List<Payer> = figures(today).found.let { found -> payers(found.filter { plan.said[it.key]?.out != true }) }
+
+/** Found in the transactions, and nobody has looked at them yet: bills, and pay that was there from the start. New pay has its own questions. */
+fun MoneyData.unseen(today: LocalDate): List<Regular> {
+    val new = payers(today).map { it.key }
+    return counted(figures(today).found).filter { r -> r.key !in new && plan.said[r.key].let { s -> s == null || s.sure == null && s.name == null && s.rhythm == null && s.asked == null } }
+}
+
+fun MoneyData.seen(keys: List<String>, today: LocalDate): MoneyData = keys.fold(this) { d, k -> d.say(k) { it.copy(sure = today.toEpochDay()) } }
 
 /** What this new pay could take the place of: everything that paid before it started. Ones just marked as ended stay on the list. */
 fun MoneyData.before(p: Payer, today: LocalDate): List<Regular> =
@@ -412,21 +459,49 @@ fun MoneyData.before(p: Payer, today: LocalDate): List<Regular> =
 /** Pay that should have been here by now. */
 fun MoneyData.latePay(today: LocalDate): Regular? = counted(figures(today).found).find { it.income && it.missed() }
 
-/** The key of someone who pays, by the name someone gave them. */
-fun payerKey(name: String) = "+@" + name.trim().lowercase()
+/** The key of someone who pays or is paid, by the name someone gave them. */
+fun payerKey(name: String, income: Boolean = true) = (if (income) "+@" else "-@") + name.trim().lowercase()
 
 /**
- * Says who a deposit came from. With [after], so did the ones that came later with the same words from the bank,
+ * Says who a deposit came from, or what a payment was for. With [after], so did the ones that came later with the same words from the bank,
  * which is what happens when a new job is paid through the same service.
  */
 fun MoneyData.cameFrom(e: SavedEntry, name: String, after: Boolean): MoneyData {
     // Someone who pays already keeps their own key, so that it all ends up together.
-    val key = figures(LocalDate.now()).found.find { it.income && it.name.equals(name.trim(), ignoreCase = true) }?.key ?: payerKey(name)
+    val key = figures(LocalDate.now()).found.find { it.income == e.cents > 0 && it.name.equals(name.trim(), ignoreCase = true) }?.key ?: payerKey(name, e.cents > 0)
     val bank = bankKeyOf(e.open())
     val was = e.from
-    fun theirs(o: SavedEntry) = o == e || after && o.day >= e.day && o.from == was && o.cents > 0 && bankKeyOf(o.open()) == bank
+    fun theirs(o: SavedEntry) = o == e || after && o.day >= e.day && o.from == was && (o.cents > 0) == (e.cents > 0) && bankKeyOf(o.open()) == bank
     return copy(accounts = accounts.map { a -> if (e !in a.entries) a else a.copy(entries = a.entries.map { if (theirs(it)) it.copy(from = key) else it }) })
         .say(key) { it.copy(name = name.trim()) }
+}
+
+/** What someone calls a payee, which then goes for every line it has, and for the ones to come. It counts from then on. */
+fun MoneyData.named(key: String, name: String, today: LocalDate): MoneyData {
+    val called = name.trim()
+    called(key, called, today)?.let { return joined(key, it) }
+    val next = say(key) { it.copy(name = called.ifEmpty { it.name }, off = false, ended = null) }
+    // New pay gets its own questions. Anything else needs to come back some time to be counted.
+    return if (next.figures(today).found.any { it.key == key } || next.payers(today).any { it.key == key }) next
+    else next.say(key) { it.copy(rhythm = it.rhythm ?: if (key.startsWith("+")) Rhythm.TWO_WEEKS else Rhythm.MONTHLY) }
+}
+
+/** The other one that has this name already, as its key. */
+fun MoneyData.called(key: String, name: String, today: LocalDate): String? = if (name.isBlank()) null else
+    (figures(today).found.map { it.key to it.name } + plan.said.mapNotNull { (k, s) -> s.name?.let { k to it } })
+        .firstOrNull { (k, n) -> k != key && k[0] == key[0] && n.trim().equals(name.trim(), ignoreCase = true) && apart(key, k) }?.first
+
+/** Both have been there, and never around the same day. Two that come together are two bills, whatever they are called. */
+private fun MoneyData.apart(a: String, b: String): Boolean {
+    val (x, y) = listOf(a, b).map { k -> accounts.flatMap { it.entries }.filter { keyOf(it.open()) == k }.map { it.day } }
+    return x.isNotEmpty() && y.isNotEmpty() && x.none { d -> y.any { Math.abs(it - d) <= 5 } }
+}
+
+/** Two payees that are one employer or bill: every line of [old] goes to [new]. */
+fun MoneyData.joined(old: String, new: String): MoneyData {
+    val moved = copy(accounts = accounts.map { a -> a.copy(entries = a.entries.map { if (keyOf(it.open()) == old) it.copy(from = new) else it }) })
+    val was = plan.said[old]
+    return if (was == null || plan.said[new] != null) moved else moved.say(new) { was }
 }
 
 /** What just came in goes to the payer or bill someone named for the same words, the one whose last amount is nearest. */
@@ -437,7 +512,7 @@ private fun follow(all: List<Entry>, have: List<Entry>): List<Entry> {
     return all.map { e ->
         val same = if (e in old || e.from != null) null else known[bankKeyOf(e)]
         val who = same?.groupBy { it.from }?.map { (_, l) -> l.maxBy { it.date } }
-            ?.filter { it.date >= e.date.minusDays(75) }?.minByOrNull { Math.abs(it.amount.value - e.amount.value) }
+            ?.let { l -> if (l.size == 1) l else l.filter { it.date >= e.date.minusDays(75) } }?.minByOrNull { Math.abs(it.amount.value - e.amount.value) }
         if (who?.from == null) e else e.copy(from = who.from)
     }
 }
@@ -445,8 +520,8 @@ private fun follow(all: List<Entry>, have: List<Entry>): List<Entry> {
 /** The pay that goals grow with. */
 fun MoneyData.goalPay(today: LocalDate): Regular? = mainPay(counted(figures(today).found))
 
-/** Everything that happens by itself: paydays add to goals and to clearing cards, and spending is held against the number. */
-fun MoneyData.settled(today: LocalDate): MoneyData = withGoals(today).withCards(today).withPace(today)
+/** Everything that happens by itself: paydays add to goals, to clearing cards and to the safety floor, and spending is held against the number. */
+fun MoneyData.settled(today: LocalDate): MoneyData = withGoals(today).withCards(today).withFloor(today).withPace(today)
 
 private fun MoneyData.withGoals(today: LocalDate): MoneyData {
     if (goals.isEmpty()) return this
@@ -480,6 +555,16 @@ fun tidy(name: String): String {
     val words = name.replace(Regex("\\S*\\d{3,}\\S*"), " ").trim().ifEmpty { name }.split(Regex("\\s+"))
     return if (name.any { it.isLowerCase() }) words.joinToString(" ")
     else words.joinToString(" ") { it.lowercase().replaceFirstChar(Char::uppercase) }
+}
+
+private val AROUND = Regex("payroll|pay|paye|paie|salary|wages?|direct|deposit|dep|bill|payments?|pymt|pmt|paiement|pre-?auth\\w*|authori[sz]ed|pad|pos|purchase|debit|recurring|misc|autopay|inc|ltd|llc|corp|ltee|canada inc", RegexOption.IGNORE_CASE)
+
+/** A first guess at what someone would call it: the payee, without the words a bank puts around it. */
+fun plainName(name: String): String {
+    val words = tidy(withoutReferences(name)).split(" ")
+    fun around(w: String) = w.none(Char::isLetterOrDigit) || w.trim('.', ',', '-', '*', '/', ':').matches(AROUND)
+    val left = words.dropWhile(::around).dropLastWhile(::around)
+    return if (left.isEmpty()) tidy(name) else left.joinToString(" ").trim(',', '-', '*', '/', ':', ' ')
 }
 
 fun MoneyData.say(key: String, how: (Said) -> Said) = copy(plan = plan.copy(said = plan.said + (key to how(plan.said[key] ?: Said()))))

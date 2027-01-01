@@ -11,9 +11,7 @@ import io.github.jd2005l.budgetcopilot.bank.reminder
 import io.github.jd2005l.budgetcopilot.bank.settled
 import io.github.jd2005l.budgetcopilot.bank.withDraft
 import io.github.jd2005l.budgetcopilot.demo.Demo
-import io.github.jd2005l.budgetcopilot.money.Answer
 import io.github.jd2005l.budgetcopilot.money.Cents
-import io.github.jd2005l.budgetcopilot.money.afford
 import io.github.jd2005l.budgetcopilot.money.doneBy
 import io.github.jd2005l.budgetcopilot.money.eachPayday
 import java.time.LocalDate
@@ -31,7 +29,7 @@ class GoalsTest {
     /** The same money once pay has come in on [on]. */
     private fun MoneyData.paid(on: LocalDate, dollars: Long = 1480) = copy(accounts = accounts.map {
         if (it.id != "CHEQUING-1") it
-        else it.copy(entries = it.entries + SavedEntry(on.toEpochDay(), dollars * 100, "Payday"), balance = it.balance!! + dollars * 100, balanceDay = on.toEpochDay(), checked = on.toEpochDay())
+        else it.copy(entries = it.entries + SavedEntry(on.toEpochDay(), dollars * 100, "NORTHWIND BOOKS INC PAYROLL DEP"), balance = it.balance!! + dollars * 100, balanceDay = on.toEpochDay(), checked = on.toEpochDay())
     })
 
     @Test fun setAsideMoneyIsNotForSpending() {
@@ -90,19 +88,6 @@ class GoalsTest {
             assertTrue("$target in $weeks weeks", doneBy(d(target), each, pay, today)!! <= by)
         }
         assertNull(doneBy(Cents.ZERO, d(5), pay, today))
-    }
-
-    private fun ask(price: Long) = data.figures(today).outlook!!.let { o -> afford(o, today) { on -> data.figures(today, d(price), on).outlook!! } }
-
-    @Test fun affordingSomething() {
-        assertEquals(Answer.YES, ask(10).answer)
-        assertTrue(ask(10).after.perDay < d(53))
-        assertEquals(Answer.NO, ask(5000).answer)
-        // A dear thing is never easier to buy than a cheap one.
-        val answers = (10L..2000L step 10).map { ask(it).answer.ordinal }
-        assertTrue(Answer.TIGHT.ordinal in answers)
-        assertEquals(answers.sorted(), answers)
-        (10L..2000L step 10).map(::ask).filter { it.answer == Answer.LATER }.forEach { assertTrue(it.on!! > today) }
     }
 
     @Test fun oneReminderADayAndNeverTwice() {

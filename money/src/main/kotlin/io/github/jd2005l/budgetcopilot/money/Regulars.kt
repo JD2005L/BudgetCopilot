@@ -7,11 +7,11 @@ import kotlin.math.ceil
 import kotlin.math.roundToLong
 
 /** How often something comes back. */
-enum class Rhythm(val label: String, internal val days: Int, internal val slack: Int) {
-    WEEKLY("Every week", 7, 2),
-    TWO_WEEKS("Every two weeks", 14, 2),
-    TWICE_A_MONTH("Twice a month", 15, 4),
-    MONTHLY("Every month", 30, 6),
+enum class Rhythm(val label: String, internal val days: Int, internal val slack: Int, val perYear: Int) {
+    WEEKLY("Every week", 7, 2, 52),
+    TWO_WEEKS("Every two weeks", 14, 2, 26),
+    TWICE_A_MONTH("Twice a month", 15, 4, 24),
+    MONTHLY("Every month", 30, 6, 12),
 }
 
 /** An account the way the sums need it. */
@@ -71,8 +71,21 @@ private fun Cents.size() = Cents(abs(value))
 /** The same payer or shop reads the same each time once dates and reference numbers are gone. */
 fun keyOf(e: Entry): String = e.from ?: bankKeyOf(e)
 
-/** The same, going by the bank's words only. */
-fun bankKeyOf(e: Entry): String = (if (e.amount > Cents.ZERO) "+" else "-") + e.name.lowercase().replace(Regex("[^\\p{L}]+"), " ").trim()
+/** The same, going by the bank's words only: this is the payee. */
+fun bankKeyOf(e: Entry): String {
+    return olderKeyOf(e.copy(name = withoutReferences(e.name)))
+}
+
+/** The name without what is another one each time, such as "A7F3K2". */
+fun withoutReferences(name: String): String = name.replace(WORD) { if (reference(it.value)) " " else it.value }.takeIf { it.any(Char::isLetter) } ?: name
+
+/** What [bankKeyOf] gave until 0.19.0. What was said under it is moved over. */
+fun olderKeyOf(e: Entry): String = (if (e.amount > Cents.ZERO) "+" else "-") + e.name.lowercase().replace(Regex("[^\\p{L}]+"), " ").trim()
+
+private val WORD = Regex("[\\p{L}\\p{N}]+")
+
+/** "A7F3K2" is another one each time, while "SHOP1234" still says who it is. */
+private fun reference(word: String) = word.count(Char::isDigit) > 1 && word.any(Char::isLetter) && word.split(Regex("\\P{L}+")).maxOf { it.length } <= 3
 
 /**
  * Pay is guessed low and a bill high, from the last few, so that a surprise is more often a good one.

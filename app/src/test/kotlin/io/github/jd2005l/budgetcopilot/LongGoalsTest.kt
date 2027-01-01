@@ -74,7 +74,7 @@ class LongGoalsTest {
         assertTrue("without a room there is no end to it", tfsa.copy(tfsa = Tfsa()).left(today) >= 1_000_000_00)
         val payday = Demo.payday(today)
         val paid = with(tfsa.copy(kept = 100_00)).let { d ->
-            d.copy(accounts = d.accounts.map { if (it.id == "CHEQUING-1") it.copy(entries = it.entries + SavedEntry(payday.toEpochDay(), 1480_00, "Payday")) else it })
+            d.copy(accounts = d.accounts.map { if (it.id == "CHEQUING-1") it.copy(entries = it.entries + SavedEntry(payday.toEpochDay(), 1480_00, "NORTHWIND BOOKS INC PAYROLL DEP")) else it })
         }
         assertEquals(120_00, paid.settled(payday).goals.single().kept)
     }

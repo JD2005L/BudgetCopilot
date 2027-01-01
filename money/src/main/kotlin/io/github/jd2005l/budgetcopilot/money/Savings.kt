@@ -43,23 +43,3 @@ fun doneBy(left: Cents, each: Cents, pay: Regular?, today: LocalDate): LocalDate
     val times = timesFor(left.value, each.value)
     return paydays(pay, today, today.plusYears(10)).getOrNull((times - 1).coerceAtMost(10_000).toInt())
 }
-
-enum class Answer { YES, TIGHT, LATER, NO }
-
-/** Whether something can be bought, and what it does to the daily amount. */
-class Afford(val answer: Answer, val before: Outlook, val after: Outlook, /** For [Answer.LATER]. */ val on: LocalDate? = null)
-
-/** Further off than this, a promise about a day would be a guess. */
-private const val SOON = 31L
-private val LEAST = Cents.dollars(5)
-private val EASY = Cents.dollars(10)
-
-/** [with] works out the number with the price paid on a day. */
-fun afford(before: Outlook, today: LocalDate, with: (LocalDate) -> Outlook): Afford {
-    fun easy(o: Outlook) = !o.isShort && o.perDay >= maxOf(EASY, Cents(before.perDay.value / 2))
-    val now = with(today)
-    if (easy(now)) return Afford(Answer.YES, before, now)
-    if (!now.isShort && now.perDay >= LEAST) return Afford(Answer.TIGHT, before, now)
-    val later = before.pay.map { it.day }.filter { it > today && it <= today.plusDays(SOON) }.distinct().firstOrNull { easy(with(it)) }
-    return Afford(if (later == null) Answer.NO else Answer.LATER, before, now, later)
-}
