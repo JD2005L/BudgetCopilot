@@ -103,7 +103,7 @@ fun AffordFirst(bank: BankCard, onNumber: () -> Unit) {
 /** A price, a day, and every day after that: what comes, what goes and about what is left. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AffordScreen(data: MoneyData, today: LocalDate, onFloor: () -> Unit, onSave: (Long) -> Unit) {
+fun AffordScreen(data: MoneyData, today: LocalDate, onFloor: () -> Unit, onFit: () -> Unit, onSave: (Long) -> Unit) {
     val a = remember(data, today) { data.ahead(today) } ?: return
     var price by rememberSaveable { mutableLongStateOf(0) }
     var picked by rememberSaveable { mutableLongStateOf(0) }
@@ -128,10 +128,11 @@ fun AffordScreen(data: MoneyData, today: LocalDate, onFloor: () -> Unit, onSave:
         }
         Chart(a, Cents(price), on, today)
         Text(
-            "Days ahead are estimates, with about ${a.everyday.nearestDollars()} of usual spending each day. What's set aside for goals isn't counted as left." +
+            "Days ahead are estimates, with about ${a.everyday.nearestDollars()} of usual spending each day. Your floor is still in them, and what's set aside for goals isn't." +
                 if (a.pay) "" else " No regular pay is known yet, so it looks one month ahead.",
             Modifier.padding(horizontal = 6.dp), style = Type.small, color = Look.colors.quiet,
         )
+        FitLink("That's why they aren't the amount on Home.", onFit)
     }
 }
 

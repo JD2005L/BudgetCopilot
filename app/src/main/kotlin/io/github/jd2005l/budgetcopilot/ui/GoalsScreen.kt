@@ -144,11 +144,12 @@ fun GoalBlock(g: Goal, plan: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun GoalsScreen(money: Money, today: LocalDate, spare: Cents, onSpare: () -> Unit, onAdd: () -> Unit, onKeep: () -> Unit, onOpen: (String) -> Unit) {
+fun GoalsScreen(money: Money, today: LocalDate, spare: Cents, onSpare: () -> Unit, onFit: () -> Unit, onAdd: () -> Unit, onKeep: () -> Unit, onOpen: (String) -> Unit) {
     val data = money.data
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         ScreenTitle("Goals")
         if (spare >= Cents.dollars(50)) ActionCard("About ${spare.asDollars()} to spare", "After bills, goals and what you usually spend.", "See where", onSpare)
+        if (spare >= Cents.dollars(50)) FitLink("It's the same money as the amount on Home, not extra.", onFit)
         if (data.goals.isEmpty()) {
             BlockCard(Look.colors.income, Modifier.fillMaxWidth(), corner = 32, padding = PaddingValues(24.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

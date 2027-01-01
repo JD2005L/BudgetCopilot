@@ -97,6 +97,14 @@ object Visit {
         app.money.change { it.copy(check = Check()) }
     }
 
+    /** Whether it was Chrome that handed something over. Another app could do it at the same moment. */
+    fun fromChrome(activity: Activity) = activity.run {
+        // What the sender says about itself goes first otherwise, and Chrome names the page. Without it, this is what Android saw.
+        intent.removeExtra(Intent.EXTRA_REFERRER)
+        intent.removeExtra(Intent.EXTRA_REFERRER_NAME)
+        referrer
+    }?.let { it.scheme == "android-app" && it.host == CHROME } == true
+
     suspend fun open(activity: Activity): Done {
         if (step == null) go(steps.first())
         connect(activity) ?: return Done.Problem("This part needs Chrome, and it isn't answering. Open Chrome once, then try again.")

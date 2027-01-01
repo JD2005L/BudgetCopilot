@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -41,6 +42,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import io.github.jd2005l.budgetcopilot.bank.CardDue
@@ -95,7 +99,7 @@ private fun String.capital() = replaceFirstChar { it.uppercase() }
 /** An estimate says that it is one. */
 fun Regular.about() = if (varies) "About ${estimate.asDollars()}" else estimate.asDollars()
 
-class NumberActions(/** What is usually spent a day besides bills. */ val usual: Cents?, val onTaps: () -> Unit, val cards: List<CardDue>, val onCard: (String) -> Unit, val onRegular: (String) -> Unit, val onAfford: () -> Unit, val onGoals: () -> Unit, /** What to pay to cards that are being cleared, by id. */ val toPay: List<CardDue> = emptyList(), val onClear: (String) -> Unit = {}, /** Cards that were going to be paid in full. */ val full: List<Pair<String, String>> = emptyList(), /** In savings accounts. */ val savings: Cents = Cents.ZERO, /** Spent more than the number, and not made up yet. */ val behind: Boolean = false, /** More than one of them pays, so a payday needs a name. */ val pays: Int = 1)
+class NumberActions(/** What is usually spent a day besides bills. */ val usual: Cents?, val onTaps: () -> Unit, val cards: List<CardDue>, val onCard: (String) -> Unit, val onRegular: (String) -> Unit, val onAfford: () -> Unit, val onGoals: () -> Unit, /** What to pay to cards that are being cleared, by id. */ val toPay: List<CardDue> = emptyList(), val onClear: (String) -> Unit = {}, /** Cards that were going to be paid in full. */ val full: List<Pair<String, String>> = emptyList(), /** In savings accounts. */ val savings: Cents = Cents.ZERO, /** Spent more than the number, and not made up yet. */ val behind: Boolean = false, /** More than one of them pays, so a payday needs a name. */ val pays: Int = 1, val onFit: () -> Unit = {})
 
 /** The number worked out from someone's own transactions, and what it rests on. */
 @Composable
@@ -120,11 +124,10 @@ fun RealNumber(o: Outlook, today: LocalDate, goals: Boolean, a: NumberActions) {
             "${o.spentToday.asExact()} spent today" + (if (o.spentToday < o.taps.map { it.amount }.total()) ", $all since your last download" else "") + ". From bank alerts, so not confirmed yet.", a.onTaps,
         ) else OpenRow("$n since your last download", "$all, off your number already. From bank alerts, so not confirmed yet.", a.onTaps)
     }
-    if (!o.isShort && a.usual != null) Text(
-        "You usually spend about ${a.usual.nearestDollars()} a day, on top of bills. " + Cents(a.usual.value - o.perDay.value).let { over ->
-            if (over > Cents.dollars(3)) "That's about ${over.nearestDollars()} more than this." else "That fits."
-        },
-        Modifier.padding(horizontal = 6.dp), style = Type.small, color = Look.colors.quiet,
+    FitLink(
+        "Bills, goals and your floor are off already." + if (o.isShort || a.usual == null) "" else " You usually spend about ${a.usual.nearestDollars()} a day besides bills" + Cents(a.usual.value - o.perDay.value).let { over ->
+            if (over > Cents.dollars(3)) ", about ${over.nearestDollars()} more than this." else ", and that fits."
+        }, a.onFit,
     )
     if (o.isShort) Note(
         "About ${o.short.nearestDollars()} is missing by ${o.shortBy!!.near(today)}",
@@ -175,6 +178,16 @@ fun RealNumber(o: Outlook, today: LocalDate, goals: Boolean, a: NumberActions) {
         Modifier.padding(horizontal = 6.dp), style = Type.small, color = Look.colors.quiet,
     )
 }
+
+/** What the amount above it counts, and the way to all of it. */
+@Composable
+fun FitLink(text: String, onClick: () -> Unit) = Text(
+    buildAnnotatedString {
+        append("$text ")
+        withStyle(SpanStyle(color = Look.colors.onChosen, fontWeight = Type.strong.fontWeight)) { append("How it adds up") }
+    },
+    Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp).heightIn(min = 40.dp).wrapContentHeight(), style = Type.small, color = Look.colors.quiet,
+)
 
 private fun Expected.whenDue(o: Outlook, today: LocalDate) = when {
     day <= o.knownTo && day < today -> "Due ${day.format(brief)}, not seen yet"
@@ -259,7 +272,16 @@ private fun RegularRow(e: Expected, o: Outlook?, today: LocalDate, onOpen: (Stri
 fun PickRegulars(money: Money, found: List<Regular>, today: LocalDate) {
     var changing by remember { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        found.forEach { r ->
+        val (typed, seen) = found.partition { it.key.startsWith("=") }
+        typed.forEach { r ->
+            Group {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
+                    Text(r.name, style = Type.strong)
+                    Text("${r.about()}, next ${r.next().near(today)}. You typed this one in. Under Bills, a tap on it changes it.", style = Type.small, color = Look.colors.quiet)
+                }
+            }
+        }
+        seen.forEach { r ->
             val said = money.data.plan.said[r.key]
             val yes = said?.out != true
             // The name as it is typed: an empty one is kept empty here, and goes back to the guess.

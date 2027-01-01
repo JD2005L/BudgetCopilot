@@ -25,6 +25,7 @@ import io.github.jd2005l.budgetcopilot.ui.Icons
 import io.github.jd2005l.budgetcopilot.ui.Look
 import io.github.jd2005l.budgetcopilot.ui.Pick
 import io.github.jd2005l.budgetcopilot.ui.PickRegulars
+import io.github.jd2005l.budgetcopilot.ui.RightList
 import io.github.jd2005l.budgetcopilot.ui.Type
 import io.github.jd2005l.budgetcopilot.ui.readTyped
 import java.time.LocalDate
@@ -58,6 +59,7 @@ fun numberGuide(money: Money): Guide {
                     wordsFirst = true,
                     help = Help("It covers small things nobody can predict.", "$1,000 is a good aim. You can change it any time, with the Floor button on the Afford tab."),
                 ),
+                if (short) null else rightStep(money),
                 Step(
                     "done",
                     Block.MAIN,
@@ -66,7 +68,8 @@ fun numberGuide(money: Money): Guide {
                     { BigIcon(Icons.check, Look.colors.main) },
                     { "Show me" },
                     act = {
-                        money.change { it.copy(plan = it.plan.copy(ready = true)) }
+                        // The big bills were asked about on the way here.
+                        money.change { it.copy(plan = it.plan.copy(ready = true), offered = if (short) it.offered else it.offered + (BIG_BILLS to LocalDate.now().toEpochDay())) }
                         Done.Next
                     },
                     help = Help("The next screen shows what you can spend each day.", "Press Show me."),
@@ -117,6 +120,30 @@ private fun bigStep(money: Money, typing: MutableState<String?> = mutableStateOf
     wordsFirst = true,
     help = Help("A big bill the app doesn't know about makes your number too high.", "Not sure of the amount? A little too much is better than too little. You can change it under Bills."),
 )
+
+const val RIGHT = "right"
+
+/** Everything the number rests on, on one page, to hold against what someone knows. */
+private fun rightStep(money: Money): Step {
+    val open = mutableStateOf<String?>(null)
+    return Step(
+        "right",
+        Block.BILL,
+        { "Does this look right?" },
+        { "Your number comes from these. Tap anything that's off, and put it right here." },
+        { RightList(money, LocalDate.now(), open) },
+        { "It looks right" },
+        act = {
+            money.change { it.copy(offered = it.offered + (RIGHT to LocalDate.now().toEpochDay())) }
+            Done.Next
+        },
+        wordsFirst = true,
+        help = Help("Your number can only be as right as what it starts from. A wrong balance or a missing bill is easy to see here.", "Not sure about something? Leave it. You can change all of it later, under Bills and in Settings."),
+    )
+}
+
+/** The same, for a number that was there before it was asked. */
+fun rightGuide(money: Money) = Guide(RIGHT, "checking what your number rests on", listOf(rightStep(money)))
 
 const val BIG_BILLS = "big-bills"
 

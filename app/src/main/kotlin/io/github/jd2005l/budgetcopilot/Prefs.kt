@@ -120,6 +120,9 @@ class Prefs(ctx: Context) {
     /** The guide that was left partway, as "guide/step". */
     var openGuide by Text("open_guide")
 
+    /** The last file that was handed to the app and opened. Android can hand over the same one again by itself. */
+    var lastFile by Text("last_file")
+
     /** See [io.github.jd2005l.budgetcopilot.update.LaterRule]. */
     var updateLater by Text("update_later")
 

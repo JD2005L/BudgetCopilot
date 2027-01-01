@@ -35,6 +35,7 @@ class Outlook(
     val taps: List<Tap> = emptyList(),
     /** The part of it from today. */
     val spentToday: Cents = Cents.ZERO,
+    val sum: Sum? = null,
 ) {
     /** What is left of today's amount. */
     val leftToday: Cents get() = maxOf(Cents.ZERO, perDay - spentToday)
@@ -44,6 +45,22 @@ class Outlook(
     /** What is left until [payday], for the days from today, or for the days of catching up. */
     val total: Cents get() = Cents(perDay.value * minOf(left, pull?.days ?: left)) - minOf(spentToday, perDay)
     val isShort get() = short > Cents.ZERO
+}
+
+/** How [Outlook.most] comes about, to show: the first less the rest, with [pay] added, is what there is for [days] days, up to [Outlook.through]. */
+class Sum(
+    val chequing: Cents,
+    val cards: Cents,
+    val floor: Cents,
+    /** For goals, bills further ahead, clearing a card and a growing floor: there already, and from the paydays until then. */
+    val aside: Cents,
+    val pay: Cents,
+    val bills: Cents,
+    /** Since the last download: from bank alerts, or the usual spending. */
+    val spent: Cents,
+    val days: Long,
+) {
+    val left get() = chequing - cards - floor - aside + pay - bills - spent
 }
 
 /** Spending less for a few days on purpose, to be back at the [usual] amount sooner. */
@@ -134,6 +151,16 @@ fun outlook(
     val left = DAYS.between(maxOf(today, start), next.day).coerceAtLeast(1)
     val gone = if (nothing) Cents(perDay.value * next.days) else maxOf(before, Cents(perDay.value * DAYS.between(start, today).coerceAtLeast(0))) + maxOf(now, perDay) + Cents(perDay.value * (left - 1))
     val held = maxOf(Cents.ZERO, next.money - gone)
+    // The same three ways as in a point, for the one that decides.
+    val after = DAYS.between(today, tight.day)
+    val ways = listOf(Cents.ZERO to tight.days, before - kept to after, before + now - kept to after - 1).filterIndexed { i, (_, days) -> i == 0 || (!nothing && days >= 1 && (i == 2 || before > Cents.ZERO)) }
+    val (spent, days) = ways.minBy { (gone, days) -> Math.floorDiv((tight.money - gone).value, days) }
+    val sum = Sum(
+        chequing.map { it.balance!! }.total(), owed, cushion, savings.map { it.held }.total() + aside(tight.day),
+        pay.filter { moment(it) < tight.day }.map { it.amount }.total(),
+        bills.filter { moment(it) < tight.day }.map { it.amount }.total() + if (on < tight.day) spend else Cents.ZERO,
+        late.map { it.amount }.total() + kept + spent, days,
+    )
     val low = points.minBy { it.least }.takeIf { it.least < Cents.ZERO }
     return Outlook(
         most = perDay,
@@ -157,5 +184,6 @@ fun outlook(
         pull = pull,
         taps = taps.sortedByDescending { it.at },
         spentToday = now,
+        sum = sum,
     )
 }

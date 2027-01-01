@@ -129,14 +129,17 @@ private val MOVES = Remembered<Set<Entry>>(8)
 
 private fun findMoves(pots: List<Pot>, all: Boolean): Set<Entry> {
     val out = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Entry, Boolean>())
-    for (from in pots) for (to in pots) if (from !== to) {
-        val waiting = to.entries.filter { it.amount > Cents.ZERO }.toMutableList()
-        for (e in from.entries) if (e.amount < Cents.ZERO) {
-            val other = waiting.find { it.amount.value == -e.amount.value && abs(DAYS.between(it.date, e.date)) <= 5 } ?: continue
-            waiting -= other
-            out += other
-            if (all || to.kind == Kind.CHEQUING || (to.kind == Kind.CARD && to.settled)) out += e
-        }
+    val arrived = pots.flatMap { to -> to.entries.filter { it.amount > Cents.ZERO }.map { to to it } }.groupBy { it.second.amount.value }
+    val used = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Entry, Boolean>())
+    // Amounts repeat, so the nearest days find each other first, and nothing is half of two transfers.
+    pots.flatMap { from -> from.entries.filter { it.amount < Cents.ZERO }.flatMap { e ->
+        arrived[-e.amount.value].orEmpty().filter { (to, other) -> to !== from && abs(DAYS.between(other.date, e.date)) <= 5 }.map { (to, other) -> Triple(e, to, other) }
+    } }.sortedBy { (e, _, other) -> abs(DAYS.between(other.date, e.date)) }.forEach { (e, to, other) ->
+        if (e in used || other in used) return@forEach
+        used += e
+        used += other
+        out += other
+        if (all || to.kind == Kind.CHEQUING || (to.kind == Kind.CARD && to.settled)) out += e
     }
     return out
 }
@@ -219,6 +222,12 @@ internal fun rhythmOf(seen: List<Entry>, income: Boolean): Rhythm? {
 
 private val BY_BILL = Regex("insur|assur|hydro|energy|electric|utilit|water|\\btax|taxes|pre-?auth|\\bpad\\b|bill pay|mutual|membership|licen[cs]e|regist|condo|strata", RegexOption.IGNORE_CASE)
 
+private fun LocalDate.on(day: Int) = withDayOfMonth(minOf(day, lengthOfMonth()))
+
+/** The day of the month these keep to, 31 for the last one. The end of a short month could mean either, so the others say which, or else [unsure]. */
+private fun usualDay(dates: List<LocalDate>, unsure: Int): Int =
+    dates.filter { it.dayOfMonth < it.lengthOfMonth() || it.lengthOfMonth() == 31 }.map { it.dayOfMonth }.sorted().let { it.getOrNull(it.size / 2) ?: unsure }
+
 /** Every day it could come after the last time, without end. */
 fun Regular.days(): Sequence<LocalDate> {
     if (due != null) return when {
@@ -237,12 +246,15 @@ fun Regular.days(): Sequence<LocalDate> {
         }
         Rhythm.TWICE_A_MONTH -> {
             val before = seen.dropLast(1).lastOrNull()?.date?.takeIf { DAYS.between(it, last) in 9..21 } ?: last.minusDays(15)
-            generateSequence(1L) { it + 1 }.flatMap { sequenceOf(before.plusMonths(it), last.plusMonths(it)) }.filter { it > last }
+            // Each of the two days of the month on its own: every second one going back.
+            fun every(first: LocalDate) = seen.map { it.date }.filter { d -> DAYS.between(d, first).let { it >= 0 && (it + 5) % 30.44 <= 10 } }.ifEmpty { listOf(first) }
+            val days = listOf(every(before), every(last)).map { usualDay(it.takeLast(4), 31) }
+            generateSequence(last.withDayOfMonth(1)) { it.plusMonths(1) }.flatMap { m -> days.map(m::on).sorted() }.filter { it > last.plusDays(7) }
         }
         else -> {
             // One that came a few days early or late goes back to its usual day.
-            val usual = seen.takeLast(3).map { it.date.dayOfMonth }.sorted().let { it[it.size / 2] }
-            fun on(month: LocalDate) = month.withDayOfMonth(minOf(usual, month.lengthOfMonth()))
+            val usual = usualDay(seen.takeLast(3).map { it.date }, last.dayOfMonth)
+            fun on(month: LocalDate) = month.on(usual)
             val aim = last.plusMonths(rhythm.months)
             val first = listOf(aim.minusMonths(1), aim, aim.plusMonths(1)).map { on(it.withDayOfMonth(1)) }.filter { it > last }.minBy { abs(DAYS.between(it, aim)) }
             generateSequence(0L) { it + 1 }.map { on(first.withDayOfMonth(1).plusMonths(it * rhythm.months)) }

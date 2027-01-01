@@ -57,7 +57,43 @@ class OutlookTest {
         val days = listOf(day(1, 15), day(1, 31), day(2, 15), day(2, 28), day(3, 15))
         val r = only(days.map { e(it, 1200, "Pay") }, day(3, 16))
         assertEquals(Rhythm.TWICE_A_MONTH, r.rhythm)
-        assertEquals(day(3, 28), r.next())
+        assertEquals(listOf(day(3, 31), day(4, 15), day(4, 30)), r.expected(day(5, 1)).map { it.day })
+    }
+
+    private fun paid(vararg on: LocalDate) = only(on.map { e(it, 1200, "Pay") }, on.last().plusDays(1)).expected(on.last().plusDays(33)).map { it.day }
+
+    @Test fun payKeepsToItsTwoDaysOfTheMonth() {
+        // The 31st of March is a Sunday: paid on the Friday before, and back to the last day after.
+        assertEquals(listOf(day(4, 15), day(4, 30)), paid(day(1, 15), day(1, 31), day(2, 15), day(2, 28), day(3, 15), day(3, 29)))
+        assertEquals(listOf(day(3, 14), day(3, 28)), paid(day(1, 14), day(1, 28), day(2, 14), day(2, 28)))
+        // The first came a day early, in the month before.
+        assertEquals(listOf(day(3, 16), day(4, 1)), paid(day(1, 1), day(1, 16), day(2, 1), day(2, 16), day(2, 28)))
+    }
+
+    @Test fun theSumShownIsTheNumber() {
+        val r = java.util.Random(7)
+        repeat(300) { n ->
+            val known = day(3, 10)
+            val today = known.plusDays(r.nextInt(6).toLong())
+            val entries = listOf(
+                e(day(1, 12), 1000L + r.nextInt(900), "Pay"), e(day(1, 26), 1500, "Pay"), e(day(2, 9), 1500, "Pay"), e(day(2, 23), 1500, "Pay"), e(day(3, 9), 1500, "Pay"),
+                e(day(1, 20), -900, "Rent"), e(day(2, 20), -900, "Rent"),
+            )
+            val pots = listOf(Pot(entries, d(300L + r.nextInt(4000)), known), Pot(listOf(e(day(3, 1), -50, "Shop")), d(-r.nextInt(400).toLong()), known, Kind.CARD))
+            val savings = if (r.nextBoolean()) listOf(Saving(d(r.nextInt(300).toLong()), d(r.nextInt(80).toLong()), d(500))) else emptyList()
+            val taps = List(r.nextInt(3)) { Tap(today.minusDays(r.nextInt(4).toLong()), d(5L + r.nextInt(90)), "Shop", it.toLong()) }
+            val pull = if (r.nextInt(4) == 0) Pull(d(60), d(10), 3, r.nextInt(3).toLong()) else null
+            val o = outlook(pots, regulars(pots), d(r.nextInt(500).toLong()), today, savings, pull = pull, taps = taps, usual = d(r.nextInt(60).toLong()))!!
+            val sum = o.sum!!
+            assertEquals("$n", o.most, Cents(maxOf(0, Math.floorDiv(sum.left.value, sum.days))))
+        }
+    }
+
+    @Test fun aTransferIsPairedOneTime() {
+        val a = pot(listOf(e(day(1, 2), -100, "Out"), e(day(1, 4), -100, "Out again")), 0, day(1, 9))
+        val b = pot(listOf(e(day(1, 4), 100, "In")), 0, day(1, 9))
+        val c = pot(listOf(e(day(1, 2), 100, "In there"), e(day(1, 5), 100, "From someone")), 0, day(1, 9))
+        assertEquals(setOf("Out", "Out again", "In", "In there"), moves(listOf(a, b, c)).map { it.name }.toSet())
     }
 
     @Test fun shoppingIsNotABill() {

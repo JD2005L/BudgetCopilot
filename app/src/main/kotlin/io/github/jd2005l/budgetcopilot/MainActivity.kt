@@ -106,6 +106,9 @@ import io.github.jd2005l.budgetcopilot.bank.unknown
 import io.github.jd2005l.budgetcopilot.guide.ALERTS
 import io.github.jd2005l.budgetcopilot.guide.BANK
 import io.github.jd2005l.budgetcopilot.guide.BIG_BILLS
+import io.github.jd2005l.budgetcopilot.guide.RIGHT
+import io.github.jd2005l.budgetcopilot.guide.rightGuide
+import io.github.jd2005l.budgetcopilot.ui.FitScreen
 import io.github.jd2005l.budgetcopilot.guide.CHATGPT
 import io.github.jd2005l.budgetcopilot.guide.GOAL
 import io.github.jd2005l.budgetcopilot.guide.Guide
@@ -339,6 +342,7 @@ class MainActivity : ComponentActivity() {
         NEW_PAY -> payGuide(shown, payee)
         FOUND -> foundGuide(shown)
         BIG_BILLS -> bigBillsGuide(shown)
+        RIGHT -> rightGuide(shown)
         KEEP -> keepGuide(shown)
         CATCH_UP -> catchUpGuide(shown)
         CLEAR -> clearGuide(shown, clearing)
@@ -405,7 +409,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), AFFORD("Afford"), GOALS("Goals"), ASK("Ask") }
-    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), TAPS("Bank alerts"), RESULTS("Bank check"), COLOURS("Colours"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Employer or bill"), BALANCE("Does your bank show this?"), TYPE("Is this a bill?"), FLOOR("Your safety floor"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup"), SECOND("Double-check") }
+    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), TAPS("Bank alerts"), RESULTS("Bank check"), COLOURS("Colours"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Employer or bill"), BALANCE("Does your bank show this?"), FIT("How it adds up"), TYPE("Is this a bill?"), FLOOR("Your safety floor"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup"), SECOND("Double-check") }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
@@ -639,10 +643,18 @@ class MainActivity : ComponentActivity() {
                 drafted = PlannedBill("", "", -maybe.amount.value, maybe.date.plusMonths(1).toEpochDay(), Rhythm.MONTHLY)
                 pages = pages + Page.TYPE
             }
-            left != null && left.first.id != BANK && left.first.id != NEW_PAY && left.first.id != FOUND && (left.first.id != NUMBER || figures.outlook != null) && (left.first.id != GOAL || money.data.draft != null) -> HomeAction("Pick up where you left off", "You were partway through ${left.first.name}.", "Go on") { running = left.first.id }
+            left != null && left.first.id != BANK && left.first.id != NEW_PAY && left.first.id != FOUND && (left.first.id != NUMBER || figures.outlook != null) && (left.first.id != GOAL || money.data.draft != null) && !offeredLately(money.data.offered, LEFT + left.first.id, today, 3) -> HomeAction("Pick up where you left off", "You were partway through ${left.first.name}.", "Go on") {
+                // Left again: then the other questions get their turn.
+                offer(LEFT + left.first.id)
+                running = left.first.id
+            }
             !prefs.demo && money.data.plan.ready && money.data.hasEntries && !offeredLately(money.data.offered, BIG_BILLS, today, 3650) -> HomeAction("Are your big bills here?", "Rent, insurance, anything once a year. A minute now keeps your number honest.", "Check") {
                 offer(BIG_BILLS)
                 start(BIG_BILLS)
+            }
+            !prefs.demo && money.data.plan.ready && money.data.hasEntries && !offeredLately(money.data.offered, RIGHT, today, 3650) -> HomeAction("Does this look right?", "Your balances, pay and bills on one page. A quick look keeps your number honest.", "Check") {
+                offer(RIGHT)
+                start(RIGHT)
             }
             again != null -> HomeAction(
                 when (again) { Had.CHATGPT -> "Sign in to ChatGPT again"; Had.ALERTS -> "Let the app read bank alerts again"; Had.NUDGES -> "Turn your reminders back on"; Had.WIDGET -> "Put your number back on the home screen" },
@@ -836,6 +848,7 @@ class MainActivity : ComponentActivity() {
                         Page.RENEWS -> SubscriptionsScreen(money.data, figures.found, today, ::openRegular)
                         Page.WIDGET -> WidgetScreen(widgetWords(app.money.data, today, prefs.lock && !prefs.widgetShows), widget, NumberWidget.canAdd(this@MainActivity), prefs.lock, prefs.widgetShows, { NumberWidget.add(this@MainActivity) }) { prefs.widgetShows = it; NumberWidget.refresh(this@MainActivity) }
                         Page.FLOOR -> FloorScreen(money, today)
+                        Page.FIT -> figures.outlook?.let { FitScreen(money.data, it, remember(money.data, today) { money.data.toSpare(today) }, today) }
                         Page.ADD -> AddGoalScreen(money.data.goals.any { it.isTfsa }, money.data.goals.any { it.resp != null }) { sort, tfsa -> newGoal(sort = sort, tfsa = tfsa) }
                         Page.GOAL -> GoalScreen(money, goal, today, { money.change { d -> d.copy(draft = d.goals.find { it.id == goal }) }; start(GOAL) }, { pages = pages.dropLast(1) })
                         Page.REMINDERS -> RemindersScreen(prefs, nudges) { scope.launch { nudges = askForNudges(); if (!nudges) openNudgeSetting() } }
@@ -843,13 +856,13 @@ class MainActivity : ComponentActivity() {
                             Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, figures.outlook?.takeIf { money.data.plan.ready && money.data.hasEntries }, money.data.goals.isNotEmpty(), NumberActions(usual, { pages = listOf(Page.TAPS) }, money.data.cardsDue(today), ::openCard, ::openRegular, { tab = Tab.AFFORD }, { tab = Tab.GOALS },
                                 money.data.accounts.filter { it.plans && it.aside >= 5_00 }.map { CardDue(it.id, it.called, today, it.toPay()) }, { clearing = it; start(CLEAR) },
                                 money.data.accounts.filter { it.kind == Kind.CARD && it.carried == null && (it.balance ?: 0) != 0L }.map { it.id to it.called },
-                                Cents(money.data.accounts.filter { it.kind == Kind.SAVINGS && it.fund == null }.sumOf { maxOf(0, it.balance ?: 0) }), figures.outlook?.let(money.data::behind) != null, money.data.counted(figures.found).count { it.income }), { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true }, { start(RESTORE) })
+                                Cents(money.data.accounts.filter { it.kind == Kind.SAVINGS && it.fund == null }.sumOf { maxOf(0, it.balance ?: 0) }), figures.outlook?.let(money.data::behind) != null, money.data.counted(figures.found).count { it.income }, { pages = listOf(Page.FIT) }), { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true }, { start(RESTORE) })
                             Tab.BILLS -> BillsScreen(bank, prefs.demo, { start(NUMBER) }) {
                                 RealBills(money.data, figures, today, ::openRegular, { pages = listOf(Page.MISSING) }, ::openCard) { pages = listOf(Page.RENEWS) }
                             }
-                            Tab.AFFORD -> if (figures.outlook != null && money.data.plan.ready && money.data.hasEntries) AffordScreen(money.data, today, { pages = listOf(Page.FLOOR) }) { price -> newGoal(price) }
+                            Tab.AFFORD -> if (figures.outlook != null && money.data.plan.ready && money.data.hasEntries) AffordScreen(money.data, today, { pages = listOf(Page.FLOOR) }, { pages = listOf(Page.FIT) }) { price -> newGoal(price) }
                             else AffordFirst(bank) { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }
-                            Tab.GOALS -> GoalsScreen(money, today, remember(money.data, today) { money.data.toSpare(today) }, { offer(SPARE); start(SPARE) }, { pages = listOf(Page.ADD) }, { start(KEEP) }) { goal = it; pages = listOf(Page.GOAL) }
+                            Tab.GOALS -> GoalsScreen(money, today, remember(money.data, today) { money.data.toSpare(today) }, { offer(SPARE); start(SPARE) }, { pages = listOf(Page.FIT) }, { pages = listOf(Page.ADD) }, { start(KEEP) }) { goal = it; pages = listOf(Page.GOAL) }
                             Tab.ASK -> AskFirst { start(CHATGPT) }
                         }
                     }
@@ -905,6 +918,7 @@ class MainActivity : ComponentActivity() {
         const val MAYBE = "maybe "
         const val UNSURE = "unsure "
         const val GAP = "gap "
+        const val LEFT = "left "
         const val NOT_A_BILL = "not a bill "
     }
 }

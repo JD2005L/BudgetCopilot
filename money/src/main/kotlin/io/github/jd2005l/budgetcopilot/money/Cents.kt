@@ -7,6 +7,7 @@ import java.util.Locale
 value class Cents(val value: Long) : Comparable<Cents> {
     operator fun plus(other: Cents) = Cents(Math.addExact(value, other.value))
     operator fun minus(other: Cents) = Cents(Math.subtractExact(value, other.value))
+    operator fun unaryMinus() = Cents(Math.negateExact(value))
     override fun compareTo(other: Cents) = value.compareTo(other.value)
 
     /** Whole dollars, rounded down: a figure someone spends from must never be rounded up. */

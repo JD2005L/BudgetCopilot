@@ -147,27 +147,48 @@ class FileActivity : ComponentActivity() {
         }
         val step = Visit.step
         if (step != null) {
-            lifecycleScope.launch {
+            fun take() = lifecycleScope.launch {
                 duringVisit(this@FileActivity, step, uri, intent.type)
                 finish()
+            }
+            if (Visit.fromChrome(this)) {
+                take()
+                return
+            }
+            enableEdgeToEdge()
+            val to = App.instance.money.data.account(step.account)?.called
+            setContent {
+                BudgetTheme(App.instance.prefs.motion) {
+                    Sheet("Add this file${if (to == null) "" else " to $to"}?", "It didn't come straight from the bank's page in Chrome. If you just opened it yourself, it's fine.") {
+                        BigButton("Yes, add it", { take() })
+                        QuietButton("Leave it", ::finish, Modifier.fillMaxWidth())
+                    }
+                }
             }
             return
         }
         enableEdgeToEdge()
         var arrived by mutableStateOf<Arrived?>(null)
+        val prefs = App.instance.prefs
         lifecycleScope.launch {
             arrived = withContext(Dispatchers.IO) {
                 try {
-                    take(this@FileActivity, uri, intent.type, null)
+                    take(this@FileActivity, uri, intent.type, null).also { prefs.lastFile = uri.toString() }
                 } catch (_: IOException) {
                     Arrived(null, "That file couldn't be opened. Nothing was added.", "")
                 } catch (_: SecurityException) {
-                    Arrived(null, "That file couldn't be opened. Nothing was added.", "")
+                    // After an update, Android opens the app with the file that first opened it, and no longer lets it be read.
+                    // Before 0.24.0 nobody noted which file that was.
+                    if (uri.toString() == prefs.lastFile || (prefs.lastFile == null && App.instance.money.data.hasEntries)) null else Arrived(null, "That file couldn't be opened. Nothing was added.", "")
                 }
+            }
+            if (arrived == null) {
+                Visit.front(this@FileActivity)
+                finish()
             }
         }
         setContent {
-            BudgetTheme(App.instance.prefs.motion) {
+            BudgetTheme(prefs.motion) {
                 val a = arrived ?: return@BudgetTheme
                 val file = a.file
                 if (file == null) Sheet("Not this one", a.problem.orEmpty()) { BigButton("Close", ::finish) }

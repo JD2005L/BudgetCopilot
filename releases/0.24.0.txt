@@ -1,0 +1,10 @@
+"How it adds up": a page with the whole sum behind your number, line by line. It also says why Home, Afford and Goals each show a different amount. A tap on the line under your number opens it.
+"Does this look right?" Your balances, pay and bills on one page, to check against what you know. Anything that's off can be put right there. New number or not, it asks one time.
+Pay that comes on the last day of the month stays on the last day after February. It slipped to the 28th before.
+A transfer between two of your accounts is matched with one other line only, also when the same amount comes back often.
+During a visit to your bank, a file that another app hands over is asked about first. One from Chrome goes straight in, as before.
+After an update, the app no longer says "That file couldn't be opened" about a file that was in already.
+"Pick up where you left off" steps aside for a few days if you leave it again, so other questions get their turn.
+Long names of transactions have more room.
+All of this also goes over what is already in the app.
+Nothing new leaves your phone. No phone permissions or internet addresses were added.
