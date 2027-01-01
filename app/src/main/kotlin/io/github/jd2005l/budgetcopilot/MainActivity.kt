@@ -227,6 +227,11 @@ import io.github.jd2005l.budgetcopilot.ui.Erased
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import io.github.jd2005l.budgetcopilot.bank.main
+import io.github.jd2005l.budgetcopilot.bank.months
+import io.github.jd2005l.budgetcopilot.ui.MonthsScreen
+import io.github.jd2005l.budgetcopilot.ui.called
+import io.github.jd2005l.budgetcopilot.bank.Visit
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -460,7 +465,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), AFFORD("Afford"), GOALS("Goals"), ASK("Ask") }
-    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), TAPS("Bank alerts"), RESULTS("Bank check"), COLOURS("Colours"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Employer or bill"), BALANCE("Does your bank show this?"), FIT("How it adds up"), TYPE("Is this a bill?"), FLOOR("Your safety floor"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup"), SECOND("Double-check"), DATA("Your data"), FIND("Find a transaction"), NOTES("Technical notes"), ERASE("Delete everything") }
+    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), TAPS("Bank alerts"), RESULTS("Bank check"), COLOURS("Colours"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Employer or bill"), BALANCE("Does your bank show this?"), FIT("How it adds up"), TYPE("Is this a bill?"), FLOOR("Your safety floor"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup"), SECOND("Double-check"), DATA("Your data"), FIND("Find a transaction"), NOTES("Technical notes"), ERASE("Delete everything"), MONTHS("Where it went") }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
@@ -475,6 +480,7 @@ class MainActivity : ComponentActivity() {
         val money = shown
         var card by rememberSaveable { mutableStateOf("") }
         var balanced by rememberSaveable { mutableStateOf("") }
+        var month by rememberSaveable { mutableStateOf<LocalDate?>(null) }
         var widget by remember { mutableStateOf(NumberWidget.isThere(this)) }
         var goal by rememberSaveable { mutableStateOf("") }
         var nudges by remember { mutableStateOf(Nudges.allowed(this)) }
@@ -645,6 +651,9 @@ class MainActivity : ComponentActivity() {
         val lateBill = remember(money.data, today) { if (money.data.plan.ready) money.data.lateBills(today).let { l -> l.find { !offeredLately(money.data.offered, LATE_BILL + it.key, today, 7) } } else null }
         val sights = remember(money.data, today) { if (!prefs.demo && app.second.on) money.data.sights(today).size else 0 }
         LaunchedEffect(money.data, today) { app.second.lookIfNew(today) }
+        val months = remember(money.data, today) { if (money.data.plan.ready && money.data.hasEntries) money.data.months(today) else emptyList() }
+        // Last month, once every day of it is in. Later than that it's old news.
+        val lookBack = months.find { it.whole && it.from.withDayOfMonth(1) == today.withDayOfMonth(1).minusMonths(1) }?.takeIf { today.dayOfMonth <= 25 && !offeredLately(money.data.offered, MONTH + it.from.withDayOfMonth(1), today, 60) }
         val noCopy = !prefs.demo && app.backups.open && !app.money.data.isEmpty
         fun keepBackup(first: Boolean) = HomeAction("There is no backup yet", "If you lose this phone, all of this is gone with it. About two minutes sets one up.", "Set up", first = first) {
             offer(BACKUP)
@@ -727,6 +736,11 @@ class MainActivity : ComponentActivity() {
                 start(CLEAR)
             }
             !prefs.demo && weekIsDue(money.data, today) -> HomeAction("Your week, in two minutes", "How it went and what's coming.", "Look") { start(WEEK) }
+            !prefs.demo && lookBack != null -> HomeAction("All of ${lookBack.called(today)} is in", "See where the money went. Nothing to do or sort.", "Look") {
+                offer(MONTH + lookBack.from.withDayOfMonth(1))
+                month = lookBack.from.withDayOfMonth(1)
+                pages = listOf(Page.MONTHS)
+            }
             money.data.plan.ready && money.data.homeless().isNotEmpty() && !offeredLately(money.data.offered, KEEP, today) -> HomeAction("Where do you keep your savings?", "Then your goals follow what's really in the account.", "Say") {
                 offer(KEEP)
                 start(KEEP)
@@ -859,7 +873,7 @@ class MainActivity : ComponentActivity() {
                         Page.WHO -> WhoScreen(app.report, { start(CHATGPT) }, prefs.lock, prefs.lookForUpdates, !app.money.data.isEmpty, alertsOn, app.chatGpt.signedIn, app.second.on, app.chat.talk.lines.isNotEmpty(), widget, prefs.lock && !prefs.widgetShows, app.backups.place?.app?.takeIf { app.backups.on })
                         Page.BANK -> BankScreen(
                             app.money.data, alertsOn, app.money.removed,
-                            BankActions({ start(BANK) }, { start(ALERTS) }, { pages = pages + Page.RESULTS }, { pages = pages + Page.ACCOUNTS }, { app.money.forget() }, { app.money.bringBack() }, { app.money.forgetRemoved() }, { pages = pages + Page.FIND }) { pages = pages + Page.TAPS },
+                            BankActions({ start(BANK) }, { start(ALERTS) }, { pages = pages + Page.RESULTS }, { pages = pages + Page.ACCOUNTS }, { app.money.forget() }, { app.money.bringBack() }, { app.money.forgetRemoved() }, { pages = pages + Page.FIND }, { month = null; pages = pages + Page.MONTHS }) { pages = pages + Page.TAPS },
                         )
                         Page.CHATGPT -> ChatGptScreen(
                             app.chatGpt.saved, app.chat.talk.lines.isNotEmpty(),
@@ -904,6 +918,7 @@ class MainActivity : ComponentActivity() {
                             { saveAs(keepPage, "My money ${today}.html") }, { saveAs(keepSheet, "My transactions ${today}.csv") }, { pages = pages + Page.FIND }, { pages = pages + Page.NOTES }, { pages = pages + Page.ERASE },
                         ))
                         Page.FIND -> FindScreen(app.money.data)
+                        Page.MONTHS -> MonthsScreen(money.data, today, month)
                         Page.NOTES -> {
                             var notes by remember { mutableStateOf(Notes.read()) }
                             NotesScreen(notes, ::share) { Notes.clear(); notes = Notes.read() }
@@ -924,7 +939,9 @@ class MainActivity : ComponentActivity() {
                             Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, figures.outlook?.takeIf { money.data.plan.ready && money.data.hasEntries }, money.data.goals.isNotEmpty(), NumberActions(usual, { pages = listOf(Page.TAPS) }, money.data.cardsDue(today), ::openCard, ::openRegular, { tab = Tab.AFFORD }, { tab = Tab.GOALS },
                                 money.data.accounts.filter { it.plans && it.aside >= 5_00 }.map { CardDue(it.id, it.called, today, it.toPay()) }, { clearing = it; start(CLEAR) },
                                 money.data.accounts.filter { it.kind == Kind.CARD && it.carried == null && (it.balance ?: 0) != 0L }.map { it.id to it.called },
-                                Cents(money.data.accounts.filter { it.kind == Kind.SAVINGS && it.fund == null }.sumOf { maxOf(0, it.balance ?: 0) }), figures.outlook?.let(money.data::behind) != null, money.data.counted(figures.found).count { it.income }, { pages = listOf(Page.FIT) }), { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true }, { start(RESTORE) })
+                                Cents(money.data.accounts.filter { it.kind == Kind.SAVINGS && it.fund == null }.sumOf { maxOf(0, it.balance ?: 0) }), figures.outlook?.let(money.data::behind) != null, money.data.counted(figures.found).count { it.income }, { pages = listOf(Page.FIT) },
+                                money.data.latest?.takeIf { (prefs.demo || Visit.step == null) && it.day > today.toEpochDay() - 5 }, { money.change { it.copy(latest = null) } },
+                                months.main()?.let { m -> "${m.called(today)}${if (m.whole || m.to.plusDays(1).dayOfMonth == 1) "" else " so far"}: about ${m.spent.nearestDollars()} besides bills" }, { month = null; pages = listOf(Page.MONTHS) }), { if (left?.first?.id == NUMBER) running = NUMBER else start(NUMBER) }, { pages = listOf(Page.SETTINGS) }, { prefs.demo = true }, { start(RESTORE) })
                             Tab.BILLS -> BillsScreen(bank, prefs.demo, { start(NUMBER) }) {
                                 RealBills(money.data, figures, today, ::openRegular, { pages = listOf(Page.MISSING) }, ::openCard) { pages = listOf(Page.RENEWS) }
                             }
@@ -981,6 +998,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val SECOND_LOOK = "second"
+        const val MONTH = "month "
         const val RUNNING = "running"
         const val LATE_BILL = "late "
         const val MAYBE = "maybe "

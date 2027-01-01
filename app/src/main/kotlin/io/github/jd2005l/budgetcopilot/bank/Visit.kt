@@ -40,16 +40,17 @@ data class VisitStep(val task: Task, val account: String?, val say: String, val 
     val wantsFile get() = task == Task.CSV || task == Task.OFX
 }
 
-/** Signing in, then each account in turn. The second kind of file is only asked for once, to see which says more. */
-fun visitSteps(accounts: List<Account>): List<VisitStep> = buildList {
+/** Signing in, then each account in turn. The second kind of file is asked for at one account, until it is known to say the same. From then on it is the only one. */
+fun visitSteps(accounts: List<Account>, quicken: Boolean = false): List<VisitStep> = buildList {
     add(VisitStep(Task.SIGN_IN, null, "Sign in the way you always do", "This is Scotiabank's own page in Chrome. BudgetCopilot can't see what you type there. If the bank sends you a code, type it in as usual."))
     val first = accounts.find { !it.noFile }
     accounts.forEachIndexed { i, a ->
         val it = a.name + (a.nick?.let { n -> ", your $n" } ?: "")
         add(VisitStep(Task.OPEN, a.id, if (i == 0) "Tap $it" else "Go back, then tap $it", "You want the page of this one account. The bank may call it something else. If you don't have it, skip it. If it lists nothing, that's fine: tap Done."))
         if (a.noFile) add(VisitStep(Task.BALANCE, a.id, "Tap Type it, and copy the balance", "Last time there was nothing to download for this one, so its balance is enough. If the page has a Download now, tap Type it: the way to use it is there."))
+        else if (quicken) add(VisitStep(Task.CSV, a.id, "Tap Download, pick Quicken (QFX), then Open", "If QFX isn't on the list, pick CSV. That works too. $DOWNLOAD_HELP"))
         else add(VisitStep(Task.CSV, a.id, "Tap Download, pick CSV, then Open", DOWNLOAD_HELP))
-        if (a === first) add(VisitStep(Task.OFX, a.id, "Again: pick Quicken (QFX) if it's listed", QUICKEN_HELP))
+        if (a === first && !quicken) add(VisitStep(Task.OFX, a.id, "Again: pick Quicken (QFX) if it's listed", QUICKEN_HELP))
     }
 }
 
@@ -83,7 +84,7 @@ object Visit {
     private val main = MainScope()
     private var link: CustomTabsServiceConnection? = null
 
-    private val steps get() = visitSteps(app.money.data.accounts.filter { !it.skip })
+    private val steps get() = visitSteps(app.money.data.accounts.filter { !it.skip }, app.money.data.quicken)
 
     /** The step the bar is on, or null when no visit is under way. */
     val step: VisitStep?

@@ -36,7 +36,7 @@ import java.util.Locale
 
 private val shortDay = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
 
-class BankActions(val onFetch: () -> Unit, val onAlerts: () -> Unit, val onResults: () -> Unit, val onAccounts: () -> Unit, val onForget: () -> Unit, val onBringBack: () -> Unit, val onForgetRemoved: () -> Unit, val onFind: () -> Unit, val onRead: () -> Unit)
+class BankActions(val onFetch: () -> Unit, val onAlerts: () -> Unit, val onResults: () -> Unit, val onAccounts: () -> Unit, val onForget: () -> Unit, val onBringBack: () -> Unit, val onForgetRemoved: () -> Unit, val onFind: () -> Unit, val onMonths: () -> Unit, val onRead: () -> Unit)
 
 /** What came from the bank, next to the ways of getting more. */
 @Composable
@@ -48,6 +48,7 @@ fun BankScreen(data: MoneyData, alertsOn: Boolean, removed: LocalDate?, a: BankA
         Group {
             OpenRow(if (!data.hasEntries) "Import from Scotiabank" else "Get newer transactions", "Step by step, on the bank's own page", a.onFetch)
             if (data.hasEntries) OpenRow("Find a transaction", "By name, amount or month", a.onFind)
+            if (data.hasEntries) OpenRow("Where it went", "Each month, and what it went to", a.onMonths)
             OpenRow("Add or change accounts", if (data.accounts.isEmpty()) "Make a place for each one" else data.accounts.joinToString { it.called }, a.onAccounts)
             OpenRow("Bank alerts", if (alertsOn) "On. Purchases come off your number right away." else "Let purchases come off your number right away", a.onAlerts)
             if (data.alerts.isNotEmpty()) OpenRow("Alerts read", "What they said, and what counts", a.onRead)

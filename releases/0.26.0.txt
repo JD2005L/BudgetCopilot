@@ -1,0 +1,6 @@
+Where it went: a look back at each month. What came in, the bills, and what the rest went to, such as groceries, eating out or getting around. The app sorts it by itself, with nothing to set up and no limits. Tap one to see what's in it. It's at the bottom of Home and on the page about your bank.
+When all of a month is in, Home offers that look back once.
+What changed: after you bring in transactions, Home says how many were new, what was spent, what came in, and what that did to your number.
+Fewer downloads: once the app has seen that your bank's Quicken (QFX) file says the same as the CSV, it asks for just that one.
+All of this also goes over what is already in the app, so earlier months are there right away.
+Nothing new leaves your phone. No phone permissions or internet addresses were added.

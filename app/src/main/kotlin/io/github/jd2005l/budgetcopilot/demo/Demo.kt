@@ -2,6 +2,7 @@ package io.github.jd2005l.budgetcopilot.demo
 
 import io.github.jd2005l.budgetcopilot.bank.Account
 import io.github.jd2005l.budgetcopilot.bank.Alert
+import io.github.jd2005l.budgetcopilot.bank.Change
 import io.github.jd2005l.budgetcopilot.bank.Goal
 import io.github.jd2005l.budgetcopilot.bank.MoneyData
 import io.github.jd2005l.budgetcopilot.bank.Plan
@@ -39,6 +40,8 @@ object Demo {
     private const val RENT = "HILLTOP PROPERTIES RENT"
     private const val MUSIC = "TUNEBIRD MUSIC SUBSCRIPTION"
 
+    private val CARD = listOf("Example Groceries", "Example Groceries", "Lantern Cafe", "Roundabout Gas Bar", "Lantern Cafe", "Example Groceries", "Sample Cinema", "Bluebell Clothing", "Example Groceries", "Example Groceries", "Example Groceries", "Roundabout Gas Bar", "Lantern Cafe", "Example Groceries", "Sample Hardware", "Example Groceries", "Example Groceries", "Example Groceries", "Roundabout Gas Bar", "Example Groceries", "Lantern Cafe")
+
     /** The next Friday that is at least two days off. */
     fun payday(today: LocalDate): LocalDate = today.plusDays(2).with(TemporalAdjusters.nextOrSame(DayOfWeek.FRIDAY))
 
@@ -57,10 +60,10 @@ object Demo {
             monthly(payday.plusDays(8), INTERNET, 75, 75, 75) + monthly(payday.plusDays(13), RENT, 1150, 1150, 1150) +
             // Nobody has looked at this one yet, so the app asks.
             if (more) monthly(payday.plusDays(10), "LAKESIDE GYM 20417 PREAUTH PMT", 42, 42, 42) else emptyList()
-        val small = listOf(2L to 18L, 4L to 64L, 8L to 47L, 11L to 82L, 15L to 39L, 18L to 76L, 22L to 58L, 25L to 71L, 29L to 44L, 33L to 61L, 37L to 90L, 43L to 52L).map { (ago, a) -> entry(today.minusDays(ago), -a, "Corner Market") }
+        val small = listOf(2L to 18L, 4L to 64L, 8L to 47L, 11L to 82L, 15L to 39L, 18L to 76L, 22L to 58L, 25L to 71L, 29L to 44L, 33L to 61L, 37L to 90L, 43L to 52L, 48L to 66L, 54L to 41L, 59L to 79L, 65L to 37L, 70L to 68L, 76L to 55L, 81L to 84L, 87L to 46L, 92L to 62L, 97L to 73L).map { (ago, a) -> entry(today.minusDays(ago), -a, "Corner Market") }
         val moved = if (more) listOf(entry(today.minusDays(9), -100, "Transfer to TFSA"), entry(today.minusDays(15), -60, "Customer Transfer")) else emptyList()
         val card = monthly(payday.plusDays(16), MUSIC, 12, 12, 12) +
-            listOf(1L to 34L, 5L to 118L, 9L to 56L, 12L to 92L, 17L to 64L, 20L to 105L, 24L to 49L, 27L to 88L, 31L to 97L, 36L to 63L, 40L to 146L).map { (ago, a) -> entry(today.minusDays(ago), -a, "Example Groceries") }
+            listOf(1L to 34L, 5L to 118L, 9L to 56L, 12L to 92L, 17L to 64L, 20L to 105L, 24L to 49L, 27L to 88L, 31L to 97L, 36L to 63L, 40L to 146L, 46L to 58L, 51L to 71L, 57L to 112L, 63L to 52L, 68L to 95L, 73L to 84L, 79L to 127L, 85L to 69L, 90L to 101L, 96L to 77L).mapIndexed { i, (ago, a) -> entry(today.minusDays(ago), -a, CARD[i % CARD.size]) }
         val day = today.toEpochDay()
         val said = mapOf("+" to JOB to "Northwind Books", "-" to PHONE to "Phone bill", "-" to POWER to "Power", "-" to INTERNET to "Internet", "-" to RENT to "Rent", "-" to MUSIC to "Music").entries
             .associate { (k, name) -> bankKeyOf(Entry(today, Cents(if (k.first == "+") 1 else -1), k.second)) to Said(name = name, sure = day) } + if (more) listOf(
@@ -82,6 +85,7 @@ object Demo {
             asides = if (more) mapOf(plannedKey("bill-1") to payday.minusWeeks(9).toEpochDay()) else emptyMap(),
             // A purchase the bank told about, which no download has shown yet.
             alerts = if (more) listOf(Alert(today.atTime(0, 5).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), "Purchase alert", "A purchase of $18.40 was made at Maple Market on your card.")) else emptyList(),
+            latest = if (more) Change(day, 6, 170_00, 260_00, 55_00) else null,
         ).tfsaCounted(today)
         // More in the account is never less a day, so the smallest amount that gives $53 can be searched for.
         fun find(step: Long): Long {

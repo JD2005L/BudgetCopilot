@@ -1,6 +1,7 @@
 package io.github.jd2005l.budgetcopilot.bank
 
 import io.github.jd2005l.budgetcopilot.Notes
+import io.github.jd2005l.budgetcopilot.money.Format
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -87,14 +88,17 @@ private fun put(file: BankFile, asked: String?, today: LocalDate? = null): Outco
     var added = 0
     val into = mutableListOf<String>()
     App.instance.money.change { before ->
-        file.statements.fold(before) { data, s ->
+        added = 0
+        into.clear()
+        file.statements.fold(before) { old, s ->
+            val data = if (file.format == Format.OFX && !old.quicken && old.account(place(old, asked, s))?.let { saysTheSame(it.opened(), s) } == true) old.copy(quicken = true) else old
             val ready = if (place(data, asked, s) != null) data else data.withSpace(s.kind ?: Kind.OTHER)
             val id = place(ready, asked, s) ?: return@fold data
             add(ready, id, s, today).also {
                 added += it.second
                 into += it.first.account(id)!!.called
             }.first
-        }
+        }.changedSince(before, added, LocalDate.now())
     }
     return Outcome(added, into.distinct())
 }

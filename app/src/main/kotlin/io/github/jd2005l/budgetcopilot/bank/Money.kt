@@ -335,6 +335,9 @@ data class MoneyData(
     val planned: List<PlannedBill> = emptyList(),
     /** Since when money is put aside for a bill that comes seldom, by its key. */
     val asides: Map<String, Long> = emptyMap(),
+    val latest: Change? = null,
+    /** The bank's Quicken file was held against its CSV and says the same, so one file for each account is enough. */
+    val quicken: Boolean = false,
 ) {
     val isEmpty get() = this == MoneyData()
     val hasEntries get() = accounts.any { it.entries.isNotEmpty() || it.noFile }
@@ -373,7 +376,7 @@ fun Account.opened(): List<Entry> = OPENED.of(entries) { entries.map { it.open()
 private val OPENED = Remembered<List<Entry>>(24)
 
 fun SavedEntry.open() = Entry(LocalDate.ofEpochDay(day), Cents(cents), name, id, pending, from)
-private fun Entry.saved() = SavedEntry(date.toEpochDay(), amount.value, name, id, pending, from)
+internal fun Entry.saved() = SavedEntry(date.toEpochDay(), amount.value, name, id, pending, from)
 
 /**
  * Which account a statement belongs to. The number in the file settles it, then the account it was

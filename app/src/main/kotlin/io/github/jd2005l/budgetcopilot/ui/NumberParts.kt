@@ -57,6 +57,7 @@ import io.github.jd2005l.budgetcopilot.bank.cameFrom
 import io.github.jd2005l.budgetcopilot.bank.counted
 import io.github.jd2005l.budgetcopilot.bank.joined
 import io.github.jd2005l.budgetcopilot.bank.named
+import io.github.jd2005l.budgetcopilot.bank.Change
 import io.github.jd2005l.budgetcopilot.bank.open
 import io.github.jd2005l.budgetcopilot.bank.plainName
 import io.github.jd2005l.budgetcopilot.bank.pots
@@ -99,7 +100,7 @@ private fun String.capital() = replaceFirstChar { it.uppercase() }
 /** An estimate says that it is one. */
 fun Regular.about() = if (varies) "About ${estimate.asDollars()}" else estimate.asDollars()
 
-class NumberActions(/** What is usually spent a day besides bills. */ val usual: Cents?, val onTaps: () -> Unit, val cards: List<CardDue>, val onCard: (String) -> Unit, val onRegular: (String) -> Unit, val onAfford: () -> Unit, val onGoals: () -> Unit, /** What to pay to cards that are being cleared, by id. */ val toPay: List<CardDue> = emptyList(), val onClear: (String) -> Unit = {}, /** Cards that were going to be paid in full. */ val full: List<Pair<String, String>> = emptyList(), /** In savings accounts. */ val savings: Cents = Cents.ZERO, /** Spent more than the number, and not made up yet. */ val behind: Boolean = false, /** More than one of them pays, so a payday needs a name. */ val pays: Int = 1, val onFit: () -> Unit = {})
+class NumberActions(/** What is usually spent a day besides bills. */ val usual: Cents?, val onTaps: () -> Unit, val cards: List<CardDue>, val onCard: (String) -> Unit, val onRegular: (String) -> Unit, val onAfford: () -> Unit, val onGoals: () -> Unit, /** What to pay to cards that are being cleared, by id. */ val toPay: List<CardDue> = emptyList(), val onClear: (String) -> Unit = {}, /** Cards that were going to be paid in full. */ val full: List<Pair<String, String>> = emptyList(), /** In savings accounts. */ val savings: Cents = Cents.ZERO, /** Spent more than the number, and not made up yet. */ val behind: Boolean = false, /** More than one of them pays, so a payday needs a name. */ val pays: Int = 1, val onFit: () -> Unit = {}, /** What the last download brought, until it was seen. */ val change: Change? = null, val onSeen: () -> Unit = {}, /** The newest month in a few words, and the way to all of them. */ val month: String? = null, val onMonths: () -> Unit = {})
 
 /** The number worked out from someone's own transactions, and what it rests on. */
 @Composable
@@ -116,6 +117,7 @@ fun RealNumber(o: Outlook, today: LocalDate, goals: Boolean, a: NumberActions) {
         },
         state = if (o.isShort) "Short" else if (o.pull != null) "Catching up" else if (a.behind) "A bit over" else if (o.perDay < Cents.dollars(10)) "Tight" else "On track",
     )
+    a.change?.let { ChangeCard(it, o.perDay, a.onSeen) }
     if (o.taps.isNotEmpty()) Group {
         val all = o.taps.map { it.amount }.total().asExact()
         val n = "${o.taps.size} ${if (o.taps.size == 1) "purchase" else "purchases"}"
@@ -173,6 +175,7 @@ fun RealNumber(o: Outlook, today: LocalDate, goals: Boolean, a: NumberActions) {
         Look.colors.bill,
     )
     o.news.take(2).forEach { NewsNote(it, today, a.onRegular) }
+    a.month?.let { Group { OpenRow("Where it went", it, a.onMonths) } }
     if (ChronoUnit.DAYS.between(o.knownTo, today) > 3) Text(
         "Worked out from what the bank showed on ${o.knownTo.format(brief)}" + (a.usual?.let { ", with about ${it.nearestDollars()} a day spent since" } ?: "") + ". Newer transactions make it exact.",
         Modifier.padding(horizontal = 6.dp), style = Type.small, color = Look.colors.quiet,
