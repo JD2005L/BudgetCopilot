@@ -61,4 +61,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "BudgetCopilot ${GITHUB_REF_NAME#v}" --notes-file out/notes.md out/BudgetCopilot.apk out/release.json
-          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          # GitHub sometimes answers this one with a passing error.
+          for wait in 10 30 60 0; do
+            gh release edit "$GITHUB_REF_NAME" --draft=false --latest && exit 0
+            sleep "$wait"
+          done
+          exit 1
