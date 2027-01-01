@@ -229,6 +229,8 @@ private fun readCsv(text: String, asked: Kind?): BankFile {
         Entry(date, amount, tidy(name), pending = pending) to at.balance?.let { r.getOrNull(it) }?.let(::money)
     }
     if (lines.isEmpty()) throw UnreadableFile("no amounts inside")
+    // Without any sign, a few lines can all be deposits. More than that, or one that says it was bought, and it's the file that doesn't say.
+    if (at.amount != null && !signed && !typed && asked?.owed != true && (lines.size > 3 || lines.any { direction(it.first.name) < 0 })) throw UnreadableFile("no way to tell money in from money out")
     if (at.amount != null) notes += when {
         signed -> "signs used as written"
         typed -> "no signs, so the type column decided"
@@ -245,8 +247,8 @@ private fun readCsv(text: String, asked: Kind?): BankFile {
 /** 1 for money in, -1 for money out, 0 when the word says neither. */
 private fun direction(word: String?): Int = when {
     word == null -> 0
-    Regex("credit|deposit|payment|refund", RegexOption.IGNORE_CASE) in word -> 1
-    Regex("debit|purchase|withdrawal|fee", RegexOption.IGNORE_CASE) in word -> -1
+    Regex("credit|deposit|payment|refund|crédit|dépôt|remboursement", RegexOption.IGNORE_CASE) in word -> 1
+    Regex("debit|purchase|withdrawal|fee|débit|achat|retrait|frais", RegexOption.IGNORE_CASE) in word -> -1
     else -> 0
 }
 
@@ -254,13 +256,13 @@ private fun named(header: List<String>): Columns? {
     val h = header.map { it.lowercase().trim() }
     fun find(vararg words: String) = h.indices.firstOrNull { i -> words.any { it in h[i] } }
     val date = h.indexOfFirst { it == "date" }.takeIf { it >= 0 } ?: find("transaction date") ?: find("date") ?: return null
-    val out = find("withdraw", "debit")
-    val into = find("deposit", "credit")
-    val amount = find("amount")
+    val out = find("withdraw", "debit", "retrait", "débit")
+    val into = find("deposit", "credit", "dépôt", "depot", "crédit")
+    val amount = find("amount", "montant")
     if (amount == null && out == null && into == null) return null
     return Columns(
-        date, amount, out.takeIf { amount == null }, into.takeIf { amount == null }, find("balance"),
-        h.indices.filter { "description" in h[it] || h[it] in setOf("name", "payee", "memo", "details", "merchant") },
+        date, amount, out.takeIf { amount == null }, into.takeIf { amount == null }, find("balance", "solde"),
+        h.indices.filter { "description" in h[it] || h[it] in setOf("name", "payee", "memo", "details", "merchant", "détails", "bénéficiaire", "commerçant") },
         find("status"), h.indices.firstOrNull { "type" in h[it] },
     )
 }

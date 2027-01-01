@@ -5,6 +5,8 @@ import io.github.jd2005l.budgetcopilot.bank.Alert
 import io.github.jd2005l.budgetcopilot.bank.Goal
 import io.github.jd2005l.budgetcopilot.bank.MoneyData
 import io.github.jd2005l.budgetcopilot.bank.Plan
+import io.github.jd2005l.budgetcopilot.bank.PlannedBill
+import io.github.jd2005l.budgetcopilot.money.plannedKey
 import io.github.jd2005l.budgetcopilot.bank.Put
 import io.github.jd2005l.budgetcopilot.bank.STAYS
 import io.github.jd2005l.budgetcopilot.bank.Said
@@ -75,6 +77,9 @@ object Demo {
                 Goal("goal-2", "Sam's birthday", 80_00, payday.plusWeeks(7).toEpochDay(), each = 15_00, kept = 30_00, counted = day, sort = Sort.DAY, into = STAYS, chosen = 0).takeIf { more },
                 Goal("goal-3", "TFSA", 5_000_00, each = 25_00, kept = 125_00, moved = 1_140_00, counted = day, sort = Sort.TFSA,
                     tfsa = Tfsa(6_000_00, today.year, listOf(Put(today.withDayOfYear(1).toEpochDay(), 400_00, within = true)), day - 20, 38_00, since = day - 20, first = day - 90)).takeIf { more }),
+            // Once a year, and no transaction could tell.
+            planned = if (more) listOf(PlannedBill("bill-1", "Car insurance", 960_00, payday.plusWeeks(20).toEpochDay(), Rhythm.YEARLY)) else emptyList(),
+            asides = if (more) mapOf(plannedKey("bill-1") to payday.minusWeeks(9).toEpochDay()) else emptyMap(),
             // A purchase the bank told about, which no download has shown yet.
             alerts = if (more) listOf(Alert(today.atTime(0, 5).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), "Purchase alert", "A purchase of $18.40 was made at Maple Market on your card.")) else emptyList(),
         ).tfsaCounted(today)

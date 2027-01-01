@@ -50,6 +50,11 @@ class App : Application() {
     val report by lazy { Reviews(chatGpt, prefs::privacyReport) }
     val second by lazy { SecondLook(chatGpt, prefs) { money } }
 
+    /** Before the first screen is drawn. Made by a reminder at that same moment instead, the screen could not read them, and the app would stop. */
+    fun ready() {
+        listOf(money, chatGpt, chat, reviews, report, second, backups)
+    }
+
     override fun onCreate() {
         super.onCreate()
         instance = this

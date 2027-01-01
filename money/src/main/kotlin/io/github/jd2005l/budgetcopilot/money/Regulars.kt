@@ -7,11 +7,23 @@ import kotlin.math.ceil
 import kotlin.math.roundToLong
 
 /** How often something comes back. */
-enum class Rhythm(val label: String, internal val days: Int, internal val slack: Int, val perYear: Int) {
+enum class Rhythm(val label: String, val days: Int, internal val slack: Int, val perYear: Int, /** For the ones that go by the month. */ internal val months: Long = 0) {
     WEEKLY("Every week", 7, 2, 52),
     TWO_WEEKS("Every two weeks", 14, 2, 26),
     TWICE_A_MONTH("Twice a month", 15, 4, 24),
-    MONTHLY("Every month", 30, 6, 12),
+    MONTHLY("Every month", 30, 6, 12, 1),
+    TWO_MONTHS("Every two months", 61, 8, 6, 2),
+    THREE_MONTHS("Every three months", 91, 10, 4, 3),
+    SIX_MONTHS("Every six months", 182, 15, 2, 6),
+    YEARLY("Once a year", 365, 20, 1, 12);
+
+    /** Too far apart for one payday to cover: money for it is set aside bit by bit. */
+    val seldom get() = days > 45
+
+    companion object {
+        /** What pay can be. Something that comes less often is a nice surprise, not pay to count on. */
+        val OF_PAY = entries.filter { !it.seldom }
+    }
 }
 
 /** An account the way the sums need it. */
@@ -43,17 +55,22 @@ data class Regular(
     val fresh: Boolean = false,
     /** The ones up to this day that never came won't come any more: someone said so. */
     val skipped: LocalDate? = null,
+    /** Typed in by someone: the amount, and the first day it isn't paid for yet. */
+    val typed: Cents? = null,
+    val due: LocalDate? = null,
+    /** It comes one time only. */
+    val once: Boolean = false,
 ) {
     /** The first pay of a new job is often for a few days only, which says nothing about the next one. */
     private val typical = seen.map { it.amount.size() }.let { a -> if (fresh && a.size > 1 && a[0].value * 10 < a.drop(1).minOf { it.value } * 6) a.drop(1) else a }
 
-    val estimate: Cents = guess(typical, income)
+    val estimate: Cents = typed ?: guess(typical, income)
 
     /** False for a bill that has been the same every time. */
-    val varies: Boolean = typical.takeLast(LOOK_BACK).distinct().size > 1
+    val varies: Boolean = typed == null && typical.takeLast(LOOK_BACK).distinct().size > 1
 
     /** What was expected of the last one before it came. Null when there was nothing to go on. */
-    val lastGuess: Cents? = if (typical.size < 2) null else guess(typical.dropLast(1), income)
+    val lastGuess: Cents? = if (typed != null || typical.size < 2) null else guess(typical.dropLast(1), income)
 }
 
 /** One that hasn't come in yet. */
@@ -166,21 +183,35 @@ internal fun rhythmOf(seen: List<Entry>, income: Boolean): Rhythm? {
         typical <= 9 -> Rhythm.WEEKLY
         // Every two weeks keeps to a weekday; twice a month doesn't.
         typical <= 19 -> if (gaps.all { it % 7 == 0 } || seen.map { it.date.dayOfWeek }.groupingBy { it }.eachCount().values.max() > seen.size * 0.7) Rhythm.TWO_WEEKS else Rhythm.TWICE_A_MONTH
-        else -> Rhythm.MONTHLY
+        typical <= 45 -> Rhythm.MONTHLY
+        typical <= 75 -> Rhythm.TWO_MONTHS
+        typical <= 136 -> Rhythm.THREE_MONTHS
+        typical <= 270 -> Rhythm.SIX_MONTHS
+        else -> Rhythm.YEARLY
     }
     if (!keeps(rhythm)) return null
-    if (income) return rhythm
+    if (income) return rhythm.takeIf { !it.seldom }
+    // Two visits to the same shop, months apart, say nothing. Two payments to an insurer do.
+    if (rhythm.seldom && seen.size == 2 && seen.none { BY_BILL in it.name }) return null
     val most = when {
         seen.size == 2 -> 0.15
-        rhythm == Rhythm.MONTHLY -> 0.8
+        rhythm.days >= 30 -> 0.8
         else -> 0.3
     }
     // Two of a kind a week apart is a habit, not a bill.
-    return rhythm.takeIf { spread <= most && (seen.size > 2 || rhythm == Rhythm.MONTHLY) }
+    return rhythm.takeIf { spread <= most && (seen.size > 2 || rhythm.days >= 30) }
 }
+
+private val BY_BILL = Regex("insur|assur|hydro|energy|electric|utilit|water|\\btax|taxes|pre-?auth|\\bpad\\b|bill pay|mutual|membership|licen[cs]e|regist|condo|strata", RegexOption.IGNORE_CASE)
 
 /** Every day it could come after the last time, without end. */
 fun Regular.days(): Sequence<LocalDate> {
+    if (due != null) return when {
+        once -> sequenceOf(due)
+        rhythm.months > 0 -> generateSequence(0L) { it + 1 }.map { due.plusMonths(it * rhythm.months) }
+        rhythm == Rhythm.TWICE_A_MONTH -> generateSequence(0L) { it + 1 }.flatMap { sequenceOf(due.plusMonths(it), due.plusMonths(it).plusDays(15)) }
+        else -> generateSequence(0L) { it + 1 }.map { due.plusDays(it * rhythm.days) }
+    }
     val last = seen.last().date
     return when (rhythm) {
         Rhythm.WEEKLY, Rhythm.TWO_WEEKS -> {
@@ -193,13 +224,13 @@ fun Regular.days(): Sequence<LocalDate> {
             val before = seen.dropLast(1).lastOrNull()?.date?.takeIf { DAYS.between(it, last) in 9..21 } ?: last.minusDays(15)
             generateSequence(1L) { it + 1 }.flatMap { sequenceOf(before.plusMonths(it), last.plusMonths(it)) }.filter { it > last }
         }
-        Rhythm.MONTHLY -> {
+        else -> {
             // One that came a few days early or late goes back to its usual day.
             val usual = seen.takeLast(3).map { it.date.dayOfMonth }.sorted().let { it[it.size / 2] }
             fun on(month: LocalDate) = month.withDayOfMonth(minOf(usual, month.lengthOfMonth()))
-            val aim = last.plusMonths(1)
+            val aim = last.plusMonths(rhythm.months)
             val first = listOf(aim.minusMonths(1), aim, aim.plusMonths(1)).map { on(it.withDayOfMonth(1)) }.filter { it > last }.minBy { abs(DAYS.between(it, aim)) }
-            generateSequence(0L) { it + 1 }.map { on(first.withDayOfMonth(1).plusMonths(it)) }
+            generateSequence(0L) { it + 1 }.map { on(first.withDayOfMonth(1).plusMonths(it * rhythm.months)) }
         }
     }
 }
@@ -216,7 +247,7 @@ fun Regular.expected(until: LocalDate): List<Expected> {
 /** The day of a bill that should have been here by now, and that nobody has said anything about. */
 fun Regular.overdue(): LocalDate? = if (income) null else days().takeWhile { it.plusDays(GRACE) <= knownTo }.lastOrNull { skipped == null || it > skipped }
 
-fun Regular.next(): LocalDate = days().first { it.plusDays(GRACE) > knownTo }
+fun Regular.next(): LocalDate = days().firstOrNull { it.plusDays(GRACE) > knownTo } ?: due!!
 
 /** Whole dollars, for a sentence that starts with "about". */
 fun Cents.nearestDollars(): String = Cents((value / 100.0).roundToLong() * 100).asDollars()

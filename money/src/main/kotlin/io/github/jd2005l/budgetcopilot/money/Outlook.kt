@@ -50,7 +50,8 @@ class Outlook(
 class Pull(val usual: Cents, val low: Cents, /** Still to go, from today. */ val days: Long, /** Behind, and since the last download: taken as kept to. */ val done: Long)
 
 const val LASTS = 30L
-private const val AHEAD = 45L
+/** How far ahead every bill is looked at by itself. */
+const val AHEAD = 45L
 
 /** The day it is counted on. */
 internal fun Expected.moment(knownTo: LocalDate): LocalDate = when {

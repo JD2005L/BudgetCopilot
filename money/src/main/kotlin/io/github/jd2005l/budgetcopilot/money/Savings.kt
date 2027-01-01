@@ -12,6 +12,8 @@ class Saving(
     val left: Cents,
     /** False for what goes to a card. */
     val goal: Boolean = true,
+    /** For a bill that comes seldom. */
+    val bill: Boolean = false,
 )
 
 /** The pay that goals grow with: the one that brings in the most. Null while no regular pay is known. */

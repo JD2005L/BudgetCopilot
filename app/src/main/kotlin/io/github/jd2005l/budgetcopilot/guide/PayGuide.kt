@@ -102,7 +102,7 @@ fun payGuide(money: Money, of: String? = null): Guide? {
                 Block.IN,
                 { "How often does it come?" },
                 { if (p.rhythm == null) "It hasn't come often enough to tell. Your best guess is fine." else "This is what it looks like so far." },
-                { Pick(Rhythm.entries, rhythm, { it.label }) { rhythm = it } },
+                { Pick(Rhythm.OF_PAY, rhythm, { it.label }) { rhythm = it } },
                 { "Next" },
                 act = {
                     money.change { d -> d.say(p.key) { it.copy(rhythm = rhythm) } }

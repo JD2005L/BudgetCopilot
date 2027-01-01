@@ -10,8 +10,9 @@ class Week(val to: LocalDate, val spent: Cents, /** The seven days before it. Nu
 fun spending(pots: List<Pot>, regulars: List<Regular>, not: Set<String> = emptySet()): List<Entry> {
     val bills = regulars.map { it.key }.toSet() + not
     val moved = moves(pots, all = true)
+    val paid = regulars.filter { it.due != null }.flatMap { it.seen }.toSet()
     return candidates(pots).flatMap { it.second.entries }.filter { (key, _) -> key[0] == '-' && key !in bills }.flatMap { it.value }
-        .filter { it !in moved && !saysTfsa(it.name) && !saysResp(it.name) && !(TO_A_CARD in it.name && WITH_A_CARD !in it.name) }
+        .filter { e -> e !in paid }.filter { it !in moved && !saysTfsa(it.name) && !saysResp(it.name) && !(TO_A_CARD in it.name && WITH_A_CARD !in it.name) }
 }
 
 /** What was spent after [after], through [to]. */
@@ -51,6 +52,7 @@ private val SMALL = Cents.dollars(75)
 
 /** Small bills that are the same each time: the kind that is easy to forget about. */
 fun subscriptions(regulars: List<Regular>): List<Regular> = regulars.filter { r ->
+    if (r.once) return@filter false
     val last = r.seen.takeLast(3).map { Math.abs(it.amount.value) }
     // A price that went up a little is still the same subscription.
     !r.income && last.max() <= SMALL.value && (last.max() - last.min()) * 5 <= last.max()
@@ -58,7 +60,7 @@ fun subscriptions(regulars: List<Regular>): List<Regular> = regulars.filter { r 
 
 /** What it comes to in a year at its latest price. */
 fun Regular.aYear() = Cents(
-    Math.abs(seen.last().amount.value) * rhythm.perYear,
+    (typed?.value ?: Math.abs(seen.last().amount.value)) * rhythm.perYear,
 )
 
 /** When a card has to be paid next, and whether something has been paid toward it. */

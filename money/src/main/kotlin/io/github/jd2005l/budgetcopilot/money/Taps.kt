@@ -26,10 +26,10 @@ fun wentOut(text: String): Boolean {
 }
 
 private fun words(s: String) = Regex("[\\p{L}]{3,}").findAll(s.lowercase()).map { it.value }.toSet() - setOf("the", "and", "inc", "ltd", "payment", "purchase", "bill", "preauth", "pmt", "visa", "debit", "interac")
-private fun alike(a: String?, b: String) = a != null && words(a).any { it in words(b) }
+internal fun alike(a: String?, b: String) = a != null && words(a).any { it in words(b) }
 
 /** A tip or another currency makes the final amount differ from the one in the alert. */
-private fun near(said: Long, real: Long) = real * 10 >= said * 7 && real * 10 <= said * 15
+internal fun near(said: Long, real: Long) = real * 10 >= said * 7 && real * 10 <= said * 15
 
 /** By now a download would have shown it. */
 private const val SHOWN_BY = 4L

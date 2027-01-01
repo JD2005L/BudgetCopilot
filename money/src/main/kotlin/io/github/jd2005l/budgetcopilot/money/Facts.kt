@@ -51,7 +51,7 @@ fun facts(accounts: List<AccountFacts>, today: LocalDate): String = buildString 
 }
 
 /** The daily amount and the estimates under it, the way the screens show them. */
-fun numberFacts(o: Outlook, regulars: List<Regular>, floor: Floor? = null, usual: Cents? = null, week: Week? = null): String = buildString {
+fun numberFacts(o: Outlook, regulars: List<Regular>, floor: Floor? = null, usual: Cents? = null, week: Week? = null, ahead: Cents = Cents.ZERO): String = buildString {
     appendLine("Safe to spend: ${o.perDay.asExact()} a day" + (o.payday?.let { " until pay expected ${it.day}" } ?: " for a month") + ", ${o.total.asExact()} in total. Worked out by the app from chequing, less what counts on cards, bills to come and a safety floor.")
     if (floor != null && floor.now > Cents.ZERO) appendLine("The safety floor is ${floor.now.asExact()} now: money in chequing that is treated as zero." + if (floor.step > Cents.ZERO) " About ${floor.step.asExact()} is added each payday until it is ${floor.most.asExact()}." else "")
     if (o.taps.isNotEmpty()) appendLine("Bank alerts since the last download, not confirmed yet and already off that: ${o.taps.map { it.amount }.total().asExact()}, of which ${o.spentToday.asExact()} today.")
@@ -59,9 +59,10 @@ fun numberFacts(o: Outlook, regulars: List<Regular>, floor: Floor? = null, usual
     if (week != null) appendLine("Spent besides bills in the seven days to ${week.to}: ${week.spent.asExact()}" + (week.before?.let { ", and ${it.asExact()} in the seven before." } ?: "."))
     if (o.isShort) appendLine("Short by about ${o.short.asExact()} by ${o.shortBy}.")
     if (o.saved > Cents.ZERO) appendLine("${o.saved.asExact()} in chequing is set aside for goals and already left out of that.")
+    if (ahead > Cents.ZERO) appendLine("${ahead.asExact()} in chequing is set aside for bills more than a few weeks away and already left out of that.")
     if (o.heldFor != null) appendLine("${o.held.asExact()} is held back for ${withoutNumbers(o.heldFor.regular.name)} on ${o.heldFor.day}.")
     if (regulars.isNotEmpty()) appendLine("Regular pay and bills, with an estimate of the next one. The real amount replaces the estimate when it comes in:")
     regulars.forEach { r ->
-        appendLine("${if (r.income) "Pay" else "Bill"}: ${withoutNumbers(r.name)}, ${r.rhythm.label.lowercase()}, about ${r.estimate.asExact()}, next ${r.next()}")
+        appendLine("${if (r.income) "Pay" else "Bill"}: ${withoutNumbers(r.name)}, ${if (r.once) "one time only" else r.rhythm.label.lowercase()}, about ${r.estimate.asExact()}, next ${r.next()}")
     }
 }

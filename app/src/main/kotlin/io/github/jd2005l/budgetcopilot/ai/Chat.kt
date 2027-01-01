@@ -14,6 +14,7 @@ import io.github.jd2005l.budgetcopilot.bank.MoneyData
 import io.github.jd2005l.budgetcopilot.bank.counted
 import io.github.jd2005l.budgetcopilot.bank.figures
 import io.github.jd2005l.budgetcopilot.bank.floor
+import io.github.jd2005l.budgetcopilot.bank.forBills
 import io.github.jd2005l.budgetcopilot.bank.open
 import io.github.jd2005l.budgetcopilot.money.AccountFacts
 import io.github.jd2005l.budgetcopilot.bank.behind
@@ -61,7 +62,7 @@ val HOW_TO_ANSWER = """
 
 fun moneyFacts(data: MoneyData, today: LocalDate): String {
     val f = data.figures(today)
-    val number = f.outlook?.takeIf { data.plan.ready }?.let { numberFacts(it, data.counted(f.found), data.floor(), data.usual(f.found), lastWeek(data.pots(), data.counted(f.found), data.notSpending())) }
+    val number = f.outlook?.takeIf { data.plan.ready }?.let { numberFacts(it, data.counted(f.found), data.floor(), data.usual(f.found), lastWeek(data.pots(), data.counted(f.found), data.notSpending()), Cents(data.forBills(data.counted(f.found), today).sumOf { it.second.held.value })) }
     return listOfNotNull(accountFacts(data, today), number, planFacts(data, f.outlook), goalFacts(data, today)).joinToString("\n")
 }
 

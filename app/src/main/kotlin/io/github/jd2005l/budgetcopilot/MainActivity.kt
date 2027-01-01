@@ -1,8 +1,13 @@
 package io.github.jd2005l.budgetcopilot
 
+import io.github.jd2005l.budgetcopilot.ui.BillForm
+import io.github.jd2005l.budgetcopilot.ui.PlannedScreen
+import io.github.jd2005l.budgetcopilot.ui.QuietButton
 import io.github.jd2005l.budgetcopilot.ui.StuckActions
 import io.github.jd2005l.budgetcopilot.ui.StuckScreen
+import io.github.jd2005l.budgetcopilot.money.Rhythm
 import io.github.jd2005l.budgetcopilot.money.overdue
+import io.github.jd2005l.budgetcopilot.bank.PlannedBill
 import io.github.jd2005l.budgetcopilot.bank.lateBills
 import android.Manifest
 import android.app.UiModeManager
@@ -78,6 +83,7 @@ import io.github.jd2005l.budgetcopilot.bank.Tfsa
 import io.github.jd2005l.budgetcopilot.bank.CardDue
 import io.github.jd2005l.budgetcopilot.bank.behind
 import io.github.jd2005l.budgetcopilot.bank.cardsDue
+import io.github.jd2005l.budgetcopilot.bank.maybeBill
 import io.github.jd2005l.budgetcopilot.bank.usual
 import io.github.jd2005l.budgetcopilot.bank.fund
 import io.github.jd2005l.budgetcopilot.bank.Resp
@@ -96,6 +102,7 @@ import io.github.jd2005l.budgetcopilot.bank.figures
 import io.github.jd2005l.budgetcopilot.bank.unknown
 import io.github.jd2005l.budgetcopilot.guide.ALERTS
 import io.github.jd2005l.budgetcopilot.guide.BANK
+import io.github.jd2005l.budgetcopilot.guide.BIG_BILLS
 import io.github.jd2005l.budgetcopilot.guide.CHATGPT
 import io.github.jd2005l.budgetcopilot.guide.GOAL
 import io.github.jd2005l.budgetcopilot.guide.Guide
@@ -104,6 +111,7 @@ import io.github.jd2005l.budgetcopilot.guide.LINK
 import io.github.jd2005l.budgetcopilot.guide.KEEP
 import io.github.jd2005l.budgetcopilot.guide.LATE_PAY
 import io.github.jd2005l.budgetcopilot.guide.WHERE
+import io.github.jd2005l.budgetcopilot.guide.bigBillsGuide
 import io.github.jd2005l.budgetcopilot.guide.keepGuide
 import io.github.jd2005l.budgetcopilot.bank.homeless
 import io.github.jd2005l.budgetcopilot.bank.whereTo
@@ -243,6 +251,7 @@ class MainActivity : ComponentActivity() {
         // First run opens the welcome; after that a guide only opens when it's asked for.
         running = if (savedInstanceState != null) savedInstanceState.getString(RUNNING)
             else if (!app.prefs.welcomed && app.prefs.openGuide == null) WELCOME else null
+        app.ready()
         setContent {
             BudgetTheme(app.prefs.motion) {
                 Box(Modifier.fillMaxSize().background(Look.colors.ground)) {
@@ -323,6 +332,7 @@ class MainActivity : ComponentActivity() {
         GOAL -> goalGuide(shown)
         NEW_PAY -> payGuide(shown, payee)
         FOUND -> foundGuide(shown)
+        BIG_BILLS -> bigBillsGuide(shown)
         KEEP -> keepGuide(shown)
         CATCH_UP -> catchUpGuide(shown)
         CLEAR -> clearGuide(shown, clearing)
@@ -388,7 +398,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), AFFORD("Afford"), GOALS("Goals"), ASK("Ask") }
-    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), TAPS("Bank alerts"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Employer or bill"), FLOOR("Your safety floor"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup"), SECOND("Double-check") }
+    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), TAPS("Bank alerts"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Employer or bill"), TYPE("Is this a bill?"), FLOOR("Your safety floor"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup"), SECOND("Double-check") }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
@@ -399,6 +409,7 @@ class MainActivity : ComponentActivity() {
         var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
         var pages by rememberSaveable { mutableStateOf(listOf<Page>()) }
         var regular by rememberSaveable { mutableStateOf("") }
+        var drafted by remember { mutableStateOf<PlannedBill?>(null) }
         val money = shown
         var card by rememberSaveable { mutableStateOf("") }
         var widget by remember { mutableStateOf(NumberWidget.isThere(this)) }
@@ -562,6 +573,7 @@ class MainActivity : ComponentActivity() {
         val payer = remember(money.data, today) { if (money.data.plan.ready) money.data.payers(today).firstOrNull() else null }
         val unseen = remember(money.data, today) { if (money.data.plan.ready) money.data.unseen(today) else emptyList() }
         val late = remember(money.data, today) { if (money.data.plan.ready) money.data.latePay(today) else null }
+        val maybe = remember(money.data, today) { if (money.data.plan.ready) money.data.maybeBill(today)?.takeIf { !offeredLately(money.data.offered, MAYBE + it.amount.value, today) && !offeredLately(money.data.offered, NOT_A_BILL + it.amount.value, today, 3650) } else null }
         val lateBill = remember(money.data, today) { if (money.data.plan.ready) money.data.lateBills(today).let { l -> l.find { !offeredLately(money.data.offered, LATE_BILL + it.key, today, 7) } } else null }
         val sights = remember(money.data, today) { if (!prefs.demo && app.second.on) money.data.sights(today).size else 0 }
         LaunchedEffect(money.data, today) { app.second.lookIfNew(today) }
@@ -585,7 +597,6 @@ class MainActivity : ComponentActivity() {
                 if (left?.first?.id == NEW_PAY) running = NEW_PAY else start(NEW_PAY)
             }
             figures.outlook?.let(money.data::behind) != null -> HomeAction("About ${Cents(money.data.slip!!.over).nearestDollars()} over your number", "Pick how to make it up. Every bill is still covered.", "See how", first = true) { start(CATCH_UP) }
-            left != null && left.first.id != BANK && left.first.id != NEW_PAY && left.first.id != FOUND && (left.first.id != NUMBER || figures.outlook != null) && (left.first.id != GOAL || money.data.draft != null) -> HomeAction("Pick up where you left off", "You were partway through ${left.first.name}.", "Go on") { running = left.first.id }
             late != null && !offeredLately(money.data.offered, LATE_PAY, today, 7) -> HomeAction("No pay from ${late.name} since ${late.seen.last().date.format(DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH))}", "Is it late, or has it ended?", "Look") {
                 offer(LATE_PAY)
                 openRegular(late.key)
@@ -599,6 +610,16 @@ class MainActivity : ComponentActivity() {
                     if (unseen.size == 1) "${if (pay.isEmpty()) "New bill" else "Pay"} found: ${unseen[0].name}" else if (pay.isEmpty()) "${bills.size} regular bills found" else if (bills.isEmpty()) "${pay.size} kinds of pay found" else "Pay and bills found",
                     "Is it right? Name it, fix it, or say it isn't one.", "Look", first = true,
                 ) { start(FOUND) }
+            }
+            maybe != null -> HomeAction("Is ${Cents(-maybe.amount.value).asDollars()} a month a bill?", "It went out on ${maybe.date.format(DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH))}, and a month before. If it's rent or something like it, your number should keep it aside.", "Look", first = true) {
+                offer(MAYBE + maybe.amount.value)
+                drafted = PlannedBill("", "", -maybe.amount.value, maybe.date.plusMonths(1).toEpochDay(), Rhythm.MONTHLY)
+                pages = pages + Page.TYPE
+            }
+            left != null && left.first.id != BANK && left.first.id != NEW_PAY && left.first.id != FOUND && (left.first.id != NUMBER || figures.outlook != null) && (left.first.id != GOAL || money.data.draft != null) -> HomeAction("Pick up where you left off", "You were partway through ${left.first.name}.", "Go on") { running = left.first.id }
+            !prefs.demo && money.data.plan.ready && money.data.hasEntries && !offeredLately(money.data.offered, BIG_BILLS, today, 3650) -> HomeAction("Are your big bills here?", "Rent, insurance, anything once a year. A minute now keeps your number honest.", "Check") {
+                offer(BIG_BILLS)
+                start(BIG_BILLS)
             }
             again != null -> HomeAction(
                 when (again) { Had.CHATGPT -> "Sign in to ChatGPT again"; Had.ALERTS -> "Let the app read bank alerts again"; Had.NUDGES -> "Turn your reminders back on"; Had.WIDGET -> "Put your number back on the home screen" },
@@ -768,12 +789,17 @@ class MainActivity : ComponentActivity() {
                         )
                         Page.SECOND -> SecondScreen(app.second, app.money, app.chatGpt.signedIn, today) { start(CHATGPT) }
                         Page.ACCOUNTS -> AccountsScreen(app.money, { start(BANK) }) { linking = it; start(LINK) }
-                        Page.REGULAR -> RegularScreen(money, regular, figures, today) { pages = pages.dropLast(1) }
+                        Page.REGULAR -> if (regular.startsWith("=")) PlannedScreen(money, regular, figures, today) { pages = pages.dropLast(1) } else RegularScreen(money, regular, figures, today) { pages = pages.dropLast(1) }
                         Page.MISSING -> AddRegularScreen(money, today) { key ->
                             pages = pages.dropLast(1)
                             payee = key
                             // New pay may take the place of other pay, so that gets asked first.
                             if (money.data.plan.ready && money.data.payers(today).any { it.key == key }) start(NEW_PAY) else openRegular(key)
+                        }
+                        Page.TYPE -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Text("If it is, say what it's for, and save it. Your number keeps it aside from then on.", style = Type.body)
+                            BillForm(money, today, drafted) { pages = pages.dropLast(1) }
+                            QuietButton("It isn't a bill", { drafted?.let { offer(NOT_A_BILL + -it.cents) }; pages = pages.dropLast(1) })
                         }
                         Page.COLOURS -> ColoursScreen(Colours.of(prefs.colours), Shade.of(prefs.shade), ::pick, ::shade)
                         Page.TAPS -> AlertsScreen(money.data, today) { a, yes -> money.change { d -> d.copy(alerts = d.alerts.map { if (it.at == a.at && it.text == a.text) it.copy(counts = yes) else it }) } }
@@ -849,5 +875,7 @@ class MainActivity : ComponentActivity() {
         const val SECOND_LOOK = "second"
         const val RUNNING = "running"
         const val LATE_BILL = "late "
+        const val MAYBE = "maybe "
+        const val NOT_A_BILL = "not a bill "
     }
 }

@@ -1,5 +1,6 @@
 package io.github.jd2005l.budgetcopilot.bank
 
+import io.github.jd2005l.budgetcopilot.money.next
 import io.github.jd2005l.budgetcopilot.money.Ahead
 import io.github.jd2005l.budgetcopilot.money.CardBill
 import io.github.jd2005l.budgetcopilot.money.Cents
@@ -114,5 +115,8 @@ private fun MoneyData.aheadOf(f: Figures, today: LocalDate): Ahead? {
         val on = due?.let { if (it.paid == null) it.on else a.dueDay!!.let { d -> it.on.withDayOfMonth(1).plusMonths(1).let { m -> m.withDayOfMonth(minOf(d, m.lengthOfMonth())) } } }
         CardBill(a.called, Cents(maxOf(0, Math.abs(a.balance!!) - (a.carried ?: 0))), on)
     }
-    return ahead(pots(), counted, savings(today), cards, everyday(counted, most), floor(), today, today.withDayOfMonth(1).plusMonths(3).plusDays(6), f.outlook.taps)
+    val until = today.withDayOfMonth(1).plusMonths(3).plusDays(6)
+    // One that falls within these days is on its own day. For later ones, what is put aside isn't there to spend.
+    val later = forBills(counted, today).filter { it.first.next() > until }.map { it.second }
+    return ahead(pots(), counted, savings(today) + later, cards, everyday(counted, most), floor(), today, until, f.outlook.taps)
 }

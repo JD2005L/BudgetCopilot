@@ -82,9 +82,11 @@ fun ahead(pots: List<Pot>, regulars: List<Regular>, savings: List<Saving>, cards
         val pays = if (known) due.count { it.regular.key == main?.key } else if (day in months) 1 else 0
         repeat(pays) {
             times++
-            val put = savings.mapIndexed { i, s -> minOf(s.each.value, togo[i]).also { togo[i] -= it } to s.goal }
-            put.filter { it.second }.sumOf { it.first }.let { if (it > 0) here += Happening("Goals", Cents(-it), What.GOAL) }
-            put.filter { !it.second }.sumOf { it.first }.let { if (it > 0) here += Happening("Clearing a card", Cents(-it), What.GOAL) }
+            val put = savings.mapIndexed { i, s -> minOf(s.each.value, togo[i]).also { togo[i] -= it } to s }
+            fun add(name: String, which: (Saving) -> Boolean) = put.filter { which(it.second) }.sumOf { it.first }.let { if (it > 0) here += Happening(name, Cents(-it), What.GOAL) }
+            add("Goals") { it.goal }
+            add("Bills further ahead") { it.bill }
+            add("Clearing a card") { !it.goal && !it.bill }
         }
         left = left + here.map { it.amount }.total() - if (day == today) maxOf(everyday, now) else everyday
         AheadDay(day, left, floor.after(times), here)

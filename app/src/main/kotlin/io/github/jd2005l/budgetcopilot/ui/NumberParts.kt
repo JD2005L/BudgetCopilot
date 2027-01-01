@@ -1,5 +1,7 @@
 package io.github.jd2005l.budgetcopilot.ui
 
+import io.github.jd2005l.budgetcopilot.money.mainPay
+import io.github.jd2005l.budgetcopilot.bank.forBills
 import io.github.jd2005l.budgetcopilot.money.days
 import io.github.jd2005l.budgetcopilot.money.overdue
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -78,6 +80,7 @@ import java.util.Locale
 
 private val long = DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.ENGLISH)
 private val brief = DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH)
+internal val withYear = DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.ENGLISH)
 
 /** "tomorrow", "Friday", or "Friday, March 8" once a weekday alone could mean two days. */
 fun LocalDate.near(today: LocalDate): String = when (ChronoUnit.DAYS.between(today, this)) {
@@ -212,10 +215,20 @@ fun RealBills(data: MoneyData, f: Figures, today: LocalDate, onRegular: (String)
     val o = f.outlook
     val before = o?.payday?.day
     if (bills.isEmpty()) Text("No regular bills found yet. They show up once the same one has come a few times.", style = Type.body, color = Look.colors.quiet)
-    val coming = o?.bills?.distinctBy { it.regular.key } ?: bills.map { Expected(it, it.next()) }
+    val near = o?.bills?.distinctBy { it.regular.key }
+    val far = if (near == null) emptyList() else bills.filter { b -> near.none { it.regular.key == b.key } }.map { Expected(it, it.next()) }.sortedBy { it.day }
+    val coming = near ?: bills.map { Expected(it, it.next()) }
     val (soon, later) = coming.partition { before == null || it.day < before }
     if (soon.isNotEmpty()) Part(if (before == null) "Coming up" else "Before payday") { soon.forEach { RegularRow(it, o, today, onRegular) } }
     if (later.isNotEmpty()) Part("After payday") { later.forEach { RegularRow(it, o, today, onRegular) } }
+    if (far.isNotEmpty()) Part("Further ahead") {
+        val put = data.forBills(data.counted(f.found), today).associate { it.first.key to it.second }
+        val pays = mainPay(f.found.filterNot(off)) != null
+        far.forEach { e ->
+            val s = put[e.regular.key]
+            OpenRow(e.regular.name, "${e.regular.about()} on ${e.day.format(if (e.day.year == today.year) brief else withYear)}." + (s?.let { (if (it.held.value > 0) " ${it.held.asDollars()} is set aside, and ${minOf(it.each, it.left).asDollars()} more" else " ${minOf(it.each, it.left).asDollars()} is set aside") + " each ${if (pays) "payday" else "month"}." } ?: "")) { onRegular(e.regular.key) }
+        }
+    }
     CardRows(data, today, onCard)
     if (renews.isNotEmpty()) Group {
         val cancel = renews.count { data.plan.said[it.key]?.unused == true }
@@ -226,7 +239,7 @@ fun RealBills(data: MoneyData, f: Figures, today: LocalDate, onRegular: (String)
     // Once it is long ago, it isn't found any more, and it can still come back.
     val gone = data.plan.said.filter { (k, s) -> s.ended != null && s.name != null && not.none { it.key == k } }
     if (not.isNotEmpty() || gone.isNotEmpty()) Part("Not counted") { gone.forEach { (k, s) -> OpenRow(s.name!!, "Ended on ${LocalDate.ofEpochDay(s.ended!!).format(brief)}. Tap if it's back.") { onRegular(k) } }; not.forEach { r -> OpenRow(r.name, if (data.plan.said[r.key]?.ended != null) "Ended. Tap if it's back." else "Tap to count it again") { onRegular(r.key) } } }
-    Group { OpenRow("Add an employer or a bill", "Type its name, then tap one of its transactions", onMissing) }
+    Group { OpenRow("Add an employer or a bill", "From your transactions, or typed in", onMissing) }
 }
 
 @Composable
@@ -264,7 +277,7 @@ fun PickRegulars(money: Money, found: List<Regular>, today: LocalDate) {
                 }
                 if (yes) OpenRow(r.rhythm.label, if (changing == r.key) null else "Tap if that isn't right") { changing = if (changing == r.key) null else r.key }
                 if (yes && changing == r.key) Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    Pick(Rhythm.entries, r.rhythm, { it.label }) { c ->
+                    Pick(if (r.income) Rhythm.OF_PAY else Rhythm.entries, r.rhythm, { it.label }) { c ->
                         money.change { it.say(r.key) { s -> s.copy(rhythm = c) } }
                         changing = null
                     }
@@ -386,7 +399,7 @@ fun RegularScreen(money: Money, key: String, f: Figures, today: LocalDate, onDon
             }
         }
         if (ended == null) Text("How often it comes", style = Type.name)
-        if (ended == null) Pick<Rhythm?>(Rhythm.entries + null, if (said?.off == true) null else r?.rhythm ?: said?.rhythm, { it?.label ?: if (income) "It isn't regular pay" else "It isn't a regular bill" }) { c ->
+        if (ended == null) Pick<Rhythm?>((if (income) Rhythm.OF_PAY else Rhythm.entries) + null, if (said?.off == true) null else r?.rhythm ?: said?.rhythm, { it?.label ?: if (income) "It isn't regular pay" else "It isn't a regular bill" }) { c ->
             change { s -> if (c == null) s.copy(off = true) else s.copy(off = false, rhythm = c) }
         }
         if (saved.isNotEmpty()) {
@@ -440,7 +453,8 @@ private fun WhoPaid(income: Boolean, later: Boolean, onSave: (String, Boolean) -
 /** The other way around: type the name of an employer or a bill, then tap one of its transactions. Its payee does the rest. */
 @Composable
 fun AddRegularScreen(money: Money, today: LocalDate, onPick: (String) -> Unit) {
-    var income by remember { mutableStateOf(true) }
+    var how by remember { mutableStateOf(0) }
+    val income = how == 0
     var name by remember { mutableStateOf("") }
     var find by remember { mutableStateOf("") }
     val lines = remember(money.data, income) {
@@ -449,7 +463,11 @@ fun AddRegularScreen(money: Money, today: LocalDate, onPick: (String) -> Unit) {
     }
     val shown = lines.filter { find.isBlank() || find.trim() in it.name || it.name.contains(find.trim(), ignoreCase = true) || find.trim().removePrefix("$") in Cents(Math.abs(it.cents)).asExact().replace(",", "") }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Pick(listOf(true, false), income, { if (it) "An employer, or other pay" else "A bill" }) { income = it }
+        Pick(listOf(0, 1, 2), how, { listOf("An employer, or other pay", "A bill from my transactions", "A bill or cost I'll type in")[it] }, { if (it == 2) "Rent, insurance, a car repair: anything still to come" else null }) { how = it }
+        if (how == 2) {
+            BillForm(money, today, null) { onPick(it) }
+            return@Column
+        }
         Text("What do you call it?", style = Type.name)
         WordField("Name", name, if (income) "Employer's name" else "Name of the bill") { name = it }
         Text(if (income) "Tap one time they paid you" else "Tap one time you paid it", style = Type.name)

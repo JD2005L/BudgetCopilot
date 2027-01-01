@@ -58,7 +58,7 @@ fun MoneyData.holds(f: Finding, today: LocalDate): Boolean {
     fun after(k: String): Regular? = agreed(f).figures(today).found.find { it.key == k }
     return when (f.what) {
         Sight.BILL -> f.every != null && said?.rhythm == null && said?.out != true && found.find { it.key == key }?.rhythm != f.every &&
-            all(key).map { it.date }.distinct().let { d -> d.size > 1 && d.zipWithNext { a, b -> DAYS.between(a, b) }.sorted().let { g -> abs(g[g.size / 2] - GAP.getValue(f.every)) <= GAP.getValue(f.every) / 4 + 1 } } && after(key) != null
+            all(key).map { it.date }.distinct().let { d -> d.size > 1 && d.zipWithNext { a, b -> DAYS.between(a, b) }.sorted().let { g -> abs(g[g.size / 2] - f.every.days) <= f.every.days / 4 + 1 } } && after(key) != null
         Sight.HABIT -> said?.rhythm == null && said?.name == null && counted(found).any { it.key == key && !it.income }
         Sight.SAME -> f.keys.size == 2 && f.keys[0] != f.keys[1] && f.keys.all { it.startsWith("-") } && plan.said[f.keys[1]]?.out != true && run {
             val (a, b) = f.keys.map(::all)
@@ -69,7 +69,6 @@ fun MoneyData.holds(f: Finding, today: LocalDate): Boolean {
     }
 }
 
-private val GAP = mapOf(Rhythm.WEEKLY to 7L, Rhythm.TWO_WEEKS to 14L, Rhythm.TWICE_A_MONTH to 15L, Rhythm.MONTHLY to 30L)
 
 /** The ones to show. */
 fun MoneyData.sights(today: LocalDate): List<Finding> = second.open.filter { holds(it, today) }

@@ -1,5 +1,13 @@
 package io.github.jd2005l.budgetcopilot.bank
 
+import io.github.jd2005l.budgetcopilot.money.candidates
+import io.github.jd2005l.budgetcopilot.money.next
+import java.time.temporal.ChronoUnit
+import io.github.jd2005l.budgetcopilot.money.aside
+import io.github.jd2005l.budgetcopilot.money.together
+import io.github.jd2005l.budgetcopilot.money.regular
+import io.github.jd2005l.budgetcopilot.money.Planned
+import io.github.jd2005l.budgetcopilot.money.AHEAD
 import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -121,6 +129,10 @@ data class Said(val off: Boolean = false, val rhythm: Rhythm? = null, val name: 
     /** Left out of the number. */
     val out get() = off || ended != null
 }
+
+/** A bill or a cost someone typed in. Null for [rhythm] means one time only. */
+@Serializable
+data class PlannedBill(val id: String, val name: String, val cents: Long, val first: Long, val rhythm: Rhythm? = null, val skipped: Long? = null)
 
 /** The choices behind the daily amount. */
 @Serializable
@@ -308,6 +320,10 @@ data class MoneyData(
     val second: Second = Second(),
     /** When something was last suggested, so that it doesn't keep coming back. */
     val offered: Map<String, Long> = emptyMap(),
+    /** Bills and costs someone typed in. */
+    val planned: List<PlannedBill> = emptyList(),
+    /** Since when money is put aside for a bill that comes seldom, by its key. */
+    val asides: Map<String, Long> = emptyMap(),
 ) {
     val isEmpty get() = this == MoneyData()
     val hasEntries get() = accounts.any { it.entries.isNotEmpty() || it.noFile }
@@ -468,11 +484,38 @@ fun MoneyData.figures(today: LocalDate, spend: Cents = Cents.ZERO, on: LocalDate
     val pots = data.pots()
     val found = regulars(pots, plan.said.mapValues { Choice(rhythm = it.value.rhythm, since = it.value.since?.let(LocalDate::ofEpochDay), skipped = it.value.skipped?.let(LocalDate::ofEpochDay), sure = it.value.sure != null || it.value.name != null) })
         .map { r -> r.copy(name = plan.said[r.key]?.name ?: plainName(r.name)) }
+        .let { together(it, data.typedBills(pots)) }
     // The floor grows with each payday, so that is no money to spend either.
     val floor = Saving(Cents.ZERO, Cents(plan.floorStep), Cents(maxOf(0, plan.floorTo - plan.cushion)), goal = false)
     val counted = counted(found)
     val taps = if (alerts) notBills(unconfirmed(today), counted, today) else emptyList()
-    return Figures(found, outlook(pots, counted, Cents(plan.cushion), today, data.savings(today) + floor, spend, on, pull(today), taps, if (alerts) usual(found) ?: Cents.ZERO else Cents.ZERO))
+    return Figures(found, outlook(pots, counted, Cents(plan.cushion), today, data.savings(today) + floor + data.forBills(counted, today).map { it.second }, spend, on, pull(today), taps, if (alerts) usual(found) ?: Cents.ZERO else Cents.ZERO))
+}
+
+internal fun MoneyData.typedBills(pots: List<Pot>): List<Regular> {
+    val used = mutableSetOf<Entry>()
+    return planned.mapNotNull { p -> Planned(p.id, p.name, Cents(p.cents), LocalDate.ofEpochDay(p.first), p.rhythm, p.skipped?.let(LocalDate::ofEpochDay)).regular(pots, used) }
+}
+
+/** Bills too far ahead for the number to see, and what is put aside for each. Once one is near, the number counts it whole. */
+fun MoneyData.forBills(counted: List<Regular>, today: LocalDate): List<Pair<Regular, Saving>> {
+    val pay = mainPay(counted)
+    return counted.filter { !it.income && it.farOff(today) }.map { it to aside(it.estimate, asides[it.key]?.let(LocalDate::ofEpochDay) ?: today, it.next(), pay, today) }
+}
+
+private fun Regular.farOff(today: LocalDate) = (rhythm.seldom || once) && overdue() == null && next() > today.plusDays(AHEAD)
+
+/** Putting aside starts when a bill is first known, and again each time it was paid. */
+private fun MoneyData.withAsides(today: LocalDate): MoneyData {
+    if (!plan.ready) return this
+    val far = counted(figures(today).found).filter { !it.income && (it.rhythm.seldom || it.once) }
+    if (far.isEmpty() && asides.isEmpty()) return this
+    return copy(asides = far.associate { r ->
+        val paid = r.seen.last().date.takeIf { it <= today && it < r.next() }?.toEpochDay()
+        val was = asides[r.key]
+        // One that was found in the past starts now: there is no money put aside for it yet.
+        r.key to if (was == null) today.toEpochDay() else maxOf(was, paid ?: 0)
+    })
 }
 
 /** What goals and cards that are being cleared keep out of the number. */
@@ -500,7 +543,7 @@ fun MoneyData.payers(today: LocalDate): List<Payer> = figures(today).found.let {
 /** Found in the transactions, and nobody has looked at them yet: bills, and pay that was there from the start. New pay has its own questions. */
 fun MoneyData.unseen(today: LocalDate): List<Regular> {
     val new = payers(today).map { it.key }
-    return counted(figures(today).found).filter { r -> r.key !in new && plan.said[r.key].let { s -> s == null || s.sure == null && s.name == null && s.rhythm == null && s.asked == null } }
+    return counted(figures(today).found).filter { r -> r.key !in new && r.key[0] != '=' && plan.said[r.key].let { s -> s == null || s.sure == null && s.name == null && s.rhythm == null && s.asked == null } }
 }
 
 fun MoneyData.seen(keys: List<String>, today: LocalDate): MoneyData = keys.fold(this) { d, k -> d.say(k) { it.copy(sure = today.toEpochDay()) } }
@@ -509,10 +552,25 @@ fun MoneyData.seen(keys: List<String>, today: LocalDate): MoneyData = keys.fold(
 fun MoneyData.before(p: Payer, today: LocalDate): List<Regular> =
     figures(today).found.filter { it.income && it.key != p.key && plan.said[it.key]?.off != true && it.seen.first().date < p.run.first().date }
 
-/** Pay that should have been here by now. */
 /** A bill that should have shown up in a download by now, and still has its money set aside. */
 fun MoneyData.lateBills(today: LocalDate): List<Regular> = counted(figures(today).found).filter { it.overdue() != null }
 
+/** Large, the same each time, about a month apart, and from a payee that also has other lines, such as an e-transfer. It could be rent. Only someone can say. */
+fun MoneyData.maybeBill(today: LocalDate): Entry? {
+    val found = figures(today).found
+    val known = found.flatMap { it.seen }.toSet()
+    val keys = found.map { it.key }.toSet()
+    val pots = pots()
+    val moved = moves(pots, all = true)
+    val not = notSpending()
+    return candidates(pots).flatMap { it.second.entries }.filter { (k, _) -> k[0] == '-' && k !in keys && k !in not && plan.said[k]?.out != true }.flatMap { it.value }
+        .filter { it !in known && it !in moved && it.amount <= Cents.dollars(-250) }.groupBy { it.amount }.values.mapNotNull { same ->
+            val days = same.sortedBy { it.date }
+            days.last().takeIf { l -> days.size > 1 && ChronoUnit.DAYS.between(days[days.size - 2].date, l.date) in 25..36 && l.date > today.minusDays(45) }
+        }.minByOrNull { it.amount }
+}
+
+/** Pay that should have been here by now. */
 fun MoneyData.latePay(today: LocalDate): Regular? = counted(figures(today).found).find { it.income && it.missed() }
 
 /** The key of someone who pays or is paid, by the name someone gave them. */
@@ -577,7 +635,7 @@ private fun follow(all: List<Entry>, have: List<Entry>): List<Entry> {
 fun MoneyData.goalPay(today: LocalDate): Regular? = mainPay(counted(figures(today).found))
 
 /** Everything that happens by itself: paydays add to goals, to clearing cards and to the safety floor, and spending is held against the number. */
-fun MoneyData.settled(today: LocalDate): MoneyData = withGoals(today).withCards(today).withFloor(today).withPace(today)
+fun MoneyData.settled(today: LocalDate): MoneyData = withAsides(today).withGoals(today).withCards(today).withFloor(today).withPace(today)
 
 private fun MoneyData.withGoals(today: LocalDate): MoneyData {
     if (goals.isEmpty()) return this

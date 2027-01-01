@@ -1,0 +1,10 @@
+Bills that come every few months or once a year are part of your number now. The app finds them in your transactions and sets a bit aside each payday, so the money is there in time. Bills shows them under Further ahead, with what is set aside. Your number can go down a little because of it.
+You can type in a bill or a cost that isn't in your transactions yet, such as rent by e-transfer, insurance or a car repair. When the payment shows up in a download, it's counted once.
+The app asks one time if your big bills are all here. Tap what's missing and add it. It takes about a minute.
+If about the same large amount goes out each month by e-transfer, the app asks if it's a bill. It never decides that by itself.
+Questions about your pay and bills now come before a guide you left halfway.
+A bank file where the app can't tell money in from money out is turned down, with the reason, instead of guessed at. Bank files with French headings work too.
+The same purchase in two kinds of download, one day apart, counts once.
+Fixed: the app could close by itself when it was opened in the same moment a reminder ran.
+All of this also goes over what is already in the app.
+No phone permissions or internet addresses were added.

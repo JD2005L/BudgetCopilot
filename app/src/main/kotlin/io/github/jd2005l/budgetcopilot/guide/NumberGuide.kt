@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.unit.dp
 import io.github.jd2005l.budgetcopilot.bank.Account
 import io.github.jd2005l.budgetcopilot.bank.Money
@@ -17,6 +19,7 @@ import io.github.jd2005l.budgetcopilot.money.Kind
 import io.github.jd2005l.budgetcopilot.money.Regular
 import io.github.jd2005l.budgetcopilot.money.asDollars
 import io.github.jd2005l.budgetcopilot.ui.AmountField
+import io.github.jd2005l.budgetcopilot.ui.BigBills
 import io.github.jd2005l.budgetcopilot.ui.FloorPick
 import io.github.jd2005l.budgetcopilot.ui.Icons
 import io.github.jd2005l.budgetcopilot.ui.Look
@@ -41,6 +44,7 @@ fun numberGuide(money: Money): Guide {
         (if (short) emptyList() else listOf(
             payStep(money) { found(true) },
             billStep(money) { found(false) },
+            bigStep(money),
         )) + missing.map { balance(money, it, typed) } +
             (if (short) missing else money.data.accounts).filter { it.kind == Kind.CARD }.map { paidOff(money, it) } +
             listOfNotNull(
@@ -101,6 +105,23 @@ private fun billStep(money: Money, found: () -> List<Regular>) = Step(
     wordsFirst = true,
     help = Help("Money for these is set aside before your number is worked out, so they never come as a surprise.", "Is one missing? Add it later under Bills, with Add an employer or a bill."),
 )
+
+private fun bigStep(money: Money, typing: MutableState<String?> = mutableStateOf(null)) = Step(
+    "big",
+    Block.BILL,
+    { "Are your big bills here?" },
+    { "Some can't be found in your transactions: rent by e-transfer, insurance once a year, or one that hasn't come yet. Add those, and money for them is set aside in time." },
+    { BigBills(money, LocalDate.now(), typing) },
+    { "That's all of them" },
+    act = { if (typing.value == null) Done.Next else Done.Problem("This one isn't saved yet. Press Save first, or Not this one.") },
+    wordsFirst = true,
+    help = Help("A big bill the app doesn't know about makes your number too high.", "Not sure of the amount? A little too much is better than too little. You can change it under Bills."),
+)
+
+const val BIG_BILLS = "big-bills"
+
+/** The same question, for a number that was there before it was asked. */
+fun bigBillsGuide(money: Money) = Guide(BIG_BILLS, "checking your big bills", listOf(bigStep(money)))
 
 const val FOUND = "found"
 
