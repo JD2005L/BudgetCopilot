@@ -161,7 +161,7 @@ private fun Steps(activity: Activity, guide: Guide, kept: String?, onPlace: (Gui
                 step.skip?.let { QuietButton(it, {
                     if (!working) {
                         step.onSkip()
-                        next()
+                        if (step.skipEnds) finish() else next()
                     }
                 }) }
             }

@@ -20,7 +20,12 @@ import androidx.compose.runtime.LaunchedEffect
 import io.github.jd2005l.budgetcopilot.NumberWidget
 import io.github.jd2005l.budgetcopilot.ui.plain
 import io.github.jd2005l.budgetcopilot.ui.SmallButton
+import io.github.jd2005l.budgetcopilot.ai.Found
 import io.github.jd2005l.budgetcopilot.ai.Reviews
+import io.github.jd2005l.budgetcopilot.ai.answers
+import io.github.jd2005l.budgetcopilot.ai.anythingElse
+import io.github.jd2005l.budgetcopilot.ui.AnswerLine
+import io.github.jd2005l.budgetcopilot.ui.verdict
 import io.github.jd2005l.budgetcopilot.ai.ChatGpt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -222,15 +227,29 @@ private fun ReviewPicture(reviews: Reviews, onAgain: () -> Unit) {
     }
 }
 
-/** The report, or how far it is. Also the page in Settings. */
+/** Each question about who sees what, with ChatGPT's answer for this update, or how far it is. */
 @Composable
-internal fun PrivacyReport(reviews: Reviews, on: Color, onAgain: () -> Unit) {
+private fun PrivacyReport(reviews: Reviews, on: Color, onAgain: () -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val problem = reviews.problem
         BlockCard(Paint(Look.colors.card, Look.colors.ink, Look.colors.quiet), Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(plain(problem?.why ?: reviews.text.ifEmpty { "This can take a few minutes. You can leave this page, but keep the app open." }), style = Type.body, color = Look.colors.ink)
-                if (problem != null) SmallButton("Try again", onAgain)
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (problem != null) {
+                    Text(problem.why, style = Type.body, color = Look.colors.ink)
+                    SmallButton("Try again", onAgain)
+                } else if (!reviews.done) Text("This can take a few minutes. You can leave this page, but keep the app open.", style = Type.body, color = Look.colors.ink)
+                else {
+                    val answers = answers(reviews.text)
+                    Text(verdict(answers, update = true), style = Type.name, color = Look.colors.ink)
+                    anythingElse(reviews.text)?.let { Text("It adds: ${it.replace("**", "")}", style = Type.body, color = Look.colors.ink) }
+                    // What needs a look comes first.
+                    answers.entries.sortedBy { (_, a) -> listOf(Found.YES, Found.UNSURE, Found.NO).indexOf(a.found) }.forEach { (q, a) ->
+                        Column {
+                            Text(q.title, style = Type.strong, color = Look.colors.ink)
+                            AnswerLine(a)
+                        }
+                    }
+                }
             }
         }
         reviews.far()?.let { Text(it, style = Type.small, color = on) }

@@ -1,6 +1,9 @@
 package io.github.jd2005l.budgetcopilot
 
+import io.github.jd2005l.budgetcopilot.ai.Line
+import io.github.jd2005l.budgetcopilot.ai.Talk
 import io.github.jd2005l.budgetcopilot.backup.BadBackup
+import io.github.jd2005l.budgetcopilot.backup.Had
 import io.github.jd2005l.budgetcopilot.backup.Backup
 import io.github.jd2005l.budgetcopilot.backup.Code
 import io.github.jd2005l.budgetcopilot.backup.isBackup
@@ -11,6 +14,9 @@ import io.github.jd2005l.budgetcopilot.demo.Demo
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -20,10 +26,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BackupTest {
-    private val what = Backup(made = 5, money = Demo.data(LocalDate.of(2026, 3, 2)), switches = mapOf("motion" to false), choices = mapOf("colours" to "LAGOON"))
+    private val what = Backup(made = 5, money = Demo.data(LocalDate.of(2026, 3, 2)), switches = mapOf("motion" to false), choices = mapOf("colours" to "LAGOON"), talk = Talk(listOf(Line(true, "Can I go out?"), Line(false, "Yes."))), had = setOf(Had.CHATGPT, Had.ALERTS))
     private val code = Code.make()
 
     @Test fun everythingComesBack() = assertEquals(what, open(seal(what, code), code))
+
+    @Test fun aFileFromBeforeStillOpens() {
+        // Exactly what 0.10.0 to 0.19.0 wrote: no chat and nothing about what was on.
+        val old = Json.parseToJsonElement(Json.encodeToString(Backup.serializer(), what)).jsonObject.filterKeys { it != "talk" && it != "had" }
+        val read = Json.decodeFromString(Backup.serializer(), Json.encodeToString(JsonObject.serializer(), JsonObject(old)))
+        assertEquals(what.money, read.money)
+        assertNull("so the chat that is there stays", read.talk)
+        assertTrue(read.had.isEmpty())
+    }
 
     @Test fun nothingInItCanBeRead() {
         val file = seal(what, code)

@@ -6,8 +6,10 @@ import io.github.jd2005l.budgetcopilot.ai.ChatGpt
 import io.github.jd2005l.budgetcopilot.ai.Reviews
 import io.github.jd2005l.budgetcopilot.ai.SecondLook
 import io.github.jd2005l.budgetcopilot.backup.Backups
+import io.github.jd2005l.budgetcopilot.backup.Had
 import io.github.jd2005l.budgetcopilot.bank.Money
 import io.github.jd2005l.budgetcopilot.bank.Morning
+import io.github.jd2005l.budgetcopilot.bank.PhoneSetting
 import io.github.jd2005l.budgetcopilot.demo.Demo
 import io.github.jd2005l.budgetcopilot.money.TfsaLimits
 import io.github.jd2005l.budgetcopilot.ui.Colours
@@ -24,8 +26,14 @@ class App : Application() {
         NumberWidget.refresh(this)
         backups.changed()
     } }
-    val backups: Backups by lazy { Backups(this, prefs) { money } }
+    val backups: Backups by lazy { Backups(this, prefs, { money }, { chat }, ::had) }
     private var practice: Pair<LocalDate, Money>? = null
+
+    /** What another phone would have to be asked for again. */
+    private fun had(): Set<Had> = setOfNotNull(
+        Had.CHATGPT.takeIf { chatGpt.signedIn }, Had.ALERTS.takeIf { PhoneSetting.alertsAllowed(this) },
+        Had.NUDGES.takeIf { Nudges.allowed(this) }, Had.WIDGET.takeIf { NumberWidget.isThere(this) },
+    )
 
     /** Made-up money, new each day so that its dates make sense. */
     fun practice(): Money {
@@ -35,11 +43,11 @@ class App : Application() {
     }
 
     val chatGpt by lazy { ChatGpt(this) { Colours.of(prefs.colours) } }
-    val chat by lazy { Chat(this, chatGpt) }
+    val chat by lazy { Chat(this, chatGpt) { backups.changed() } }
     val reviews by lazy { Reviews(chatGpt) }
 
     /** The same for the version that is already here. */
-    val report by lazy { Reviews(chatGpt) }
+    val report by lazy { Reviews(chatGpt, prefs::privacyReport) }
     val second by lazy { SecondLook(chatGpt, prefs) { money } }
 
     override fun onCreate() {
@@ -52,6 +60,7 @@ class App : Application() {
         updates.scheduleDailyLook()
         Morning.plan(this)
         backups.daily()
+        prefs.onChange = { backups.changed() }
     }
 
     companion object {

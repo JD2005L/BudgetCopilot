@@ -32,6 +32,7 @@ private fun String.at() = if (this == Backups.PHONE) "on $this" else "in $this"
 
 /** One line for Settings. */
 fun Backups.line(): String = when {
+    refused -> "Off, as you chose"
     !on -> "Off. Keep a copy in case you lose this phone."
     place?.failed != null -> "Not saved lately. Tap to see."
     else -> "Every day, ${place!!.app.at()}"
@@ -49,13 +50,16 @@ fun BackupScreen(b: Backups, onStart: () -> Unit, onRestore: () -> Unit, confirm
         if (p?.file == null) {
             BlockCard(Look.colors.income, Modifier.fillMaxWidth(), corner = 32) {
                 Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("If you lose this phone, get everything back", style = Type.say, color = Look.colors.income.on)
-                    Text("One scrambled file in a place you choose, such as your Google Drive. It saves by itself every day. Only a code you keep can open it.", style = Type.body, color = Look.colors.income.soft)
+                    Text(if (b.refused) "There is no backup, as you chose" else "If you lose this phone, get everything back", style = Type.say, color = Look.colors.income.on)
+                    Text(if (b.refused) "If you lose this phone, everything in this app is gone with it: your goals, your chat and all you told it. You can turn a backup on any time." else "One scrambled file in a place you choose, such as your Google Drive. It holds everything in this app and saves by itself every day. Only a code you keep can open it.", style = Type.body, color = Look.colors.income.soft)
                 }
             }
             said?.let { Text(it, style = Type.strong) }
             BigButton("Turn on the backup", onStart)
-            Group { OpenRow("I have a backup", "Bring it back on this phone", onRestore) }
+            Group {
+                OpenRow("I have a backup", "Bring it back on this phone", onRestore)
+                if (b.open) OpenRow(if (sure == "none") "Tap again for no backup" else "I don't want a backup", "The app stops asking about it") { if (sure != "none") sure = "none" else b.refuse() }
+            }
             return@Column
         }
         val move = p.app == Backups.PHONE && p.failed == null

@@ -139,6 +139,7 @@ import io.github.jd2005l.budgetcopilot.ui.BackupScreen
 import io.github.jd2005l.budgetcopilot.ui.line
 import io.github.jd2005l.budgetcopilot.ui.BankActions
 import io.github.jd2005l.budgetcopilot.backup.Backups
+import io.github.jd2005l.budgetcopilot.backup.Had
 import io.github.jd2005l.budgetcopilot.guide.BACKUP
 import io.github.jd2005l.budgetcopilot.guide.CATCH_UP
 import io.github.jd2005l.budgetcopilot.guide.CLEAR
@@ -177,7 +178,6 @@ import io.github.jd2005l.budgetcopilot.ui.RemindersScreen
 import io.github.jd2005l.budgetcopilot.ui.ResultsScreen
 import io.github.jd2005l.budgetcopilot.ui.ScreenTitle
 import io.github.jd2005l.budgetcopilot.ui.SettingsActions
-import io.github.jd2005l.budgetcopilot.ui.PrivacyScreen
 import io.github.jd2005l.budgetcopilot.ui.SecondScreen
 import io.github.jd2005l.budgetcopilot.ui.SettingsScreen
 import io.github.jd2005l.budgetcopilot.ui.Shade
@@ -380,7 +380,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), AFFORD("Afford"), GOALS("Goals"), ASK("Ask") }
-    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Employer or bill"), FLOOR("Your safety floor"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup"), SECOND("Double-check"), PRIVACY("Privacy report") }
+    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), RESULTS("Bank check"), COLOURS("Colors"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Employer or bill"), FLOOR("Your safety floor"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup"), SECOND("Double-check") }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
@@ -405,7 +405,11 @@ class MainActivity : ComponentActivity() {
         /** New pay and new bills are asked about right away, because the number goes by them. */
         fun askWhatIsNew(data: MoneyData) {
             payee = null
-            if (data.plan.ready) if (data.payers(LocalDate.now()).isNotEmpty()) start(NEW_PAY) else if (data.unseen(LocalDate.now()).isNotEmpty()) start(FOUND)
+            if (data.plan.ready) if (data.payers(LocalDate.now()).isNotEmpty()) start(NEW_PAY) else if (data.unseen(LocalDate.now()).isNotEmpty()) start(FOUND) else if (!prefs.demo && app.backups.open && !prefs.backupShown) {
+                // All the answers are in, which is when there is something to lose.
+                prefs.backupShown = true
+                start(BACKUP)
+            }
         }
         var alertsOn by remember { mutableStateOf(PhoneSetting.alertsAllowed(this)) }
         var today by remember { mutableStateOf(LocalDate.now()) }
@@ -465,7 +469,7 @@ class MainActivity : ComponentActivity() {
                     running = null
                     if (now.id == CHATGPT) {
                         // Asked for from there, so back there to turn it on.
-                        if (pages.lastOrNull() != Page.SECOND && pages.lastOrNull() != Page.PRIVACY) {
+                        if (pages.lastOrNull() != Page.SECOND && pages.lastOrNull() != Page.WHO) {
                             pages = emptyList()
                             tab = Tab.ASK
                         }
@@ -487,6 +491,10 @@ class MainActivity : ComponentActivity() {
                         pick(Colours.of(prefs.colours))
                         if (prefs.shade != null) shade(Shade.of(prefs.shade))
                         updates.scheduleDailyLook()
+                        if (Had.CHATGPT in app.backups.again) {
+                            app.backups.asked(Had.CHATGPT)
+                            start(CHATGPT)
+                        }
                     }
                     if (now.id == GOAL || now.id == KEEP) {
                         pages = emptyList()
@@ -501,7 +509,7 @@ class MainActivity : ComponentActivity() {
                         afterBank = null
                         if (running == null) askWhatIsNew(app.money.data)
                     }
-                    if (now.id == NUMBER || now.id == NEW_PAY) askWhatIsNew(money.data)
+                    if (now.id == NUMBER || now.id == NEW_PAY || now.id == FOUND) askWhatIsNew(money.data)
                     if (now.id == LINK) {
                         pages = if (linking != null) listOf(Page.SETTINGS, Page.BANK, Page.ACCOUNTS) else emptyList()
                         linking = null
@@ -534,8 +542,23 @@ class MainActivity : ComponentActivity() {
         val late = remember(money.data, today) { if (money.data.plan.ready) money.data.latePay(today) else null }
         val sights = remember(money.data, today) { if (!prefs.demo && app.second.on) money.data.sights(today).size else 0 }
         LaunchedEffect(money.data, today) { app.second.lookIfNew(today) }
+        val noCopy = !prefs.demo && app.backups.open && !app.money.data.isEmpty
+        fun keepBackup(first: Boolean) = HomeAction("There is no backup yet", "If you lose this phone, all of this is gone with it. About two minutes sets one up.", "Set up", first = first) {
+            offer(BACKUP)
+            start(BACKUP)
+        }
+        val again = if (prefs.demo) null else app.backups.again.firstOrNull()
+        fun bringBack(h: Had) {
+            app.backups.asked(h)
+            when (h) {
+                Had.CHATGPT -> start(CHATGPT)
+                Had.ALERTS -> start(ALERTS)
+                Had.NUDGES -> scope.launch { nudges = askForNudges(); if (!nudges) openNudgeSetting() }
+                Had.WIDGET -> pages = listOf(Page.SETTINGS, Page.WIDGET)
+            }
+        }
         val action = when {
-            payer != null -> HomeAction(if (payer.back) "${payer.name} is paying you again" else "New pay from ${payer.name}?", "Say what it is, and what it takes the place of. Your number follows.", "Look", first = true) {
+            payer != null -> HomeAction(if (payer.back) "${payer.name} is paying you again" else money.data.plan.said[payer.key].let { if (it?.sure != null) "Does ${it.name ?: payer.name} replace other pay?" else "New pay from ${payer.name}?" }, "Say what it is, and what it takes the place of. Your number follows.", "Look", first = true) {
                 if (left?.first?.id == NEW_PAY) running = NEW_PAY else start(NEW_PAY)
             }
             figures.outlook?.let(money.data::behind) != null -> HomeAction("About ${Cents(money.data.slip!!.over).nearestDollars()} over your number", "Pick how to make it up. Every bill is still covered.", "See how", first = true) { start(CATCH_UP) }
@@ -550,6 +573,12 @@ class MainActivity : ComponentActivity() {
                     "Is it right? Name it, fix it, or say it isn't one.", "Look", first = true,
                 ) { start(FOUND) }
             }
+            again != null -> HomeAction(
+                when (again) { Had.CHATGPT -> "Sign in to ChatGPT again"; Had.ALERTS -> "Let the app read bank alerts again"; Had.NUDGES -> "Turn your reminders back on"; Had.WIDGET -> "Put your number back on the home screen" },
+                "You had this before. This phone has to be asked again.", if (again == Had.CHATGPT) "Sign in" else "Turn on", first = true,
+            ) { bringBack(again) }
+            // Once a day it comes before the rest. The other times it waits at the end of the line, until there is a backup or a clear no.
+            noCopy && !offeredLately(money.data.offered, BACKUP, today, 1) -> keepBackup(true)
             !prefs.demo && money.data.plan.ready && money.data.accounts.any { !it.linked } && !offeredLately(money.data.offered, LINK, today) -> money.data.accounts.filter { !it.linked }.let { new ->
                 HomeAction(if (new.size == 1) "${new[0].called} isn't linked yet" else "${new.size} accounts aren't linked yet", "No download at the bank? Its balance is enough.", "Link") {
                     offer(LINK)
@@ -582,14 +611,11 @@ class MainActivity : ComponentActivity() {
                 if (uncounted == Fund.RESP) newGoal(sort = Sort.RESP, tfsa = Tfsa(resp = Resp())) else newGoal(sort = Sort.TFSA, tfsa = Tfsa())
             }
             !prefs.demo && app.backups.place?.failed != null && app.backups.stale() -> HomeAction("Your backup needs a look", "It hasn't been saved for a few days.", "Look") { pages = listOf(Page.SETTINGS, Page.BACKUP) }
-            !prefs.demo && money.data.plan.ready && !app.backups.on && !prefs.backupOffered -> HomeAction("Keep a backup", "If you lose this phone, you'd get everything back.", "Set up") {
-                prefs.backupOffered = true
-                start(BACKUP)
-            }
             spare >= Cents.dollars(50) -> HomeAction("About ${spare.asDollars()} to spare", "That's after bills, goals and what you usually spend. Give it a job?", "See where") {
                 offer(SPARE)
                 start(SPARE)
             }
+            noCopy -> keepBackup(false)
             prefs.demo -> HomeAction("These numbers are made up", "Look around. Nothing here is real.", "Clear") { prefs.demo = false }
             else -> null
         }
@@ -682,14 +708,13 @@ class MainActivity : ComponentActivity() {
                                 backupLine = app.backups.line(),
                                 onBackup = { pages = pages + Page.BACKUP },
                                 onWho = { pages = pages + Page.WHO },
-                                onPrivacy = { pages = pages + Page.PRIVACY },
                                 onWelcome = {
                                     start(WELCOME)
                                 },
                                 onSource = { openWeb(this@MainActivity, GitHub.REPOSITORY) },
                             ),
                         )
-                        Page.WHO -> WhoScreen(prefs.lock, prefs.lookForUpdates, !app.money.data.isEmpty, alertsOn, app.chatGpt.signedIn, app.second.on, app.chat.talk.lines.isNotEmpty(), widget, prefs.lock && !prefs.widgetShows, app.backups.place?.app?.takeIf { app.backups.on })
+                        Page.WHO -> WhoScreen(app.report, { start(CHATGPT) }, prefs.lock, prefs.lookForUpdates, !app.money.data.isEmpty, alertsOn, app.chatGpt.signedIn, app.second.on, app.chat.talk.lines.isNotEmpty(), widget, prefs.lock && !prefs.widgetShows, app.backups.place?.app?.takeIf { app.backups.on })
                         Page.BANK -> BankScreen(
                             app.money.data, alertsOn,
                             BankActions({ start(BANK) }, { start(ALERTS) }, { pages = pages + Page.RESULTS }, { pages = pages + Page.ACCOUNTS }, { app.money.forget() }),
@@ -710,7 +735,6 @@ class MainActivity : ComponentActivity() {
                                 onSecond = { pages = pages + Page.SECOND },
                             ),
                         )
-                        Page.PRIVACY -> PrivacyScreen(app.report, app.chatGpt.signedIn) { start(CHATGPT) }
                         Page.SECOND -> SecondScreen(app.second, app.money, app.chatGpt.signedIn, today) { start(CHATGPT) }
                         Page.ACCOUNTS -> AccountsScreen(app.money, { start(BANK) }) { linking = it; start(LINK) }
                         Page.REGULAR -> RegularScreen(money, regular, figures, today) { pages = pages.dropLast(1) }

@@ -28,6 +28,8 @@ class Step(
     /** A quiet way past the step, for anything that is a choice. */
     val skip: String? = null,
     val onSkip: () -> Unit = {},
+    /** That way leaves the whole guide, because the rest only makes sense with a yes. */
+    val skipEnds: Boolean = false,
     /** Checked whenever she comes back to the app: a true moves on without asking "did it work?". */
     val doneWhen: ((Activity) -> Boolean)? = null,
     /** True when the guide is opened means the step isn't needed at all and isn't counted. */

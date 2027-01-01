@@ -93,7 +93,7 @@ fun demoFacts(data: MoneyData, today: LocalDate): String =
     "These figures are made up, for looking around the app. Answer as if they were real, and say once that they are made up.\n" + moneyFacts(data, today)
 
 /** The conversation on the Ask tab, in an encrypted file on this phone. */
-class Chat(ctx: Context, private val gpt: ChatGpt) {
+class Chat(ctx: Context, private val gpt: ChatGpt, private val onChange: () -> Unit = {}) {
     private val file = Sealed(ctx, "chat", Talk.serializer())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
@@ -111,6 +111,7 @@ class Chat(ctx: Context, private val gpt: ChatGpt) {
 
     private fun keep(lines: List<Line>) {
         talk = Talk(lines.takeLast(KEEP))
+        onChange()
         try {
             file.write(talk)
         } catch (e: IOException) {
@@ -155,5 +156,13 @@ class Chat(ctx: Context, private val gpt: ChatGpt) {
         problem = null
         file.delete()
         talk = Talk()
+        onChange()
+    }
+
+    /** From a backup, in the place of what is here. */
+    fun restore(t: Talk) {
+        stop()
+        problem = null
+        keep(t.lines)
     }
 }

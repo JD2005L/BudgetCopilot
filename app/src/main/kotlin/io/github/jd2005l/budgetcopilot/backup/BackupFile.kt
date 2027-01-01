@@ -1,5 +1,6 @@
 package io.github.jd2005l.budgetcopilot.backup
 
+import io.github.jd2005l.budgetcopilot.ai.Talk
 import io.github.jd2005l.budgetcopilot.bank.MoneyData
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -17,7 +18,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
-/** What a backup holds. Not the chat, not the ChatGPT sign-in, and not the lock, which belongs to the phone. */
+/**
+ * What a backup holds: everything there is to know about how the app was left. Only the ChatGPT sign-in stays out. It is a key to
+ * someone's whole account, it stops working once two phones use it, and signing in again takes a minute, which the restore helps with.
+ */
 @Serializable
 data class Backup(
     /** Raised only when an older app could no longer read it. */
@@ -26,7 +30,15 @@ data class Backup(
     val money: MoneyData = MoneyData(),
     val switches: Map<String, Boolean> = emptyMap(),
     val choices: Map<String, String> = emptyMap(),
+    /** The chat with ChatGPT. Null in a file from before 0.20.0. */
+    val talk: Talk? = null,
+    /** What was turned on and has to be allowed again on another phone. */
+    val had: Set<Had> = emptySet(),
 )
+
+/** Things only a phone, or a sign-in on it, can give back. */
+@Serializable
+enum class Had { CHATGPT, ALERTS, NUDGES, WIDGET }
 
 /**
  * The code that opens a backup: 24 random letters and digits and one that catches a typing mistake. That is 120 bits, far too many

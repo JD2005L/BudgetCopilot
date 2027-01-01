@@ -46,6 +46,8 @@ fun payGuide(money: Money, of: String? = null): Guide? {
     var name by mutableStateOf(said()?.name ?: p.name)
     var rhythm by mutableStateOf(said()?.rhythm ?: p.rhythm ?: Rhythm.TWO_WEEKS)
     val last = p.run.last()
+    /** Already said to be pay, so it is not news. What it takes the place of is still a question. */
+    val known = said()?.sure != null
     /** For each older pay: true when it still comes as well. Two that have paid side by side most likely both do. */
     val still = mutableStateMapOf<String, Boolean>()
     fun guess() = older.forEach { r ->
@@ -63,8 +65,8 @@ fun payGuide(money: Money, of: String? = null): Guide? {
             Step(
                 "what-$id",
                 Block.IN,
-                { if (p.back) "${p.name} is paying you again. What is it?" else "Money came in from someone new. What is it?" },
-                { "${p.name}, ${last.amount.asExact()} on ${last.date.format(day)}." + if (p.run.size > 1) " That's ${p.run.size} deposits since ${p.run.first().date.format(day)}." else "" },
+                { if (p.back) "${p.name} is paying you again. What is it?" else if (known) "${said()?.name ?: p.name} started paying you on ${p.run.first().date.format(day)}. What is it?" else "Money came in from someone new. What is it?" },
+                { (if (known) "Next, say if it takes the place of other pay. " else "") + "${p.name}, ${last.amount.asExact()} on ${last.date.format(day)}." + if (p.run.size > 1) " That's ${p.run.size} deposits since ${p.run.first().date.format(day)}." else "" },
                 { Pick(Pay.entries + null, pay, { it?.label ?: "It won't keep coming" }, { if (it == null) "Your number won't count on it" else null }) { pay = it } },
                 { "Next" },
                 act = {

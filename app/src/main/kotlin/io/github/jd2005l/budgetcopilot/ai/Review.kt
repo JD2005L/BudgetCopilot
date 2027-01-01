@@ -9,6 +9,7 @@ import io.github.jd2005l.budgetcopilot.BuildConfig
 import io.github.jd2005l.budgetcopilot.update.GitHub
 import io.github.jd2005l.budgetcopilot.update.Release
 import java.io.IOException
+import kotlin.reflect.KMutableProperty0
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -87,33 +88,62 @@ val HOW_TO_READ = """
     You get one part of its public source. Others read the rest, and your notes are joined with theirs.
     $DATA
     Note everything in this part about privacy, and nothing else. For each place where personal information is read, kept, shown, logged, handed to another app or sent: what it is, where it goes, when, whether someone has to agree first, what is taken out before, and how it is protected. Also new permissions and internet addresses, code that is hidden, downloaded or encoded, weaker encryption or weaker checks on updates, and anything that differs from what PRIVACY.md or a screen says.
+    These questions get answered from everyone's notes, so note what helps to answer them, whichever way it goes:
+    ${questions().replace("\n", "\n    ")}
     Leave out bugs, lost data, features, looks, speed and code quality.
     Short notes with the file's name, at most 300 words. Lines starting with + are new and lines starting with - are gone. If this part has nothing about privacy, say only that.
 """.trimIndent()
 
+/**
+ * What someone wants to know about who sees their data. ChatGPT answers each from the source. They are asked so that a yes is as
+ * easy to give as a no: an answer that can only be no says nothing.
+ */
+enum class Ask(val ask: String, /** Over the answer, when it stands by itself. */ val title: String) {
+    MAKER("Can the person who made this app, or whoever runs its GitHub repository, receive or see anything about the user, their money or their chat?", "The person who made this app"),
+    OTHERS("Does anything about the user go to anyone else: advertisers, trackers, analytics, crash reports, or any server or company that PRIVACY.md doesn't name?", "Anyone else"),
+    OPENAI("Does OpenAI get anything that PRIVACY.md doesn't say it gets, or get anything before the user connects ChatGPT?", "OpenAI, which runs ChatGPT"),
+    GITHUB("When the app looks for an update, does GitHub get anything about the user beyond an ordinary download request from some internet address?", "GitHub, where updates come from"),
+    BANK("Does the app see the user's bank password, or contact the bank itself?", "Your bank"),
+    ALERTS("Does the app read or keep notifications from any app other than the bank's?", "This app, reading alerts"),
+    BACKUP("Could whoever keeps the backup file, or anyone else without the recovery code, read what is in it?", "Whoever keeps your backup"),
+    PHONE("Could another app on the phone, or someone who copies this app's files off it, read what it saves?", "Your phone"),
+}
+
+enum class Found { NO, YES, UNSURE }
+
+class Checked(val found: Found, val why: String)
+
+private fun questions() = Ask.entries.joinToString("\n") { "${it.ordinal + 1}. ${it.ask}" }
+private val LINE = Regex("^[\\s*#-]*(?:Q(?:uestion)?\\s*)?(\\d)\\s*[.):]*[\\s*]*(yes|no|unsure)\\b[\\s*|:.,-]*(.*)$", RegexOption.IGNORE_CASE)
+
+/** The answers out of the report. One that is missing counts as unsure, never as a no. */
+fun answers(text: String): Map<Ask, Checked> {
+    val said = text.lines().mapNotNull { l ->
+        LINE.find(l.trim())?.destructured?.let { (n, found, why) -> Ask.entries.getOrNull(n.toInt() - 1)?.let { it to Checked(Found.valueOf(found.uppercase()), why.trim().trim('*').trim()) } }
+    }.groupBy({ it.first }, { it.second })
+    // Answered two ways is not answered.
+    return Ask.entries.associateWith { q -> said[q]?.let { l -> l.maxBy { it.found.ordinal.let { o -> if (o == Found.YES.ordinal) 3 else o } } } ?: Checked(Found.UNSURE, "ChatGPT didn't answer this one.") }
+}
+
+/** What comes after the answers. */
+fun anythingElse(text: String): String? = Regex("anything else[:*\\s]*(.*)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).find(text)?.groupValues?.get(1)?.trim()
+    ?.takeIf { it.isNotEmpty() && !Regex("^(nothing|none|no)\\b.{0,20}$", RegexOption.IGNORE_CASE).matches(it) }
+
 private val REPORT = """
-    Report on privacy only. Say nothing about bugs, reliability, lost data, features, looks, tests or code quality, not even in passing.
-    Short sentences and everyday words. Name companies and apps, not files. Answer in this shape:
-    First line: exactly one of %s
-    **What leaves your phone:** one bullet point for each place it goes to: who gets it, what exactly, when, and what is taken out first. Include what only happens if they turn it on, and say so.
-    **What stays on it:** and how it is protected.
-    %s
-    **Anything to know:** a real privacy concern and why it matters, or something the app says that the code doesn't do. If there is none, say so.
-    Stay under 220 words. No code, tables, headings or links. If something can't be told from the source, say that instead of guessing. You only see the source, so never promise that the app is safe.
+    Answer these questions:
+    ${questions().replace("\n", "\n    ")}
+    Any of them can be yes, no or unsure. A wrong no does harm, so say no only when the source shows it, and unsure when you can't tell from what you were given.
+    Answer with one line for each question and nothing before them, exactly like this: the number, a full stop, one of the words yes, no or unsure, a vertical bar, then one or two short sentences that say what the code does, in everyday words. Name companies and apps, not files.
+    After the last one, a line that starts with "Anything else:" and then a real privacy concern the questions don't cover, or something a screen says that the code doesn't do, in at most three sentences. If there is none, write "Anything else: nothing".
+    Privacy only. Say nothing about bugs, reliability, lost data, features, looks, tests or code quality. No code, tables, headings or links. You only see the source, so never promise that the app is safe.
 """.trimIndent()
 
-val HOW_TO_REVIEW = ABOUT + "\nAn update is on offer. You get all of its source changes, or the notes of readers who read all of them.\n" + DATA + "\n" + REPORT.format(
-    "\"**Your privacy looks fine.**\", \"**Look at this before you install.**\" or \"**I'd hold off on this one.**\"",
-    "**What this update changes:** about privacy only. If nothing, say so.",
-) + "\nA change only shows what is different. For the rest, go by PRIVACY.md where you can see it, and say what you couldn't tell."
+val HOW_TO_REVIEW = ABOUT + "\nAn update is on offer. You get all of its source changes, or the notes of readers who read all of them.\n" + DATA + "\nYou only see what changes, so answer for that: is there anything in this update that makes the answer yes? If nothing in it touches a question, the answer is no, and say that the update doesn't change it.\n" + REPORT
 
-val HOW_TO_REPORT = ABOUT + "\nYou get the notes of readers who read all the source of the version they have now, or that source itself.\n" + DATA + "\n" + REPORT.format(
-    "\"**Your privacy looks fine.**\", \"**There's something to know.**\" or \"**I'd stop using it for now.**\"",
-    "**What you can turn off:** and where.",
-)
+val HOW_TO_REPORT = ABOUT + "\nYou get the notes of readers who read all the source of the version they have now, or that source itself.\n" + DATA + "\n" + REPORT
 
 /** Their own ChatGPT reading what the app does with their information. It advises; the person decides. */
-class Reviews(private val gpt: ChatGpt) {
+class Reviews(private val gpt: ChatGpt, /** Keeps the last report: the version it is about, a line break, and what was said. */ private val kept: KMutableProperty0<String?>? = null) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
     /** What was noted about each part, so that trying again only reads what is missing. */
@@ -132,6 +162,8 @@ class Reviews(private val gpt: ChatGpt) {
         private set
     var problem by mutableStateOf<AiProblem?>(null)
         private set
+    /** The last one that was kept, for when nothing newer is there. */
+    val last: Pair<String, String>? get() = if (version != null && done) version!! to text else kept?.get()?.split("\n", limit = 2)?.takeIf { it.size == 2 }?.let { it[0] to it[1] }
     val busy get() = version != null && !done && problem == null
 
     /** An update, before it is installed: exactly the source the release says it was built from. */
@@ -178,6 +210,7 @@ class Reviews(private val gpt: ChatGpt) {
                     gpt.ask(how, listOf(Said(true, "${about()}\n\n${note(last, "")}"))) { text = it }
                 }
                 done = true
+                kept?.set("$name\n$text")
             } catch (e: AiProblem) {
                 text = ""
                 problem = e

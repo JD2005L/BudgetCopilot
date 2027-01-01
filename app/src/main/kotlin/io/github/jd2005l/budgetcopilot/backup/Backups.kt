@@ -21,8 +21,11 @@ import androidx.work.WorkerParameters
 import io.github.jd2005l.budgetcopilot.App
 import io.github.jd2005l.budgetcopilot.Prefs
 import io.github.jd2005l.budgetcopilot.Sealed
+import io.github.jd2005l.budgetcopilot.ai.Chat
 import io.github.jd2005l.budgetcopilot.bank.Money
 import io.github.jd2005l.budgetcopilot.guide.Done
+import io.github.jd2005l.budgetcopilot.lock.Lock
+import io.github.jd2005l.budgetcopilot.lock.phoneHasLock
 import java.io.IOException
 import java.time.Duration
 import java.time.LocalDateTime
@@ -60,7 +63,7 @@ data class BackupPlace(
  * The backup: one file, encrypted before it leaves the app, in a place someone picks in Android's own file picker. Google Drive is
  * one of those places. The app never signs in to Drive and can reach only this one file.
  */
-class Backups(private val ctx: Context, private val prefs: Prefs, private val money: () -> Money) {
+class Backups(private val ctx: Context, private val prefs: Prefs, private val money: () -> Money, private val chat: () -> Chat, private val has: () -> Set<Had>) {
     private val sealed = Sealed(ctx, "backup", BackupPlace.serializer())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val one = Mutex()
@@ -78,7 +81,23 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
     var working by mutableStateOf(false)
         private set
 
+    /** What the last backup that was brought back had turned on, and isn't on here yet. */
+    val again: List<Had> get() = prefs.again?.split(",").orEmpty().mapNotNull { n -> Had.entries.find { it.name == n } }.filter { it !in has() }
+
+    /** Asked about: on again or not, that is their choice. */
+    fun asked(h: Had) {
+        prefs.again = prefs.again?.split(",").orEmpty().filter { it != h.name }.joinToString(",").ifEmpty { null }
+    }
+
     val on get() = place?.file != null
+
+    /** Nobody has chosen yet. The app keeps asking until they do. */
+    val open get() = !on && !prefs.noBackup
+    val refused get() = !on && prefs.noBackup
+
+    fun refuse() {
+        prefs.noBackup = true
+    }
 
     /** The file there was when the setup was opened, to tell when a new one has been picked. */
     var before: String? = null
@@ -121,6 +140,7 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
                 open(read(uri), next.code)
             }
             keep(next.copy(saved = System.currentTimeMillis()))
+            prefs.noBackup = false
             old?.let { release(Uri.parse(it)) }
             daily(anew = true)
         }
@@ -143,7 +163,11 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
         return trying {
             val b = withContext(Dispatchers.Default) { open(f.bytes, code) }
             money().change { b.money.upToDate() }
-            prefs.restore(b)
+            b.talk?.let(chat()::restore)
+            // They just showed who they are, with the code.
+            Lock.unlocked()
+            prefs.restore(b, phoneHasLock(ctx))
+            prefs.again = b.had.joinToString(",") { it.name }.ifEmpty { null }
             val mine = ctx.contentResolver.persistedUriPermissions.any { it.uri == f.uri && it.isWritePermission }
             keep(BackupPlace(code, f.uri.toString().takeIf { mine }, appOf(f.uri), nameOf(f.uri), b.made))
             daily(anew = true)
@@ -248,6 +272,7 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
         }
         uri?.let(::release)
         keep(null)
+        prefs.noBackup = true
         return gone
     }
 
@@ -255,7 +280,7 @@ class Backups(private val ctx: Context, private val prefs: Prefs, private val mo
         runCatching { ctx.contentResolver.releasePersistableUriPermission(uri, BOTH) }
     }
 
-    private fun whole() = Backup(made = System.currentTimeMillis(), money = money().data.copy(draft = null), switches = prefs.switches(), choices = prefs.choices())
+    private fun whole() = Backup(made = System.currentTimeMillis(), money = money().data.copy(draft = null), switches = prefs.switches(), choices = prefs.choices(), talk = chat().talk, had = has())
 
     private fun opens(uri: Uri, code: String): Boolean = try {
         open(read(uri), code)

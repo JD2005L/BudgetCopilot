@@ -38,6 +38,7 @@ object Icons {
     val afford = icon("afford", "M4 5.5A1.5 1.5 0 0 1 5.5 4h6.4l8.1 8.1a1.5 1.5 0 0 1 0 2.1L14.2 20a1.5 1.5 0 0 1-2.1 0L4 11.9zM8.4 8.4h.01")
     val goals = icon("goals", circle(12f, 12f, 8f), circle(12f, 12f, 3.5f))
     val ask = icon("ask", "M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4V16A2.5 2.5 0 0 1 5 13.5z")
+    val alert = icon("alert", "M12 4.5L21 19.5H3zM12 10.5v4M12 17h.01")
     val lock = icon("lock", box(5f, 10.5f, 14f, 10f, 2.5f), "M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2")
     val bell = icon("bell", "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4")
     val eye = icon("eye", "M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z", circle(12f, 12f, 2.8f))

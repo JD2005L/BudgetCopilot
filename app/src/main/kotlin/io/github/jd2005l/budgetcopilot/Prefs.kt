@@ -16,12 +16,16 @@ import io.github.jd2005l.budgetcopilot.bank.About
 class Prefs(ctx: Context) {
     private val file: SharedPreferences = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
+    /** Told when something changed that a backup holds. */
+    var onChange: () -> Unit = {}
+
     private inner class Flag(private val key: String, default: Boolean) {
         private var state by mutableStateOf(file.getBoolean(key, default))
         operator fun getValue(owner: Any?, property: Any?) = state
         operator fun setValue(owner: Any?, property: Any?, value: Boolean) {
             state = value
             file.edit { putBoolean(key, value) }
+            if (key in SWITCHES) onChange()
         }
     }
 
@@ -31,6 +35,7 @@ class Prefs(ctx: Context) {
         operator fun setValue(owner: Any?, property: Any?, value: String?) {
             state = value
             file.edit { putString(key, value) }
+            if (key in CHOICES) onChange()
         }
     }
 
@@ -43,10 +48,16 @@ class Prefs(ctx: Context) {
     var lookForUpdates by Flag("look_for_updates", true)
     var welcomed by Flag("welcomed", false)
 
-    /** The home screen has pointed out the backup once. */
-    var backupOffered by Flag("backup_offered", false)
+    /** The backup guide has opened by itself once. */
+    var backupShown by Flag("backup_shown", false)
 
-    /** Their own ChatGPT may double-check. Not in a backup: a new phone asks again. */
+    /** After a restore: what was on before and hasn't been asked about yet. */
+    var again by Text("again")
+
+    /** Someone said they want no backup. Nothing else stops the app from asking. */
+    var noBackup by Flag("no_backup", false)
+
+    /** Their own ChatGPT may double-check. It only does while they are signed in. */
     var secondLook by Flag("second_look", false)
 
     var remindPayday by Flag("remind_payday", true)
@@ -67,11 +78,15 @@ class Prefs(ctx: Context) {
         About.PAYDAY.takeIf { remindPayday }, About.BILL.takeIf { remindBills }, About.NEWER.takeIf { remindNewer },
     )
 
-    /** For a backup: only what someone chose, never where they were or what this phone allows. */
+    /** For a backup: everything someone chose. */
     fun switches(): Map<String, Boolean> = SWITCHES.filter(file::contains).associateWith { file.getBoolean(it, true) }
     fun choices(): Map<String, String> = CHOICES.mapNotNull { k -> file.getString(k, null)?.let { k to it } }.toMap()
 
-    fun restore(b: Backup) {
+    /** [canLock]: a phone without a lock of its own can't lock the app either. */
+    fun restore(b: Backup, canLock: Boolean) {
+        b.switches["lock"]?.let { lock = it && canLock }
+        b.switches["second_look"]?.let { secondLook = it }
+        b.switches["widget_shows"]?.let { widgetShows = it }
         b.switches["motion"]?.let { motion = it }
         b.switches["look_for_updates"]?.let { lookForUpdates = it }
         b.switches["remind_payday"]?.let { remindPayday = it }
@@ -84,14 +99,16 @@ class Prefs(ctx: Context) {
         b.switches["remind_week"]?.let { remindWeek = it }
         b.choices["colours"]?.let { colours = it }
         b.choices["shade"]?.let { shade = it }
+        b.choices["privacy_report"]?.let { privacyReport = it }
         demo = false
         welcomed = true
+        noBackup = false
         openGuide = null
     }
 
     private companion object {
-        val SWITCHES = listOf("motion", "look_for_updates", "remind_payday", "remind_bills", "remind_newer", "remind_cards", "remind_unused", "remind_events", "remind_room", "remind_week")
-        val CHOICES = listOf("colours", "shade")
+        val SWITCHES = listOf("lock", "second_look", "widget_shows", "motion", "look_for_updates", "remind_payday", "remind_bills", "remind_newer", "remind_cards", "remind_unused", "remind_events", "remind_room", "remind_week")
+        val CHOICES = listOf("colours", "shade", "privacy_report")
     }
 
     /** The chosen set of colours, by name. See [io.github.jd2005l.budgetcopilot.ui.Colours]. */
@@ -112,6 +129,9 @@ class Prefs(ctx: Context) {
     /** Yearly TFSA limits announced after this version was made, and the day it last looked for one. */
     var tfsaLimits by Text("tfsa_limits")
     var limitsLooked by Text("limits_looked")
+
+    /** ChatGPT's last privacy report, about the public source only. */
+    var privacyReport by Text("privacy_report")
 
     /** Where the trip through the bank's site is, and since when. See [io.github.jd2005l.budgetcopilot.bank.Visit]. */
     var visitStep by Text("visit_step")

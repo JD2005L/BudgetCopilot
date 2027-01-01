@@ -1,0 +1,7 @@
+Who can see my data is now one page in Settings. It says who sees what, and your own ChatGPT can answer the same questions from the app's code, one by one. If it finds something different, the page says so. Updates show the same answers.
+The backup now holds everything: your chat, your answers and every setting, next to your transactions, bills and goals. If your backup is on already, this starts by itself and the same code still opens it.
+Your ChatGPT sign-in is never in the backup. When you bring a backup back, the app helps you sign in again.
+If you have no backup yet, the app asks until you turn it on or say you don't want one. You can change your mind under Settings, Backup.
+Backups you made before still open.
+Pay you have already confirmed is no longer called new when the app asks if it takes the place of other pay.
+No phone permissions or internet addresses were added.

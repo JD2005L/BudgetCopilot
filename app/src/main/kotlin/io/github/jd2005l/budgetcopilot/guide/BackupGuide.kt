@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.jd2005l.budgetcopilot.backup.Backups
 import io.github.jd2005l.budgetcopilot.backup.Code
+import io.github.jd2005l.budgetcopilot.backup.Had
 import io.github.jd2005l.budgetcopilot.backup.codeFromPasswords
 import io.github.jd2005l.budgetcopilot.backup.copyCode
 import io.github.jd2005l.budgetcopilot.backup.keepInPasswords
@@ -105,10 +106,13 @@ fun backupGuide(b: Backups, pickPlace: suspend () -> Done): Guide {
                 Block.IN,
                 { "If you lose this phone, get everything back." },
                 { "One scrambled file, kept where you choose. It saves by itself every day, and after every change." },
-                { Ticks(listOf("Transactions, balances and bills" to true, "Goals, your TFSA and RESP" to true, "Reminders and colors" to true, "Your chat and ChatGPT sign-in" to false)) },
+                { Ticks(listOf("Transactions, balances and bills" to true, "Goals, your TFSA and RESP" to true, "Your chat with ChatGPT" to true, "Every setting, and all you told the app" to true, "Your ChatGPT sign-in. You sign in again." to false)) },
                 { "Next" },
+                skip = "No backup",
+                onSkip = b::refuse,
+                skipEnds = true,
                 notNeeded = { moving },
-                help = Help("Everything in this app is only on this phone. Without a backup it would be gone with the phone.", "This is a choice. Press the X to leave it. The bank still has your transactions either way."),
+                help = Help("Everything in this app is only on this phone. Without a backup it would be gone with the phone.", "Press the X to do it later: the app asks again. No backup means it stops asking, and you can still turn it on in Settings."),
             ),
             Step(
                 "code",
@@ -223,10 +227,10 @@ fun restoreGuide(b: Backups, hasSome: () -> Boolean, pickFile: suspend () -> Don
                 "done",
                 Block.IN,
                 { "Everything is back." },
-                { if (b.on) "The same file goes on as your backup." else "One more thing is worth doing: turn on the backup for this phone, in Settings." },
+                { (if (b.on) "The same file goes on as your backup." else "The backup isn't on for this phone yet. The app asks you about it next.") + if (Had.CHATGPT in b.again) " Next, sign in to ChatGPT again. A backup never holds that sign-in." else "" },
                 { BigIcon(Icons.check, Look.colors.income) },
-                { "Show me" },
-                help = Help("Your transactions, goals and settings are in the app again.", "The fingerprint lock and ChatGPT belong to a phone, so turn those on again in Settings if you used them."),
+                { if (Had.CHATGPT in b.again) "Sign in to ChatGPT" else "Show me" },
+                help = Help("Your transactions, goals, chat and settings are in the app again.", "Some things only a phone can allow, such as reading bank alerts. If you had them on, the home screen asks about each one."),
             ),
         ),
     )
