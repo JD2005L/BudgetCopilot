@@ -76,6 +76,8 @@ class Prefs(ctx: Context) {
         get() = remindAt?.toIntOrNull()?.takeIf { it in REMIND_HOURS } ?: REMIND_HOURS.first()
         set(value) { remindAt = "$value" }
 
+    val hourChosen get() = remindAt != null
+
     /** With the lock on, the widget keeps the number to itself unless this is on too. */
     var widgetShows by Flag("widget_shows", false)
 
@@ -102,10 +104,12 @@ class Prefs(ctx: Context) {
         b.switches["remind_unused"]?.let { remindUnused = it }
         b.switches["remind_events"]?.let { remindEvents = it }
         b.switches["remind_room"]?.let { remindRoom = it }
+        b.switches["bank_desktop"]?.let { bankDesktop = it }
         b.switches["remind_week"]?.let { remindWeek = it }
         b.choices["colours"]?.let { colours = it }
         b.choices["shade"]?.let { shade = it }
         b.choices["remind_at"]?.let { remindAt = it }
+        b.choices["bank_way"]?.let { bankWay = it }
         b.choices["privacy_report"]?.let { privacyReport = it }
         demo = false
         welcomed = true
@@ -114,10 +118,15 @@ class Prefs(ctx: Context) {
     }
 
     companion object {
+        /** The bank's page opens inside this app, which repeats the taps that were shown to it. Experimental. */
+        const val REPEAT = "repeat"
+        /** The bank's page opens in Chrome, where this app can't see or touch it. */
+        const val CHROME = "chrome"
+
         /** None at night: see [quietFor]. */
         val REMIND_HOURS = listOf(9, 12, 17, 19)
-        private val SWITCHES = listOf("lock", "second_look", "widget_shows", "motion", "look_for_updates", "remind_payday", "remind_bills", "remind_newer", "remind_cards", "remind_unused", "remind_events", "remind_room", "remind_week")
-        private val CHOICES = listOf("colours", "shade", "remind_at", "privacy_report")
+        private val SWITCHES = listOf("lock", "second_look", "widget_shows", "motion", "look_for_updates", "remind_payday", "remind_bills", "remind_newer", "remind_cards", "remind_unused", "remind_events", "remind_room", "remind_week", "bank_desktop")
+        private val CHOICES = listOf("colours", "shade", "remind_at", "privacy_report", "bank_way")
     }
 
     /** The chosen set of colours, by name. See [io.github.jd2005l.budgetcopilot.ui.Colours]. */
@@ -144,6 +153,13 @@ class Prefs(ctx: Context) {
 
     /** ChatGPT's last privacy report, about the public source only. */
     var privacyReport by Text("privacy_report")
+
+    /** How transactions are fetched: [REPEAT], [CHROME], or null while nobody was asked. */
+    var bankWay by Text("bank_way")
+    val repeats get() = bankWay == REPEAT
+
+    /** The bank's page inside this app shows itself as it would on a computer. */
+    var bankDesktop by Flag("bank_desktop", false)
 
     /** Where the trip through the bank's site is, and since when. See [io.github.jd2005l.budgetcopilot.bank.Visit]. */
     var visitStep by Text("visit_step")

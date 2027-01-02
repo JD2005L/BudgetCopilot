@@ -44,6 +44,10 @@ import io.github.jd2005l.budgetcopilot.ui.ColourChoices
 import io.github.jd2005l.budgetcopilot.ui.Colours
 import io.github.jd2005l.budgetcopilot.ui.Icons
 import io.github.jd2005l.budgetcopilot.ui.Look
+import io.github.jd2005l.budgetcopilot.ui.SwitchRow
+import io.github.jd2005l.budgetcopilot.ui.Shade
+import io.github.jd2005l.budgetcopilot.ui.LookChoices
+import io.github.jd2005l.budgetcopilot.ui.HourChoice
 import io.github.jd2005l.budgetcopilot.ui.Paint
 import io.github.jd2005l.budgetcopilot.ui.QuietButton
 import io.github.jd2005l.budgetcopilot.ui.Type
@@ -85,7 +89,7 @@ private fun WhoPicture() {
 }
 
 /** What this app does, who can see what, and the lock. */
-fun welcomeGuide(prefs: Prefs, askForNudges: suspend () -> Boolean, onColour: (Colours) -> Unit) = Guide(
+fun welcomeGuide(prefs: Prefs, askForNudges: suspend () -> Boolean, onColour: (Colours) -> Unit, onShade: (Shade) -> Unit) = Guide(
     WELCOME,
     "the welcome",
     listOf(
@@ -143,8 +147,13 @@ fun welcomeGuide(prefs: Prefs, askForNudges: suspend () -> Boolean, onColour: (C
             "nudges",
             Block.PRESS,
             { "Get a quiet nudge when something needs you." },
-            { "Not often, and never at night." },
-            { BigIcon(Icons.bell, Look.colors.press) },
+            { "Not often, and never at night. Pick the hour that suits you." },
+            {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp)) {
+                    BigIcon(Icons.bell, Look.colors.press)
+                    HourChoice(prefs) { }
+                }
+            },
             { "Allow notifications" },
             act = {
                 if (askForNudges()) Done.Next
@@ -162,7 +171,12 @@ fun welcomeGuide(prefs: Prefs, askForNudges: suspend () -> Boolean, onColour: (C
             Block.IN,
             { "Pick your colours." },
             { "Tap a set to put it on. You can change it later in Settings." },
-            { ColourChoices(Colours.of(prefs.colours), onColour) },
+            {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    LookChoices(Shade.of(prefs.shade), onShade, prefs.motion) { prefs.motion = it }
+                    ColourChoices(Colours.of(prefs.colours), onColour)
+                }
+            },
             { "Next" },
             wordsFirst = true,
             help = Help(
@@ -192,7 +206,7 @@ fun welcomeGuide(prefs: Prefs, askForNudges: suspend () -> Boolean, onColour: (C
 )
 
 @Composable
-private fun ChangesPicture(updates: Updates, activity: Activity, onConnect: (() -> Unit)?, onSeen: () -> Unit) {
+private fun ChangesPicture(prefs: Prefs, updates: Updates, activity: Activity, onConnect: (() -> Unit)?, onSeen: () -> Unit) {
     val r = updates.ready ?: return
     // ChatGPT starts reading now, so that its answer is there by the next step.
     LaunchedEffect(r.versionName) { onSeen() }
@@ -213,6 +227,10 @@ private fun ChangesPicture(updates: Updates, activity: Activity, onConnect: (() 
                 QuietButton("See every change in the source", { openWeb(activity, GitHub.changesUrl(BuildConfig.VERSION_NAME, r.versionName)) }, Modifier.fillMaxWidth())
                 if (onConnect != null) QuietButton("Have my ChatGPT check my privacy first", onConnect, Modifier.fillMaxWidth())
                 QuietButton("Ask another AI app about this update", { askMyAi(activity, r.versionName) }, Modifier.fillMaxWidth())
+                SwitchRow("Look for updates", "Daily, and when you open the app. You decide about each one.", prefs.lookForUpdates) {
+                    prefs.lookForUpdates = it
+                    updates.scheduleDailyLook()
+                }
             }
         }
     }
@@ -257,7 +275,7 @@ private fun PrivacyReport(reviews: Reviews, on: Color, onAgain: () -> Unit) {
 }
 
 /** What changed, the phone's permission if it's missing, then install. */
-fun updateGuide(updates: Updates, reviews: Reviews, gpt: ChatGpt, onConnect: () -> Unit) = Guide(
+fun updateGuide(prefs: Prefs, updates: Updates, reviews: Reviews, gpt: ChatGpt, onConnect: () -> Unit) = Guide(
     UPDATE,
     "the update",
     listOf(
@@ -266,7 +284,7 @@ fun updateGuide(updates: Updates, reviews: Reviews, gpt: ChatGpt, onConnect: () 
             Block.IN,
             { "Here's what's new in ${updates.ready?.versionName ?: "this version"}." },
             { "Nothing is installed unless you say so." },
-            { ChangesPicture(updates, activityOf(), if (gpt.signedIn) null else onConnect) { updates.ready?.let { reviews.start(it) } } },
+            { ChangesPicture(prefs, updates, activityOf(), if (gpt.signedIn) null else onConnect) { updates.ready?.let { reviews.start(it) } } },
             { "Continue" },
             help = Help(
                 "You decide about every update. The list says what changed in plain words. You can also open the exact changes, or have your own AI read them and tell you what it thinks. An AI's answer is advice, and it can be wrong.",

@@ -67,18 +67,20 @@ private const val AGAIN = 14L
 private val day = DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH)
 
 /** What the bank is still to be asked for. A few days twice does no harm: what the app already has is left out. */
-private fun Account.missingFrom(today: LocalDate): LocalDate? {
+internal fun Account.missingFrom(today: LocalDate): LocalDate? {
     val last = checked ?: entries.maxOfOrNull { it.day } ?: return null
     return LocalDate.ofEpochDay(minOf(last - 3, gapFrom?.takeIf { it > today.toEpochDay() - 60 } ?: last))
 }
+
+/** Its balance was typed long enough ago to ask for it again. */
+internal fun Account.old(today: LocalDate) = today.toEpochDay() - maxOf(checked ?: 0, balanceDay ?: 0) !in 1..AGAIN
 
 /**
  * Every visit after the first. All of it has been done before, so each account is one line on the bar: nothing to press in between,
  * because the file that arrives moves it on. A balance that was typed not long ago isn't asked for again.
  */
 fun laterSteps(accounts: List<Account>, quicken: Boolean, today: LocalDate): List<VisitStep> {
-    fun old(a: Account) = today.toEpochDay() - maxOf(a.checked ?: 0, a.balanceDay ?: 0) !in 1..AGAIN
-    val asked = accounts.filter { !it.noFile || old(it) }.ifEmpty { accounts }
+    val asked = accounts.filter { !it.noFile || it.old(today) }.ifEmpty { accounts }
     val first = asked.find { !it.noFile }
     return buildList {
         asked.forEachIndexed { i, a ->
@@ -115,11 +117,11 @@ private const val QUICKEN_HELP =
 
 /**
  * The trip through the bank's own site. The page is in Chrome, where this app can't see or touch it;
- * the app only draws the bar underneath and is handed a file when someone taps Open.
+ * the app only draws the bar underneath and is handed a file when someone taps Open. The other way is [BankPage].
  */
 object Visit {
     /** Opening this in Chrome is all the app does with it. A practice build can point somewhere else. */
-    private const val BANK = "https://www.scotiaonline.scotiabank.com/"
+    internal const val BANK = "https://www.scotiaonline.scotiabank.com/"
     private const val CHROME = "com.android.chrome"
     private const val LASTS_MS = 2 * 60 * 60_000L
 
@@ -157,7 +159,12 @@ object Visit {
         referrer
     }?.let { it.scheme == "android-app" && it.host == CHROME } == true
 
-    suspend fun open(activity: Activity): Done {
+    /** [chrome]: there, even when the app repeats the taps in a page of its own ([BankPage]). */
+    suspend fun open(activity: Activity, chrome: Boolean = false): Done {
+        if (app.prefs.repeats && !chrome) {
+            activity.startActivity(Intent(activity, BankPage::class.java))
+            return Done.Stay
+        }
         if (step == null) go(steps.first())
         connect(activity) ?: return Done.Problem("This part needs Chrome, and it isn't answering. Open Chrome once, then try again.")
         val colours = CustomTabColorSchemeParams.Builder().setToolbarColor(palette(activity).main.fill.toArgb()).build()

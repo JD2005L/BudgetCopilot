@@ -117,17 +117,7 @@ fun RemindersScreen(prefs: Prefs, allowed: Boolean, onAllow: () -> Unit, onTime:
             }
         }
         Label("When")
-        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Prefs.REMIND_HOURS.forEach { h ->
-                val on = prefs.remindHour == h
-                Text(
-                    LocalTime.of(h, 0).format(DateTimeFormatter.ofPattern("h a", Locale.ENGLISH)),
-                    Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Look.colors.chosen else Look.colors.card)
-                        .selectable(on, role = Role.RadioButton) { prefs.remindHour = h; onTime() }.padding(horizontal = 4.dp, vertical = 13.dp),
-                    style = Type.strong, color = if (on) Look.colors.onChosen else Look.colors.ink, textAlign = TextAlign.Center, maxLines = 1,
-                )
-            }
-        }
+        HourChoice(prefs, onTime)
         Label("These stay until they're done")
         Group {
             SwitchRow("A card has to be paid", "A few days before, if no payment has come in", prefs.remindCards) { prefs.remindCards = it }
@@ -147,6 +137,22 @@ fun RemindersScreen(prefs: Prefs, allowed: Boolean, onAllow: () -> Unit, onTime:
     }
 }
 
+/** The hour for all of them. */
+@Composable
+fun HourChoice(prefs: Prefs, onTime: () -> Unit) {
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Prefs.REMIND_HOURS.forEach { h ->
+            val on = prefs.remindHour == h
+            Text(
+                LocalTime.of(h, 0).format(DateTimeFormatter.ofPattern("h a", Locale.ENGLISH)),
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Look.colors.chosen else Look.colors.card)
+                    .selectable(on, role = Role.RadioButton) { prefs.remindHour = h; onTime() }.padding(horizontal = 4.dp, vertical = 13.dp),
+                style = Type.strong, color = if (on) Look.colors.onChosen else Look.colors.ink, textAlign = TextAlign.Center, maxLines = 1,
+            )
+        }
+    }
+}
+
 @Composable
 private fun Label(text: String) = Text(text, Modifier.padding(start = 6.dp, top = 6.dp).semantics { heading() }, style = Type.strong)
 
@@ -157,7 +163,7 @@ private class Viewer(val who: String, val sees: String, val stop: String?, val a
  * someone's own ChatGPT found in the source, because anyone can write a list like this.
  */
 @Composable
-fun WhoScreen(r: Reviews, onConnect: () -> Unit, lock: Boolean, looks: Boolean, bank: Boolean, alerts: Boolean, chatGpt: Boolean, second: Boolean, chat: Boolean, widget: Boolean, hidden: Boolean, backup: String?) {
+fun WhoScreen(r: Reviews, onConnect: () -> Unit, lock: Boolean, looks: Boolean, bank: Boolean, alerts: Boolean, chatGpt: Boolean, second: Boolean, chat: Boolean, widget: Boolean, hidden: Boolean, backup: String?, repeats: Boolean) {
     val rows = listOfNotNull(
         Viewer("The person who made this app", "Nothing.", null, Ask.MAKER),
         Viewer("Anyone else", "Nothing. There are no ads, no tracking and no company in between.", null, Ask.OTHERS),
@@ -179,10 +185,20 @@ fun WhoScreen(r: Reviews, onConnect: () -> Unit, lock: Boolean, looks: Boolean, 
             "Turn it off in Settings, under Backup. That can delete the file too.",
             Ask.BACKUP,
         ).takeIf { backup != null },
-        Viewer("Your bank", "That you signed in with Chrome, as always. The app never contacts your bank and never sees your password.", null, Ask.BANK),
+        Viewer(
+            "Your bank",
+            if (repeats) "That you signed in, on its own page inside this app. It can tell that isn't Chrome, and that the tapping afterwards is quick." else "That you signed in with Chrome, as always. The app never contacts your bank and never sees your password.",
+            null, Ask.BANK,
+        ),
+        Viewer(
+            "This app, on your bank's page",
+            "What you tap after signing in, and your files. It stays out of the page for signing in, so it doesn't see your password. In Chrome your phone makes sure of that. Here it's only how this app is made, which anyone can read.",
+            "Turn off Repeat my download in Settings, under your transactions.",
+            Ask.BANK,
+        ).takeIf { repeats },
         Viewer(
             "Chrome",
-            "Your bank's pages, as always. When you tap this app's bar under them, Chrome also tells this app which page you're on. The app doesn't read it.",
+            if (repeats) "Your bank's pages, when you choose Chrome for them." else "Your bank's pages, as always. When you tap this app's bar under them, Chrome also tells this app which page you're on. The app doesn't read it.",
             null,
         ),
         Viewer("The government", "Nothing from this app. A button in the TFSA questions can open the CRA's page in your browser, and the app can't see it.", null),

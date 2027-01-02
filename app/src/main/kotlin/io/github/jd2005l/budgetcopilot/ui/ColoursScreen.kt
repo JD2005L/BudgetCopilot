@@ -47,7 +47,17 @@ enum class Shade(val label: String, val mode: Int) {
 
 /** Every set shown in its own colours. A tap puts it on straight away. */
 @Composable
-fun ColoursScreen(now: Colours, shade: Shade, onPick: (Colours) -> Unit, onShade: (Shade) -> Unit) {
+fun ColoursScreen(now: Colours, onPick: (Colours) -> Unit, shade: Shade, onShade: (Shade) -> Unit, motion: Boolean, onMotion: (Boolean) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        LookChoices(shade, onShade, motion, onMotion)
+        Text("Tap one to put it on. You can change it whenever you like.", style = Type.body, color = Look.colors.quiet)
+        ColourChoices(now, onPick)
+    }
+}
+
+/** Light or dark, and whether screens move. */
+@Composable
+fun LookChoices(shade: Shade, onShade: (Shade) -> Unit, motion: Boolean, onMotion: (Boolean) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Look.colors.card).padding(5.dp).selectableGroup(),
@@ -63,8 +73,7 @@ fun ColoursScreen(now: Colours, shade: Shade, onPick: (Colours) -> Unit, onShade
                 ) { Text(s.label, style = Type.strong, color = if (on) Look.colors.onChosen else Look.colors.quiet, textAlign = TextAlign.Center) }
             }
         }
-        Text("Tap one to put it on. You can change it whenever you like.", style = Type.body, color = Look.colors.quiet)
-        ColourChoices(now, onPick)
+        Group { SwitchRow("Movement", "Screens slide when they change", motion, onMotion) }
     }
 }
 

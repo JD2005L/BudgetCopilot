@@ -1,0 +1,5 @@
+Something to try, if you like: the app can repeat your taps at the bank. You sign in yourself, show it once how to get each file, and after that it does the tapping. If a page looks different, it stops and asks you to show it again.
+It is an experiment, and Scotiabank hasn't approved it. The next import asks whether you want to try it. Say no and Chrome works as always. You can change your mind at any import.
+With it on, the bank's page opens inside this app and not in Chrome. The app is made to stay out of the sign-in page and never notes what you type, but your phone no longer makes sure of that the way it does with Chrome. It never taps anything that could move money.
+Choices that were only in Settings now come up when they matter: the hour for reminders, light or dark, the fingerprint lock, and whether your home screen shows your number while the app is locked. Each is asked once in a while at most, and not now is a fine answer.
+No phone permissions or new internet addresses were added. The app itself opens your bank's page only if you say yes to the experiment.

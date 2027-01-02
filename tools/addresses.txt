@@ -7,7 +7,8 @@ github.com                   updates, the source changes behind each one, and th
 auth.openai.com              signing in to ChatGPT, and out of it
 api.openai.com               their questions, the double-check, and the privacy report
 
-# Opened in Chrome when someone presses the button, never contacted by the app itself:
+# Opened in Chrome when someone presses the button, never contacted by the app itself. With "Repeat my download" on, which is
+# experimental and off until someone turns it on, it opens in a page inside the app instead:
 www.scotiaonline.scotiabank.com   the bank's own sign-in page
 
 www.canada.ca                the CRA's page for signing in to an account, from the TFSA questions

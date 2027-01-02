@@ -12,7 +12,9 @@ One part sends something about your money, and only if you turn it on: you can c
 | `auth.openai.com` | Only if you connect ChatGPT: signing in, keeping the sign-in alive, and signing out | Which ChatGPT account it is, that you use BudgetCopilot, and a random number made for this app on this phone |
 | `api.openai.com` | Only if you connect ChatGPT: when you send a question, open an update or ask it to check the answers under **Who can see my data**, and for the double-check if you turn that on | See **What ChatGPT gets** |
 
-That is the whole list. The app never contacts your bank.
+| `www.scotiaonline.scotiabank.com`, and the other `scotiabank.com` addresses that page leads to | Only if you turn on **Repeat my download**, which is experimental: when you fetch transactions | What your bank learns whenever you sign in, and that it wasn't in Chrome. See **Repeat my download** |
+
+That is the whole list. Unless you turn on **Repeat my download**, the app never contacts your bank.
 
 ## What ChatGPT gets
 
@@ -25,6 +27,23 @@ That is the whole list. The app never contacts your bank.
 It goes from your phone straight to OpenAI, with your own ChatGPT plan. The app asks OpenAI not to store the requests (`store: false`). What OpenAI does with them is set by its own terms and by your ChatGPT settings, not by this app. Look at **Data controls** there. The app never sees your ChatGPT password: you type it on OpenAI's page, in Chrome.
 
 The app listens at `127.0.0.1` while that page is open, so that it can hand its answer back. That address exists only inside your phone.
+
+## Repeat my download
+
+This is experimental, and Scotiabank hasn't approved it. It is off until you say yes: the import asks once. Without it, everything about your bank works as described further down.
+
+With it on, Scotiabank's page opens inside this app instead of in Chrome ([`BankPage.kt`](app/src/main/kotlin/io/github/jd2005l/budgetcopilot/bank/BankPage.kt)). You sign in there yourself, every time. Then you show the app once how to get each account's file, and after that it taps the same things for you.
+
+**What changes for you:** in Chrome, Android itself keeps this app away from the page, your password included. Inside the app nothing but the app's own code does. It is written so that:
+
+- it puts nothing into the bank's sign-in address or into any page with a password box, and reads nothing from them (`mayTouch` in [`Repeat.kt`](app/src/main/kotlin/io/github/jd2005l/budgetcopilot/bank/Repeat.kt), and the first lines of [`repeat.js`](app/src/main/assets/repeat.js)). On the bank's other pages it looks for the first thing to tap, and that is how it notices that you have signed in,
+- it notes what you tap only after you press **I'm in**, or when it asks you to show it again, with a # for every number. What you type is not noted, only that a date was filled in and how the page writes one,
+- a button that talks about paying, sending, transferring or trading is neither noted nor tapped,
+- it opens only the bank's own addresses, and takes the file from the page or asks the bank for it with the sign-in that page has. Nothing goes to anyone else. The bank's page itself can use other companies, as it does in any browser, and Android's web page part can check addresses against Google's list of dangerous sites.
+
+**What is kept:** the taps, with the names of your accounts as the bank's buttons show them, are in the same encrypted file as your transactions and in your backup. What signs you in is removed when the page closes. What lets the bank recognize this phone stays in the app's private storage, as it would in a browser, so that it asks for a code less often. Turning it off deletes both. The results page shows the taps with every word hidden that isn't an everyday one.
+
+## Web pages in your browser
 
 Some buttons open a web page in your browser instead. One of them is Scotiabank's own sign-in page, `www.scotiaonline.scotiabank.com`. It opens in Chrome with a small bar from this app underneath. You and Chrome are the ones talking to the bank: the app can't see the page, what you type or your password. When you tap the bar, Chrome also tells the app the address of the page you are on. The app doesn't read it (`BarReceiver` in [`Visit.kt`](app/src/main/kotlin/io/github/jd2005l/budgetcopilot/bank/Visit.kt)). Another is the Canada Revenue Agency's page on `www.canada.ca`, where you can sign in to look up your TFSA room. The app opens it when you press **Open my CRA account** and gets nothing back from it.
 
@@ -46,7 +65,7 @@ The app refuses every other address when it looks for updates (`allowed` in [`Gi
 
 **The widget**, if you put it on your home screen, shows your daily number to anyone who can see that screen, and your home screen app gets it in order to draw it. With the fingerprint lock on, it shows no number unless you turn on **Show it while the app is locked**. When something is waiting, such as a card payment, payday or time for newer transactions, it says so, with no amount or name. Reminders about those three can also be read on a locked screen.
 
-**Your bank's page** is opened in Chrome and only by you. The app can't see it, tap on it or remember what you did there: it has no permission for that and doesn't ask for one. All it knows is which accounts you have and from which day their transactions are missing, and that is what the bar under the page says.
+**Your bank's page** is opened in Chrome and only by you, unless **Repeat my download** is on. The app can't see it, tap on it or remember what you did there: it has no permission for that and doesn't ask for one. All it knows is which accounts you have and from which day their transactions are missing, and that is what the bar under the page says.
 
 The app can also tell whether two other apps are on your phone, and no others: Chrome, and the Scotiabank app.
 
@@ -54,7 +73,7 @@ The app can also tell whether two other apps are on your phone, and no others: C
 
 Your settings and how far you got in a guide, in the app's private storage.
 
-Your balances, transactions, the names you gave your accounts, what you said about your pay and bills, employer names and bills you typed, which day a card is due, your goals and the account each is in, where you said a transfer went, what the double-check found and what you answered, what is known about your TFSA (its worth and room as you typed them, what went in and out, and which transactions that was found in), the same for an RESP with the year the child was born and what was put in and granted before, what the last download changed, which reminders you were given and which you said are done, when you last looked at your week, bank alerts, what you said about them and the notes for the results page are in one encrypted file. Its key is made inside your phone and can't leave it. If a downloaded file has an account's number in it, only the last four digits are kept there, to tell two accounts apart. So that one bad save can't lose everything, a copy from before the first change of each of the last seven days with changes is kept next to it, encrypted with the same key, and a file that can't be opened is set aside instead of written over. **Remove everything from my bank** in the app takes all of it out of the app, goals included, and deletes the copies. What was removed stays on the phone, still encrypted, for 30 days in case it was a mistake, unless you press **Delete it for good**. The files you downloaded from the bank stay in your phone's Downloads folder until you delete them; the app only reads them.
+Your balances, transactions, the names you gave your accounts, what you said about your pay and bills, employer names and bills you typed, which day a card is due, your goals and the account each is in, where you said a transfer went, what the double-check found and what you answered, what is known about your TFSA (its worth and room as you typed them, what went in and out, and which transactions that was found in), the same for an RESP with the year the child was born and what was put in and granted before, what the last download changed, the taps you showed it at the bank if you turned that on, which reminders you were given and which you said are done, when you last looked at your week, bank alerts, what you said about them and the notes for the results page are in one encrypted file. Its key is made inside your phone and can't leave it. If a downloaded file has an account's number in it, only the last four digits are kept there, to tell two accounts apart. So that one bad save can't lose everything, a copy from before the first change of each of the last seven days with changes is kept next to it, encrypted with the same key, and a file that can't be opened is set aside instead of written over. **Remove everything from my bank** in the app takes all of it out of the app, goals included, and deletes the copies. What was removed stays on the phone, still encrypted, for 30 days in case it was a mistake, unless you press **Delete it for good**. The files you downloaded from the bank stay in your phone's Downloads folder until you delete them; the app only reads them.
 
 Your ChatGPT sign-in and your chat are in two more files, encrypted the same way. Your ChatGPT password isn't in them. **Sign out** and **Clear my chat**, in Settings under ChatGPT, empty them.
 

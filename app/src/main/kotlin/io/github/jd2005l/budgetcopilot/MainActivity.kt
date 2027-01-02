@@ -162,6 +162,8 @@ import io.github.jd2005l.budgetcopilot.ui.BackupScreen
 import io.github.jd2005l.budgetcopilot.ui.BalanceScreen
 import io.github.jd2005l.budgetcopilot.ui.line
 import io.github.jd2005l.budgetcopilot.ui.BankActions
+import io.github.jd2005l.budgetcopilot.ui.RepeatScreen
+import io.github.jd2005l.budgetcopilot.bank.BankPage
 import io.github.jd2005l.budgetcopilot.backup.Backups
 import io.github.jd2005l.budgetcopilot.backup.Had
 import io.github.jd2005l.budgetcopilot.guide.BACKUP
@@ -385,7 +387,8 @@ class MainActivity : ComponentActivity() {
 
     /** Every time after the first, there is nothing to choose: straight to the bank, with the guide behind it. */
     private fun toTheBank() {
-        if (!app.money.data.plan.ready || app.money.data.accounts.all { it.skip }) return
+        // Asked once, in the import itself, whether the app may repeat the taps.
+        if (app.prefs.bankWay == null || !app.money.data.plan.ready || app.money.data.accounts.all { it.skip }) return
         Visit.begin()
         lifecycleScope.launch { Visit.open(this@MainActivity) }
     }
@@ -394,12 +397,12 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
 
     private fun guide(id: String): Guide? = when (id) {
-        WELCOME -> welcomeGuide(app.prefs, ::askForNudges, ::pick)
-        UPDATE -> updateGuide(app.updates, app.reviews, app.chatGpt) {
+        WELCOME -> welcomeGuide(app.prefs, ::askForNudges, ::pick, ::shade)
+        UPDATE -> updateGuide(app.prefs, app.updates, app.reviews, app.chatGpt) {
             afterChatGpt = UPDATE
             running = CHATGPT
         }.takeIf { app.updates.ready != null }
-        BANK -> bankGuide(app.money)
+        BANK -> bankGuide(app.money, app.prefs)
         ALERTS -> alertsGuide(app.money)
         LINK -> linkGuide(app.money, linking)
         NUMBER -> numberGuide(shown)
@@ -475,7 +478,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private enum class Tab(val label: String) { HOME("Home"), BILLS("Bills"), AFFORD("Afford"), GOALS("Goals"), ASK("Ask") }
-    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), TAPS("Bank alerts"), RESULTS("Bank check"), COLOURS("Colours"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Employer or bill"), BALANCE("Does your bank show this?"), FIT("How it adds up"), TYPE("Is this a bill?"), FLOOR("Your safety floor"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup"), SECOND("Double-check"), DATA("Your data"), FIND("Find a transaction"), NOTES("Technical notes"), ERASE("Delete everything"), MONTHS("Where it went") }
+    private enum class Page(val title: String) { SETTINGS("Settings"), WHO("Who can see my data"), BANK("Your bank"), TAPS("Bank alerts"), RESULTS("Bank check"), COLOURS("Colours"), CHATGPT("ChatGPT"), ACCOUNTS("Your accounts"), REGULAR("Pay or bill"), MISSING("Employer or bill"), BALANCE("Does your bank show this?"), FIT("How it adds up"), TYPE("Is this a bill?"), FLOOR("Your safety floor"), GOAL("Goal"), REMINDERS("Reminders"), CARD("Card payment"), RENEWS("Subscriptions"), WIDGET("Home screen"), ADD("Add a goal"), BACKUP("Backup"), SECOND("Double-check"), DATA("Your data"), FIND("Find a transaction"), NOTES("Technical notes"), ERASE("Delete everything"), MONTHS("Where it went"), REPEAT("Repeat my download") }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
@@ -514,6 +517,18 @@ class MainActivity : ComponentActivity() {
                 // All the answers are in, which is when there is something to lose.
                 prefs.backupShown = true
                 start(BACKUP)
+            }
+        }
+        fun lockIt(on: Boolean) {
+            scope.launch {
+                if (on && !phoneHasLock(this@MainActivity)) {
+                    prefs.openGuide = GuidePlace(WELCOME, "lock").save()
+                    running = WELCOME
+                } else if (confirmItsYou(this@MainActivity, if (on) "Turn on the lock" else "Turn off the lock")) {
+                    Lock.unlocked()
+                    prefs.lock = on
+                    NumberWidget.refresh(this@MainActivity)
+                }
             }
         }
         var alertsOn by remember { mutableStateOf(PhoneSetting.alertsAllowed(this)) }
@@ -768,7 +783,8 @@ class MainActivity : ComponentActivity() {
             }
             !prefs.demo && money.data.plan.ready && money.data.hasEntries && !nudges && !offeredLately(money.data.offered, REMIND, today, 30) -> HomeAction("May the app remind you?", "Of a card that has to be paid, and payday. In your colours and with its own sound, so it stands out.", "Yes") {
                 offer(REMIND)
-                scope.launch { nudges = askForNudges(); if (!nudges) pages = listOf(Page.SETTINGS, Page.REMINDERS) }
+                // Which ones and at what hour is asked there, while it's on someone's mind.
+                scope.launch { nudges = askForNudges(); pages = listOf(Page.SETTINGS, Page.REMINDERS) }
             }
             !prefs.demo && money.data.plan.ready && money.data.hasEntries && !widget && NumberWidget.canAdd(this@MainActivity) && !offeredLately(money.data.offered, ON_HOME, today, 45) -> HomeAction("Want your number on your home screen?", "You'd see it without opening the app, and when something is due. Your phone asks once, then puts it there.", "Put it there") {
                 offer(ON_HOME)
@@ -782,6 +798,19 @@ class MainActivity : ComponentActivity() {
             !prefs.demo && money.data.plan.ready && money.data.hasEntries && !alertsOn && !offeredLately(money.data.offered, ALERTS, today, 45) -> HomeAction("Want today's spending to count today?", "The app can read the Scotiabank app's purchase alerts, so your number doesn't wait for a download.", "See how") {
                 offer(ALERTS)
                 start(ALERTS)
+            }
+            // Choices that someone who never opens Settings would not know about, each asked once it matters.
+            !prefs.demo && nudges && !prefs.hourChosen && money.data.plan.ready && money.data.hasEntries && !offeredLately(money.data.offered, HOUR, today, 3650) -> HomeAction("When should reminders come?", "At 9 in the morning now. Pick another hour, and which ones you want.", "Pick") {
+                offer(HOUR)
+                pages = listOf(Page.SETTINGS, Page.REMINDERS)
+            }
+            !prefs.demo && !prefs.lock && money.data.plan.ready && money.data.hasEntries && phoneHasLock(this@MainActivity) && !offeredLately(money.data.offered, LOCK, today, 90) -> HomeAction("Lock this with your fingerprint?", "Your transactions are in here now. Then only you can open it.", "Lock it") {
+                offer(LOCK)
+                lockIt(true)
+            }
+            !prefs.demo && widget && prefs.lock && !prefs.widgetShows && !offeredLately(money.data.offered, HIDDEN, today, 3650) -> HomeAction("Your home screen hides your number", "That's because of the lock. Want to see it there anyway?", "Choose") {
+                offer(HIDDEN)
+                pages = listOf(Page.SETTINGS, Page.WIDGET)
             }
             uncounted != null -> HomeAction("Keep count of your ${uncounted.label}?", if (uncounted == Fund.RESP) "See how much grant can still come this year." else "See how much may still go in this year.", "Look") {
                 offer(uncounted.name)
@@ -859,18 +888,7 @@ class MainActivity : ComponentActivity() {
                             },
                             updateReady = updates.ready != null,
                             SettingsActions(
-                                onLock = { on ->
-                                    scope.launch {
-                                        if (on && !phoneHasLock(this@MainActivity)) {
-                                            prefs.openGuide = GuidePlace(WELCOME, "lock").save()
-                                            running = WELCOME
-                                        } else if (confirmItsYou(this@MainActivity, if (on) "Turn on the lock" else "Turn off the lock")) {
-                                            Lock.unlocked()
-                                            prefs.lock = on
-                                            NumberWidget.refresh(this@MainActivity)
-                                        }
-                                    }
-                                },
+                                onLock = ::lockIt,
                                 onDemo = { prefs.demo = it },
                                 onMotion = { prefs.motion = it },
                                 onLookForUpdates = {
@@ -896,11 +914,15 @@ class MainActivity : ComponentActivity() {
                                 onSource = { openWeb(this@MainActivity, GitHub.REPOSITORY) },
                             ),
                         )
-                        Page.WHO -> WhoScreen(app.report, { start(CHATGPT) }, prefs.lock, prefs.lookForUpdates, !app.money.data.isEmpty, alertsOn, app.chatGpt.signedIn, app.second.on, app.chat.talk.lines.isNotEmpty(), widget, prefs.lock && !prefs.widgetShows, app.backups.place?.app?.takeIf { app.backups.on })
+                        Page.WHO -> WhoScreen(app.report, { start(CHATGPT) }, prefs.lock, prefs.lookForUpdates, !app.money.data.isEmpty, alertsOn, app.chatGpt.signedIn, app.second.on, app.chat.talk.lines.isNotEmpty(), widget, prefs.lock && !prefs.widgetShows, app.backups.place?.app?.takeIf { app.backups.on }, prefs.repeats)
                         Page.BANK -> BankScreen(
-                            app.money.data, alertsOn, app.money.removed,
-                            BankActions({ start(BANK) }, { start(ALERTS) }, { pages = pages + Page.RESULTS }, { pages = pages + Page.ACCOUNTS }, { app.money.forget() }, { app.money.bringBack() }, { app.money.forgetRemoved() }, { pages = pages + Page.FIND }, { month = null; pages = pages + Page.MONTHS }) { pages = pages + Page.TAPS },
+                            app.money.data, alertsOn, prefs.repeats, app.money.removed,
+                            BankActions({ start(BANK) }, { start(ALERTS) }, { pages = pages + Page.RESULTS }, { pages = pages + Page.ACCOUNTS }, { if (prefs.repeats) BankPage.forget(); app.money.forget() }, { app.money.bringBack() }, { app.money.forgetRemoved() }, { pages = pages + Page.FIND }, { month = null; pages = pages + Page.MONTHS }, { pages = pages + Page.TAPS }) { pages = pages + Page.REPEAT },
                         )
+                        Page.REPEAT -> RepeatScreen(app.money.data, prefs.repeats, { on ->
+                            prefs.bankWay = if (on) Prefs.REPEAT else Prefs.CHROME
+                            if (!on) BankPage.forget()
+                        }, { start(BANK) }, { app.money.change { it.copy(routes = emptyList()) }; start(BANK) }) { pages = pages + Page.RESULTS }
                         Page.CHATGPT -> ChatGptScreen(
                             app.chatGpt.saved, app.chat.talk.lines.isNotEmpty(),
                             ChatGptActions(
@@ -931,7 +953,7 @@ class MainActivity : ComponentActivity() {
                             BillForm(money, today, drafted) { pages = pages.dropLast(1) }
                             QuietButton("It isn't a bill", { drafted?.let { offer(NOT_A_BILL + -it.cents) }; pages = pages.dropLast(1) })
                         }
-                        Page.COLOURS -> ColoursScreen(Colours.of(prefs.colours), Shade.of(prefs.shade), ::pick, ::shade)
+                        Page.COLOURS -> ColoursScreen(Colours.of(prefs.colours), ::pick, Shade.of(prefs.shade), ::shade, prefs.motion) { prefs.motion = it }
                         Page.TAPS -> AlertsScreen(money.data, today) { a, yes -> money.change { d -> d.copy(alerts = d.alerts.map { if (it.at == a.at && it.text == a.text) it.copy(counts = yes) else it }) } }
                         Page.RESULTS -> ResultsScreen(app.money.data, ::share)
                         Page.BALANCE -> BalanceScreen(money, balanced, today) { pages = pages.dropLast(1) }
@@ -1026,6 +1048,9 @@ class MainActivity : ComponentActivity() {
         const val SECOND_LOOK = "second"
         const val MONTH = "month "
         const val REMIND = "remind"
+        const val HOUR = "remind hour"
+        const val LOCK = "lock"
+        const val HIDDEN = "widget hidden"
         const val ON_HOME = "widget"
         const val RUNNING = "running"
         const val LATE_BILL = "late "

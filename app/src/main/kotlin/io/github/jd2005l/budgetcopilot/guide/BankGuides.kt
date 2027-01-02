@@ -25,7 +25,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.jd2005l.budgetcopilot.Prefs
 import io.github.jd2005l.budgetcopilot.bank.BANK_APP
+import io.github.jd2005l.budgetcopilot.bank.BankPage
 import io.github.jd2005l.budgetcopilot.bank.Money
 import io.github.jd2005l.budgetcopilot.bank.withSpace
 import io.github.jd2005l.budgetcopilot.money.Kind
@@ -38,6 +40,9 @@ import io.github.jd2005l.budgetcopilot.ui.one
 import io.github.jd2005l.budgetcopilot.ui.readTyped
 import java.time.LocalDate
 import io.github.jd2005l.budgetcopilot.ui.VisitPlaces
+import io.github.jd2005l.budgetcopilot.ui.Group
+import io.github.jd2005l.budgetcopilot.ui.RepeatWords
+import io.github.jd2005l.budgetcopilot.ui.SwitchRow
 import io.github.jd2005l.budgetcopilot.bank.PhoneSetting
 import io.github.jd2005l.budgetcopilot.bank.Question
 import io.github.jd2005l.budgetcopilot.bank.Visit
@@ -55,7 +60,7 @@ const val LINK = "link"
 private fun card() = Paint(Look.colors.card, Look.colors.ink, Look.colors.quiet)
 
 /** Fetching transactions: the visit to the bank's site, then a few questions while it's fresh. */
-fun bankGuide(money: Money) = Guide(
+fun bankGuide(money: Money, prefs: Prefs) = Guide(
     BANK,
     "fetching your transactions",
     listOf(
@@ -79,13 +84,42 @@ fun bankGuide(money: Money) = Guide(
             ),
         ),
     ) + Kind.entries.map { kindStep(money, it) } + listOf(
+        Step(
+            "try",
+            Block.MAIN,
+            { "Want to try something new? The app can repeat your taps." },
+            { "It's experimental. Chrome works as always if you'd rather not, and you can change your mind at any import." },
+            { RepeatWords() },
+            { "Try it" },
+            act = {
+                prefs.bankWay = Prefs.REPEAT
+                if (money.data.plan.ready) {
+                    Visit.begin()
+                    Visit.open(it)
+                }
+                Done.Next
+            },
+            skip = "No, use Chrome",
+            onSkip = { prefs.bankWay = Prefs.CHROME },
+            notNeeded = { prefs.bankWay != null },
+            wordsFirst = true,
+            help = Help(
+                "Getting the files is the same few taps every time. This lets the app do them after you've signed in. If a page looks different, it stops and asks you to show it again.",
+                "Not sure? Use Chrome. There, your phone keeps this app away from the bank's page, and your files come in just the same.",
+            ),
+        ),
         // Every time after the first. The bank is opened along with this page, so it's only seen after closing Chrome partway.
         Step(
             "again",
             Block.IN,
-            { "Sign in, and the bar does the counting." },
-            { "One line for each account. When its file is in, the bar moves on by itself." },
-            { VisitPlaces(money) },
+            { if (prefs.repeats) "Sign in, and the app taps the rest." else "Sign in, and the bar does the counting." },
+            { if (prefs.repeats) "The first time, you show it how to get each file." else "One line for each account. When its file is in, the bar moves on by itself." },
+            {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    VisitPlaces(money)
+                    RepeatChoice(prefs)
+                }
+            },
             { if (Visit.step == null) "Open Scotiabank" else "Carry on at Scotiabank" },
             act = {
                 if (money.data.accounts.none { !it.skip }) Done.Problem("Turn on at least one account first.")
@@ -99,7 +133,7 @@ fun bankGuide(money: Money) = Guide(
             notNeeded = { !money.data.plan.ready },
             wordsFirst = true,
             help = Help(
-                "The guide visits each of these in turn, and keeps their transactions apart. You sign in on the bank's own page. This app never sees your password, so that part stays yours.",
+                "The guide visits each of these in turn, and keeps their transactions apart. You sign in on the bank's own page, and that part stays yours.",
                 "Turn off one that never changes, and it's left out until you turn it on again. A new account goes in with Add an account.",
             ),
         ),
@@ -107,15 +141,20 @@ fun bankGuide(money: Money) = Guide(
             "visit",
             Block.BILL,
             { "Follow the bar at the bottom." },
-            { "Your bank opens in Chrome. The bar at the bottom says what to tap next. You sign in on the bank's own page, and this app never sees your password. If your phone asks which app opens a file, choose BudgetCopilot." },
-            { BarPicture() },
+            { if (prefs.repeats) "The bank's own page opens, and you sign in there. Then show the app how to get each file. It notes what you tap, never what you type." else "Your bank opens in Chrome. The bar at the bottom says what to tap next. You sign in on the bank's own page, and this app never sees your password. If your phone asks which app opens a file, choose BudgetCopilot." },
+            {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BarPicture()
+                    RepeatChoice(prefs)
+                }
+            },
             { if (Visit.step == null) "Open Scotiabank" else "Carry on at Scotiabank" },
             act = { Visit.open(it) },
             skip = "Skip this part",
             doneWhen = { Visit.finished },
             notNeeded = { money.data.plan.ready },
             help = Help(
-                "The page is Scotiabank's, opened in Chrome. The app can't see it or tap anything on it. All it gets is a file, when you tap Open.",
+                "The page is Scotiabank's own. In Chrome, the app can't see it or tap anything on it, and all it gets is a file when you tap Open. With Repeat my download on, the page is inside this app instead.",
                 "If you close Chrome partway, press the button again. It carries on at the same step.",
             ),
         ),
@@ -137,6 +176,15 @@ fun bankGuide(money: Money) = Guide(
         ),
     ),
 )
+
+/** The way back in for a no, and the way out for a yes, where the bank is opened. */
+@Composable
+private fun RepeatChoice(prefs: Prefs) = Group {
+    SwitchRow("Repeat my download", if (prefs.repeats) "Experimental. The bank's page opens inside this app. Off: in Chrome." else "Experimental. The app taps what you show it once, on the bank's page inside this app. Scotiabank hasn't approved it.", prefs.repeats) {
+        prefs.bankWay = if (it) Prefs.REPEAT else Prefs.CHROME
+        if (!it) BankPage.forget()
+    }
+}
 
 /** One kind of account at a time, until there are no more of it. */
 private fun kindStep(money: Money, kind: Kind) = Step(

@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,17 +38,18 @@ import java.util.Locale
 
 private val shortDay = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
 
-class BankActions(val onFetch: () -> Unit, val onAlerts: () -> Unit, val onResults: () -> Unit, val onAccounts: () -> Unit, val onForget: () -> Unit, val onBringBack: () -> Unit, val onForgetRemoved: () -> Unit, val onFind: () -> Unit, val onMonths: () -> Unit, val onRead: () -> Unit)
+class BankActions(val onFetch: () -> Unit, val onAlerts: () -> Unit, val onResults: () -> Unit, val onAccounts: () -> Unit, val onForget: () -> Unit, val onBringBack: () -> Unit, val onForgetRemoved: () -> Unit, val onFind: () -> Unit, val onMonths: () -> Unit, val onRead: () -> Unit, val onRepeat: () -> Unit)
 
 /** What came from the bank, next to the ways of getting more. */
 @Composable
-fun BankScreen(data: MoneyData, alertsOn: Boolean, removed: LocalDate?, a: BankActions) {
+fun BankScreen(data: MoneyData, alertsOn: Boolean, repeats: Boolean, removed: LocalDate?, a: BankActions) {
     var ask by remember { mutableStateOf<Ask?>(null) }
     Sure(ask) { ask = null }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         data.accounts.filter { it.linked }.forEach { AccountCard(it, if (it.kind.owed) Look.colors.bill else Look.colors.income) }
         Group {
             OpenRow(if (!data.hasEntries) "Import from Scotiabank" else "Get newer transactions", "Step by step, on the bank's own page", a.onFetch)
+            OpenRow("Repeat my download", if (repeats) "On. Experimental." else "Experimental. The app taps what you showed it once.", a.onRepeat)
             if (data.hasEntries) OpenRow("Find a transaction", "By name, amount or month", a.onFind)
             if (data.hasEntries) OpenRow("Where it went", "Each month, and what it went to", a.onMonths)
             OpenRow("Add or change accounts", if (data.accounts.isEmpty()) "Make a place for each one" else data.accounts.joinToString { it.called }, a.onAccounts)
@@ -68,6 +71,40 @@ fun BankScreen(data: MoneyData, alertsOn: Boolean, removed: LocalDate?, a: BankA
                 OpenRow("Delete it for good", "It can't be brought back after that") {
                     ask = Ask("Delete it for good?", "It can't be brought back after that, unless you have a backup.", "Delete it", "Keep it", a.onForgetRemoved)
                 }
+            }
+        }
+    }
+}
+
+/** What someone should know before saying yes, in the import itself and on its own page. */
+@Composable
+fun RepeatWords() {
+    val c = Look.colors.main
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        for ((good, line) in listOf(
+            true to "You sign in yourself, every time.",
+            true to "Show it once how to get each file. After that, it does the tapping.",
+            true to "It never taps anything that could move money.",
+            false to "Scotiabank hasn't approved this. It could stop working, or the bank could object.",
+            false to "The bank's page opens inside this app, not in Chrome. The app is made to stay out of the sign-in page, but your phone no longer makes sure of it.",
+        )) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(if (good) Icons.check else Icons.bell, if (good) null else "Good to know", Modifier.padding(top = 2.dp).size(22.dp), tint = c.on)
+            Text(line, style = Type.lead, color = c.on)
+        }
+    }
+}
+
+@Composable
+fun RepeatScreen(data: MoneyData, on: Boolean, onSwitch: (Boolean) -> Unit, onFetch: () -> Unit, onAgain: () -> Unit, onResults: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        BlockCard(Look.colors.main, Modifier.fillMaxWidth(), corner = 32) { RepeatWords() }
+        Group { SwitchRow("Repeat my download", "Experimental. Turning it off forgets what you showed it.", on, onSwitch) }
+        if (on) {
+            val known = data.routes.mapNotNull { data.account(it.account)?.called }
+            BigButton(if (known.isEmpty()) "Show it now" else "Get newer transactions", onFetch)
+            Group {
+                if (known.isNotEmpty()) OpenRow("Show it again from the start", "It knows the way to ${known.joinToString()}", onAgain)
+                OpenRow("How it went", "To share by hand. Names, shops and amounts are hidden.", onResults)
             }
         }
     }

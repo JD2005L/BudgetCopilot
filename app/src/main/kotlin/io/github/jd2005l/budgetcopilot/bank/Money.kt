@@ -304,7 +304,10 @@ fun Alert.tap(): Tap? {
 
 /** What happened on the way through the bank's site. Files are described with everything personal already hidden. */
 @Serializable
-data class Check(val steps: Map<String, String> = emptyMap(), val files: List<String> = emptyList(), val answers: Map<String, String> = emptyMap())
+data class Check(val steps: Map<String, String> = emptyMap(), val files: List<String> = emptyList(), val answers: Map<String, String> = emptyMap(),
+    /** What happened while the app repeated someone's taps, in words that can be shared. */
+    val repeated: List<String> = emptyList(),
+)
 
 @Serializable
 data class MoneyData(
@@ -338,6 +341,8 @@ data class MoneyData(
     val latest: Change? = null,
     /** The bank's Quicken file was held against its CSV and says the same, so one file for each account is enough. */
     val quicken: Boolean = false,
+    /** How someone got each account's file at the bank, for doing it again (see [Route]). */
+    val routes: List<Route> = emptyList(),
 ) {
     val isEmpty get() = this == MoneyData()
     val hasEntries get() = accounts.any { it.entries.isNotEmpty() || it.noFile }

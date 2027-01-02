@@ -57,7 +57,7 @@ private const val BLANK = "an empty file"
 private const val TWICE = "the same list again"
 private const val BIGGEST = 10 * 1024 * 1024
 
-private class Arrived(val file: BankFile?, val problem: String?, val about: String)
+internal class Arrived(val file: BankFile?, val problem: String?, val about: String)
 
 private fun take(ctx: Context, uri: Uri, type: String?, asked: Kind?): Arrived {
     // Only files another app hands over. A plain path could point back inside this app.
@@ -65,7 +65,11 @@ private fun take(ctx: Context, uri: Uri, type: String?, asked: Kind?): Arrived {
     val name = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
         ?.use { if (it.moveToFirst()) it.getString(0) else null }
     val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readNBytes(BIGGEST + 1) } ?: throw IOException("nothing there")
-    val head = "${hide(name ?: "no name")}, type ${type ?: ctx.contentResolver.getType(uri)}, ${bytes.size} bytes"
+    return read(bytes, "${hide(name ?: "no name")}, type ${type ?: ctx.contentResolver.getType(uri)}, ${bytes.size} bytes", asked)
+}
+
+/** [head]: how it came, in words that can be shared. */
+internal fun read(bytes: ByteArray, head: String, asked: Kind?): Arrived {
     if (bytes.all { it <= 32 }) return Arrived(null, "That file has nothing in it. Try again, or tap No file.", "$head\n$BLANK")
     if (bytes.size > BIGGEST) return Arrived(null, "That file is too big to be a list of transactions.", head)
     return try {
@@ -108,12 +112,33 @@ private fun put(file: BankFile, asked: String?, today: LocalDate? = null): Outco
 
 private fun count(n: Int) = if (n == 1) "1 transaction" else "$n transactions"
 
+/** What became of a file that was fetched for an account: [words] for the person, [how] for the app, and the accounts it went [into]. */
+internal class Landed(val words: String, val how: String, val into: List<String>) {
+    val counts get() = how == READ || how == Visit.NO_FILE
+    val empty get() = how == BLANK
+}
+
+/** Puts it where it belongs, unless it is the list of another account again. */
+internal fun land(a: Arrived, asked: Account?, key: String): Landed {
+    val money = App.instance.money
+    val twice = a.file?.statements?.firstNotNullOfOrNull { alreadyIn(money.data, asked?.id, it) }
+    val out = if (twice == null) a.file?.let { put(it, asked?.id, LocalDate.now()) } else null
+    money.change { it.copy(check = it.check.copy(files = it.check.files + "$key: ${a.about}\nnew entries: ${out?.added ?: if (twice != null) "none, the same list as ${twice.id}" else "none"}")) }
+    val ids = out?.ids.orEmpty()
+    return when {
+        twice != null -> Landed("That was ${twice.called} again. Open ${asked?.called ?: "the next account"} first.", TWICE, ids)
+        out != null && a.file!!.statements.all { it.entries.isEmpty() } -> Landed("No transactions in it. ${out.into.joinToString()} is linked.", Visit.NO_FILE, ids)
+        out != null -> Landed("Got it. ${count(a.file!!.statements.sumOf { it.entries.size })}" + (if (asked != null && out.into != listOf(asked.called)) " for ${out.into.joinToString()}" else "") + ".", READ, ids)
+        a.about.endsWith(BLANK) -> Landed(a.problem!!, BLANK, ids)
+        else -> Landed(a.problem!!, "file not read", ids)
+    }
+}
+
 /** During a visit a file goes straight to the account the bar is on, and the bar moves on. */
 private suspend fun duringVisit(ctx: Context, step: VisitStep, uri: Uri, type: String?) {
     val money = App.instance.money
     val asked = money.data.account(step.account)
-    var others = emptyList<String>()
-    val (words, how) = withContext(Dispatchers.IO) {
+    val landed = withContext(Dispatchers.IO) {
         val a = try {
             take(ctx, uri, type, asked?.kind)
         } catch (e: IOException) {
@@ -121,18 +146,11 @@ private suspend fun duringVisit(ctx: Context, step: VisitStep, uri: Uri, type: S
         } catch (e: SecurityException) {
             Arrived(null, "That file couldn't be opened. Download it again.", "couldn't be opened: ${e.javaClass.simpleName}")
         }
-        val twice = a.file?.statements?.firstNotNullOfOrNull { alreadyIn(money.data, asked?.id, it) }
-        val out = if (twice == null) a.file?.let { put(it, asked?.id, LocalDate.now()) } else null
-        money.change { it.copy(check = it.check.copy(files = it.check.files + "${step.key}: ${a.about}\nnew entries: ${out?.added ?: if (twice != null) "none, the same list as ${twice.id}" else "none"}")) }
-        others = out?.ids?.takeIf { asked != null && asked.id !in it && money.data.plan.ready }.orEmpty()
-        when {
-            twice != null -> "That was ${twice.called} again. Open ${asked?.called ?: "the next account"} first." to TWICE
-            out != null && a.file!!.statements.all { it.entries.isEmpty() } -> "No transactions in it. ${out.into.joinToString()} is linked." to Visit.NO_FILE
-            out != null -> "Got it. ${count(a.file!!.statements.sumOf { it.entries.size })}" + (if (asked != null && out.into != listOf(asked.called)) " for ${out.into.joinToString()}" else "") + "." to READ
-            a.about.endsWith(BLANK) -> a.problem!! to BLANK
-            else -> a.problem!! to "file not read"
-        }
+        land(a, asked, step.key)
     }
+    val words = landed.words
+    val how = landed.how
+    val others = landed.into.takeIf { asked != null && asked.id !in it && money.data.plan.ready }.orEmpty()
     val onTheBar = step.wantsFile && (how == READ || how == TWICE || how == BLANK || how == Visit.NO_FILE)
     if (onTheBar && others.isNotEmpty()) {
         Visit.early(ctx, others, words)
@@ -144,7 +162,7 @@ private suspend fun duringVisit(ctx: Context, step: VisitStep, uri: Uri, type: S
 }
 
 @Composable
-private fun Sheet(title: String, text: String, buttons: @Composable () -> Unit) {
+internal fun Sheet(title: String, text: String, buttons: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().background(Look.colors.ground).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(title, style = Type.say)
         Text(text, style = Type.body, color = Look.colors.quiet)

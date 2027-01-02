@@ -8,7 +8,7 @@ import java.time.LocalDate
 
 /** The questions the guide asks, with the choices. An empty list is a question answered in words. */
 enum class Question(val ask: String, val choices: List<String>, val many: Boolean = false) {
-    PASSWORD("How did your password get in?", listOf("Chrome filled it in", "I typed it", "It opened the Scotiabank app instead")),
+    PASSWORD("How did your password get in?", listOf("It was filled in for me", "I typed it", "It opened the Scotiabank app instead")),
     CODE("Did the bank send you a code?", listOf("No", "Yes", "Yes, and it offered to remember this phone")),
     FOUND("Where was Download?", listOf("Right there on the page", "Only after ticking Desktop site", "I never found it")),
     KINDS("Which kinds of file did it list?", listOf("CSV", "Quicken (QFX)", "Money (OFX)", "QuickBooks (QBO)", "Excel", "PDF"), many = true),
@@ -27,6 +27,11 @@ fun results(data: MoneyData): String = buildList {
     add("\nAnswers")
     Question.entries.forEach { add("${it.name}: ${data.check.answers[it.name] ?: "not answered"}") }
     data.check.files.forEachIndexed { i, f -> add("\nFile ${i + 1}\n$f") }
+    if (data.routes.isNotEmpty() || data.check.repeated.isNotEmpty()) {
+        add("\nRepeating a download (experimental)")
+        data.routes.forEach { r -> add(data.account(r.account)?.kind?.label ?: "An account that is gone"); r.taps.forEachIndexed { i, t -> add("${i + 1}. ${t.shared()}") } }
+        addAll(data.check.repeated)
+    }
     add("\nAlerts read: ${data.alerts.size}")
     data.alerts.take(12).forEach { a ->
         val facts = readAlert(a.text.ifBlank { a.title })
