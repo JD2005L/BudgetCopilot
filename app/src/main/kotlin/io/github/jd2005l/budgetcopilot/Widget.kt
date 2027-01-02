@@ -8,11 +8,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import io.github.jd2005l.budgetcopilot.bank.About
 import io.github.jd2005l.budgetcopilot.bank.MoneyData
 import io.github.jd2005l.budgetcopilot.bank.figures
+import io.github.jd2005l.budgetcopilot.bank.standing
 import io.github.jd2005l.budgetcopilot.money.Cents
 import io.github.jd2005l.budgetcopilot.money.asDollars
 import io.github.jd2005l.budgetcopilot.ui.Colours
@@ -24,7 +27,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** What the widget says: a small line, the big one, and one under it. */
-data class WidgetWords(val top: String, val big: String, val under: String)
+data class WidgetWords(val top: String, val big: String, val under: String, /** What is waiting, as the reminder in the notifications says it. No amount and no name. */ val todo: About? = null)
 
 private val day = DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH)
 
@@ -32,13 +35,14 @@ private val day = DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH)
 private val short = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.ENGLISH)
 
 /** Made-up numbers never show here: outside the app nothing would say that they are made up. */
-fun widgetWords(data: MoneyData, today: LocalDate, hidden: Boolean): WidgetWords {
+fun widgetWords(data: MoneyData, today: LocalDate, hidden: Boolean, wanted: Set<About> = emptySet()): WidgetWords {
     val o = if (data.plan.ready && data.hasEntries) data.figures(today).outlook else null
+    val todo = if (o == null) null else data.standing(today, wanted).firstOrNull()?.about ?: About.NEWER.takeIf { it in wanted && o.knownTo < today.minusDays(5) }
     return when {
         o == null -> WidgetWords("BudgetCopilot", "Tap", "to set up your number")
-        hidden -> WidgetWords("BudgetCopilot", "Tap", "to see your number")
-        o.knownTo < today.minusDays(5) -> WidgetWords("You can spend", o.perDay.asDollars(), "a day, as of ${o.knownTo.format(day)}")
-        else -> WidgetWords("You can spend", o.perDay.asDollars(), if (o.spentToday > Cents.ZERO) "a day, about ${o.leftToday.asDollars()} left today" else "a day" + (o.payday?.day?.takeIf { it > today }?.let { " until " + if (it < today.plusDays(7)) it.near(today) else it.format(short) } ?: ""))
+        hidden -> WidgetWords("BudgetCopilot", "Tap", "to see your number", todo)
+        o.knownTo < today.minusDays(5) -> WidgetWords("You can spend", o.perDay.asDollars(), "a day, as of ${o.knownTo.format(day)}", todo)
+        else -> WidgetWords("You can spend", o.perDay.asDollars(), if (o.spentToday > Cents.ZERO) "a day, about ${o.leftToday.asDollars()} left today" else "a day" + (o.payday?.day?.takeIf { it > today }?.let { " until " + if (it < today.plusDays(7)) it.near(today) else it.format(short) } ?: ""), todo)
     }
 }
 
@@ -63,7 +67,7 @@ class NumberWidget : AppWidgetProvider() {
 
         private fun views(ctx: Context): RemoteViews {
             val app = App.instance
-            val words = widgetWords(app.money.data, LocalDate.now(), app.prefs.lock && !app.prefs.widgetShows)
+            val words = widgetWords(app.money.data, LocalDate.now(), app.prefs.lock && !app.prefs.widgetShows, app.prefs.reminders())
             val set = Colours.of(app.prefs.colours)
             val shade = Shade.of(app.prefs.shade)
             // The home screen has its own light and dark, so both are handed over unless one was chosen.
@@ -77,6 +81,13 @@ class NumberWidget : AppWidgetProvider() {
                     setColorInt(id, "setTextColor", pick(light) { it.main.on }, pick(dark) { it.main.on })
                 }
                 setContentDescription(R.id.widget, "${words.top} ${words.big} ${words.under}")
+                setViewVisibility(R.id.widget_todo, if (words.todo == null) View.GONE else View.VISIBLE)
+                words.todo?.let { about ->
+                    setTextViewText(R.id.widget_todo, about.brief)
+                    setColorStateList(R.id.widget_todo, "setBackgroundTintList", ColorStateList.valueOf(pick(light) { it.press.fill }), ColorStateList.valueOf(pick(dark) { it.press.fill }))
+                    setColorInt(R.id.widget_todo, "setTextColor", pick(light) { it.press.on }, pick(dark) { it.press.on })
+                    setOnClickPendingIntent(R.id.widget_todo, PendingIntent.getActivity(ctx, 8, Intent(ctx, MainActivity::class.java).putExtra(Nudges.EXTRA_OPEN, about.opens), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                }
                 setOnClickPendingIntent(R.id.widget, PendingIntent.getActivity(ctx, 9, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             }
         }

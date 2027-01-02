@@ -1,6 +1,9 @@
 package io.github.jd2005l.budgetcopilot
 
 import io.github.jd2005l.budgetcopilot.bank.About
+import io.github.jd2005l.budgetcopilot.bank.Reminder
+import io.github.jd2005l.budgetcopilot.bank.settledFor
+import io.github.jd2005l.budgetcopilot.bank.standing
 import io.github.jd2005l.budgetcopilot.bank.Money
 import io.github.jd2005l.budgetcopilot.bank.MoneyData
 import io.github.jd2005l.budgetcopilot.bank.SavedEntry
@@ -54,6 +57,29 @@ class WeekTest {
         val r = reminder(data.card(8), today, About.entries.toSet())!!
         assertEquals(About.CARD, r.about)
         assertNull("once is enough", reminder(data.card(8).reminded(r, today), today.plusDays(1), setOf(About.CARD)))
+    }
+
+    @Test fun aReminderThatMattersHoldsUntilItIsDone() {
+        val all = About.entries.toSet()
+        val due = data.card(8)
+        val given = due.reminded(reminder(due, today, setOf(About.CARD))!!, today)
+        assertTrue("nothing was said yet", due.standing(today, all).isEmpty())
+        assertEquals(About.CARD, given.standing(today.plusDays(2), all).single().about)
+        assertTrue("turned off", given.standing(today, setOf(About.NEWER)).isEmpty())
+        assertTrue("paid", given.card(8, -470_00, SavedEntry(today.toEpochDay(), 470_00, "Payment thank you")).standing(today.plusDays(1), all).isEmpty())
+        assertTrue("said to be paid", given.settledFor(given.standing(today, all).single().key, today).standing(today.plusDays(1), all).isEmpty())
+        assertEquals(About.CARD, widgetWords(given, today, hidden = false, all).todo)
+        assertEquals("no amount in it", About.CARD, widgetWords(given, today, hidden = true, all).todo)
+
+        val later = today.plusDays(7)
+        val asked = data.reminded(Reminder(About.NEWER, "newer $later"), later).reminded(Reminder(About.PAYDAY, "pay ${later.plusDays(1)}"), later.plusDays(1))
+        assertEquals("both are done the same way, so they are one", About.PAYDAY, asked.standing(later.plusDays(1), all).single().about)
+        val fetched = asked.copy(accounts = asked.accounts.map { it.copy(checked = later.plusDays(1).toEpochDay()) })
+        assertTrue("fetched", fetched.standing(later.plusDays(1), all).isEmpty())
+        assertTrue("old news", asked.standing(later.plusDays(9), all).isEmpty())
+        assertEquals(About.NEWER, widgetWords(data, today.plusDays(8), hidden = false, all).todo)
+        assertNull(widgetWords(data, today, hidden = false, all).todo)
+        assertTrue(About.entries.filter { it.stays }.all { it.brief.isNotEmpty() && '$' !in it.brief })
     }
 
     @Test fun somethingUnusedIsMentionedBeforeItRenews() {

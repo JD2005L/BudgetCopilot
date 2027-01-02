@@ -24,6 +24,7 @@ class App : Application() {
 
     val money: Money by lazy { Money(this) {
         NumberWidget.refresh(this)
+        Nudges.clearDone(this)
         backups.changed()
     } }
     val backups: Backups by lazy { Backups(this, prefs, { money }, { chat }, ::had) }

@@ -4,6 +4,7 @@ import android.os.Build
 import io.github.jd2005l.budgetcopilot.BuildConfig
 import io.github.jd2005l.budgetcopilot.money.hide
 import io.github.jd2005l.budgetcopilot.money.readAlert
+import java.time.LocalDate
 
 /** The questions the guide asks, with the choices. An empty list is a question answered in words. */
 enum class Question(val ask: String, val choices: List<String>, val many: Boolean = false) {
@@ -22,7 +23,7 @@ enum class Question(val ask: String, val choices: List<String>, val many: Boolea
 fun results(data: MoneyData): String = buildList {
     add("BudgetCopilot ${BuildConfig.VERSION_NAME} bank check, Android ${Build.VERSION.RELEASE}")
     add("\nSteps")
-    visitSteps(data.accounts.filter { !it.skip }).forEach { add("${it.key}: ${data.check.steps[it.key] ?: "not reached"}") }
+    data.accounts.filter { !it.skip }.let { if (data.plan.ready) laterSteps(it, data.quicken, LocalDate.now()) else visitSteps(it) }.forEach { add("${it.key}: ${data.check.steps[it.key] ?: "not reached"}") }
     add("\nAnswers")
     Question.entries.forEach { add("${it.name}: ${data.check.answers[it.name] ?: "not answered"}") }
     data.check.files.forEachIndexed { i, f -> add("\nFile ${i + 1}\n$f") }

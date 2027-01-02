@@ -70,6 +70,12 @@ class Prefs(ctx: Context) {
     var remindRoom by Flag("remind_room", true)
     var remindWeek by Flag("remind_week", true)
 
+    /** The hour of the day for reminders. */
+    private var remindAt by Text("remind_at")
+    var remindHour: Int
+        get() = remindAt?.toIntOrNull()?.takeIf { it in REMIND_HOURS } ?: REMIND_HOURS.first()
+        set(value) { remindAt = "$value" }
+
     /** With the lock on, the widget keeps the number to itself unless this is on too. */
     var widgetShows by Flag("widget_shows", false)
 
@@ -99,6 +105,7 @@ class Prefs(ctx: Context) {
         b.switches["remind_week"]?.let { remindWeek = it }
         b.choices["colours"]?.let { colours = it }
         b.choices["shade"]?.let { shade = it }
+        b.choices["remind_at"]?.let { remindAt = it }
         b.choices["privacy_report"]?.let { privacyReport = it }
         demo = false
         welcomed = true
@@ -106,9 +113,11 @@ class Prefs(ctx: Context) {
         openGuide = null
     }
 
-    private companion object {
-        val SWITCHES = listOf("lock", "second_look", "widget_shows", "motion", "look_for_updates", "remind_payday", "remind_bills", "remind_newer", "remind_cards", "remind_unused", "remind_events", "remind_room", "remind_week")
-        val CHOICES = listOf("colours", "shade", "privacy_report")
+    companion object {
+        /** None at night: see [quietFor]. */
+        val REMIND_HOURS = listOf(9, 12, 17, 19)
+        private val SWITCHES = listOf("lock", "second_look", "widget_shows", "motion", "look_for_updates", "remind_payday", "remind_bills", "remind_newer", "remind_cards", "remind_unused", "remind_events", "remind_room", "remind_week")
+        private val CHOICES = listOf("colours", "shade", "remind_at", "privacy_report")
     }
 
     /** The chosen set of colours, by name. See [io.github.jd2005l.budgetcopilot.ui.Colours]. */

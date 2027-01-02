@@ -79,25 +79,27 @@ fun bankGuide(money: Money) = Guide(
             ),
         ),
     ) + Kind.entries.map { kindStep(money, it) } + listOf(
+        // Every time after the first. The bank is opened along with this page, so it's only seen after closing Chrome partway.
         Step(
-            "accounts",
+            "again",
             Block.IN,
-            { "Which accounts are we fetching?" },
-            { "If the bank asks for dates, the last month is plenty, unless it has been longer. For a new account, choose the longest." },
+            { "Sign in, and the bar does the counting." },
+            { "One line for each account. When its file is in, the bar moves on by itself." },
             { VisitPlaces(money) },
-            { money.data.accounts.count { !it.skip }.let { if (it == 1) "Next, with 1 account" else "Next, with $it accounts" } },
+            { if (Visit.step == null) "Open Scotiabank" else "Carry on at Scotiabank" },
             act = {
                 if (money.data.accounts.none { !it.skip }) Done.Problem("Turn on at least one account first.")
                 else {
-                    Visit.begin()
-                    Done.Next
+                    if (Visit.step == null) Visit.begin()
+                    Visit.open(it)
                 }
             },
-            // The first time, all of them are visited.
+            skip = "That's enough",
+            doneWhen = { Visit.finished },
             notNeeded = { !money.data.plan.ready },
             wordsFirst = true,
             help = Help(
-                "The guide visits each of these in turn, and keeps their transactions apart.",
+                "The guide visits each of these in turn, and keeps their transactions apart. You sign in on the bank's own page. This app never sees your password, so that part stays yours.",
                 "Turn off one that never changes, and it's left out until you turn it on again. A new account goes in with Add an account.",
             ),
         ),
@@ -111,6 +113,7 @@ fun bankGuide(money: Money) = Guide(
             act = { Visit.open(it) },
             skip = "Skip this part",
             doneWhen = { Visit.finished },
+            notNeeded = { money.data.plan.ready },
             help = Help(
                 "The page is Scotiabank's, opened in Chrome. The app can't see it or tap anything on it. All it gets is a file, when you tap Open.",
                 "If you close Chrome partway, press the button again. It carries on at the same step.",
@@ -128,6 +131,8 @@ fun bankGuide(money: Money) = Guide(
             null,
             { BigIcon(Icons.check, Look.colors.main) },
             { "Next" },
+            // Home says what came in.
+            notNeeded = { money.data.plan.ready },
             help = Help("Next comes your number, worked out from these.", "Press Next. You can see every transaction under Settings, Your Scotiabank transactions."),
         ),
     ),

@@ -13,6 +13,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import java.time.LocalTime
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.style.TextAlign
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import io.github.jd2005l.budgetcopilot.BuildConfig
@@ -97,27 +107,48 @@ fun SettingsScreen(lock: Boolean, demo: Boolean, motion: Boolean, looks: Boolean
 }
 
 @Composable
-fun RemindersScreen(prefs: Prefs, allowed: Boolean, onAllow: () -> Unit) {
+fun RemindersScreen(prefs: Prefs, allowed: Boolean, onAllow: () -> Unit, onTime: () -> Unit, onExample: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("One a day at most, in the morning. They never show an amount or a name.", style = Type.body, color = Look.colors.quiet)
+        Text("One new one a day at most. They never show an amount or a name.", style = Type.body, color = Look.colors.quiet)
         if (!allowed) BlockCard(Look.colors.bill, Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Your phone isn't letting this app show notifications yet.", style = Type.strong, color = Look.colors.bill.on)
                 BigButton("Allow notifications", onAllow)
             }
         }
+        Label("When")
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Prefs.REMIND_HOURS.forEach { h ->
+                val on = prefs.remindHour == h
+                Text(
+                    LocalTime.of(h, 0).format(DateTimeFormatter.ofPattern("h a", Locale.ENGLISH)),
+                    Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Look.colors.chosen else Look.colors.card)
+                        .selectable(on, role = Role.RadioButton) { prefs.remindHour = h; onTime() }.padding(horizontal = 4.dp, vertical = 13.dp),
+                    style = Type.strong, color = if (on) Look.colors.onChosen else Look.colors.ink, textAlign = TextAlign.Center, maxLines = 1,
+                )
+            }
+        }
+        Label("These stay until they're done")
         Group {
-            SwitchRow("Payday", "On the day, to bring it in and get a new number", prefs.remindPayday) { prefs.remindPayday = it }
-            SwitchRow("A bill is coming up", "One or two days before, for bills of $50 or more", prefs.remindBills) { prefs.remindBills = it }
             SwitchRow("A card has to be paid", "A few days before, if no payment has come in", prefs.remindCards) { prefs.remindCards = it }
+            SwitchRow("Payday", "On the day, to bring it in and get a new number", prefs.remindPayday) { prefs.remindPayday = it }
+            SwitchRow("Time for newer transactions", "When the last ones are more than 5 days old", prefs.remindNewer) { prefs.remindNewer = it }
+        }
+        Text("They come in your colours with a sound of their own, so they don't get lost between other apps. Swiped away, they're back the next day.", Modifier.padding(horizontal = 6.dp), style = Type.small, color = Look.colors.quiet)
+        if (allowed) QuietButton("Show me one", onExample, Modifier.fillMaxWidth())
+        Label("These are quiet")
+        Group {
+            SwitchRow("A bill is coming up", "One or two days before, for bills of $50 or more", prefs.remindBills) { prefs.remindBills = it }
             SwitchRow("Something you don't use renews", "While there's time to cancel it", prefs.remindUnused) { prefs.remindUnused = it }
             SwitchRow("A day you're saving for", "Two weeks before a birthday or an event", prefs.remindEvents) { prefs.remindEvents = it }
             SwitchRow("New room in your TFSA", "Once, in January", prefs.remindRoom) { prefs.remindRoom = it }
             SwitchRow("Your week", "On Sunday, about two minutes", prefs.remindWeek) { prefs.remindWeek = it }
-            SwitchRow("Time for newer transactions", "When the last ones are more than 5 days old", prefs.remindNewer) { prefs.remindNewer = it }
         }
     }
 }
+
+@Composable
+private fun Label(text: String) = Text(text, Modifier.padding(start = 6.dp, top = 6.dp).semantics { heading() }, style = Type.strong)
 
 private class Viewer(val who: String, val sees: String, val stop: String?, val ask: Ask? = null)
 
@@ -139,7 +170,7 @@ fun WhoScreen(r: Reviews, onConnect: () -> Unit, lock: Boolean, looks: Boolean, 
         ),
         Viewer(
             "Anyone who sees your home screen",
-            if (hidden) "Nothing about your money. While the lock is on, the widget keeps your number to itself." else "Your daily number, on the widget.",
+            if (hidden) "No amounts. While the lock is on, the widget keeps your number to itself. It still says when something is waiting, such as a card payment." else "Your daily number, on the widget, and when something is waiting, such as a card payment.",
             if (hidden) null else "To take the widget away, hold it and drag it to Remove.",
         ).takeIf { widget },
         Viewer(

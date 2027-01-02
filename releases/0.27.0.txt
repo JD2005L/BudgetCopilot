@@ -1,0 +1,7 @@
+Bringing in transactions is shorter. After the first time, one tap opens your bank. The bar says one line for each account and moves on by itself when its file is in. It also says from which day your transactions are missing, in case the bank asks for dates.
+A file for another account than the one on the bar goes where it belongs, and the bar waits for the right one. A balance you typed in the last two weeks isn't asked for again.
+Reminders that stand out: a card payment, payday and time for newer transactions now come in your colours, with a sound of their own. They stay until it's done, and go away by themselves. Put one off and it's back the next day, without a sound.
+You choose the hour for reminders, in Settings under Reminders. You can see one there too. There is still at most one new one a day, and the others stay quiet.
+Your number on your home screen: Home now offers to put it there. It also says when something is waiting, and one tap on that takes you to it.
+Signing in to your bank stays yours. The app never sees that page or your password.
+No phone permissions or internet addresses were added. Reminders still show no amount and no name, also on a locked screen.

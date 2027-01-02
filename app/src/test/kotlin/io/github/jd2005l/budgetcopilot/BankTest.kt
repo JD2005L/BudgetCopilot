@@ -16,6 +16,8 @@ import io.github.jd2005l.budgetcopilot.bank.pots
 import io.github.jd2005l.budgetcopilot.bank.unknown
 import io.github.jd2005l.budgetcopilot.bank.stepAfter
 import io.github.jd2005l.budgetcopilot.bank.visitSteps
+import io.github.jd2005l.budgetcopilot.bank.laterSteps
+import io.github.jd2005l.budgetcopilot.bank.dates
 import io.github.jd2005l.budgetcopilot.bank.withSpace
 import io.github.jd2005l.budgetcopilot.money.asExact
 import io.github.jd2005l.budgetcopilot.money.Cents
@@ -107,6 +109,27 @@ class BankTest {
         val none = visitSteps(three.nothingIn("CHEQUING-1", LocalDate.of(2026, 12, 20)).accounts.map { if (it.id == "SAVINGS-1") it.copy(nick = "Trip") else it })
         assertEquals("one without a download only has its balance looked at", listOf("SIGN_IN", "OPEN CHEQUING-1", "BALANCE CHEQUING-1", "OPEN CHEQUING-2", "CSV CHEQUING-2", "OFX CHEQUING-2"), none.map { it.key }.take(6))
         assertTrue(none.any { "Savings, your Trip" in it.say })
+    }
+
+    @Test fun laterVisitsHaveOneStepForEachAccount() {
+        val day = LocalDate.of(2026, 12, 20)
+        fun had(a: Account, on: LocalDate) = a.copy(entries = listOf(SavedEntry(on.toEpochDay(), -450, "Cafe")), checked = on.toEpochDay())
+        val d = three.copy(accounts = three.accounts.map { if (it.id == "SAVINGS-1") it.copy(noFile = true, balance = 100, balanceDay = day.minusDays(5).toEpochDay()) else had(it, day.minusDays(6)) })
+        val steps = laterSteps(d.accounts, true, day)
+        assertEquals("a balance from five days ago will do", listOf("CSV CHEQUING-1", "CSV CHEQUING-2", "CSV CARD-1"), steps.map { it.key })
+        assertTrue(steps[0].say.startsWith("Sign in, tap "))
+        assertTrue(steps[1].say.startsWith("Go back, tap "))
+        assertTrue(steps.all { it.sure && it.from == LocalDate.of(2026, 12, 11) && it.say.endsWith("QFX and Open") })
+        assertEquals("If it asks for dates: from December 11.", steps[0].dates())
+        assertEquals(4, laterSteps(d.accounts, true, day.plusDays(10)).size)
+        assertEquals("typed during the visit, so its step is still on the list", 4, laterSteps(d.accounts.map { if (it.noFile) it.copy(balanceDay = day.toEpochDay()) else it }, true, day).size)
+        assertEquals("the other kind of file, until it says the same", "OFX CHEQUING-1", laterSteps(d.accounts, false, day)[1].key)
+        val fresh = laterSteps(d.accounts + Account(id = "CARD-2", kind = Kind.CARD, name = "New"), true, day).last()
+        assertEquals("If it asks for dates: the longest.", fresh.dates())
+        assertFalse(fresh.sure)
+        assertEquals("nothing else to ask for", 1, laterSteps(d.accounts.filter { it.noFile }, true, day).size)
+        val hole = laterSteps(d.accounts.map { it.copy(gapFrom = day.minusDays(30).toEpochDay()) }, true, day)
+        assertEquals(day.minusDays(30), hole[0].from)
     }
 
     @Test fun theBarGoesOnAfterAnAccountWithoutADownload() {

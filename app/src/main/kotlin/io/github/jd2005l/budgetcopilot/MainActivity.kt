@@ -216,6 +216,8 @@ import io.github.jd2005l.budgetcopilot.update.GitHub
 import android.net.Uri
 import androidx.activity.result.ActivityResultLauncher
 import androidx.lifecycle.lifecycleScope
+import androidx.work.ExistingWorkPolicy
+import io.github.jd2005l.budgetcopilot.bank.Morning
 import io.github.jd2005l.budgetcopilot.bank.page
 import io.github.jd2005l.budgetcopilot.bank.sheet
 import io.github.jd2005l.budgetcopilot.ui.DataScreen
@@ -381,6 +383,13 @@ class MainActivity : ComponentActivity() {
         return answer.await()
     }
 
+    /** Every time after the first, there is nothing to choose: straight to the bank, with the guide behind it. */
+    private fun toTheBank() {
+        if (!app.money.data.plan.ready || app.money.data.accounts.all { it.skip }) return
+        Visit.begin()
+        lifecycleScope.launch { Visit.open(this@MainActivity) }
+    }
+
     private fun openNudgeSetting() =
         startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
 
@@ -407,6 +416,7 @@ class MainActivity : ComponentActivity() {
             afterBank = WEEK
             app.prefs.openGuide = null
             running = BANK
+            toTheBank()
         }
         CHATGPT -> chatGptGuide(app.chatGpt)
         FIND_CODE -> findCodeGuide(app.backups).takeIf { app.backups.on }
@@ -489,6 +499,13 @@ class MainActivity : ComponentActivity() {
             prefs.openGuide = null
             if (id == BACKUP || id == RESTORE) app.backups.fresh()
             running = id
+            if (id == BANK) toTheBank()
+        }
+        fun fetch() {
+            if (GuidePlace.read(prefs.openGuide)?.guide == BANK && (!app.money.data.plan.ready || Visit.step != null)) {
+                running = BANK
+                if (Visit.step != null) scope.launch { Visit.open(this@MainActivity) }
+            } else start(BANK)
         }
         /** New pay and new bills are asked about right away, because the number goes by them. */
         fun askWhatIsNew(data: MoneyData) {
@@ -531,7 +548,7 @@ class MainActivity : ComponentActivity() {
             }
             if (open == Nudges.OPEN_GOALS) tab = Tab.GOALS
             if (open == Nudges.OPEN_WEEK) start(WEEK)
-            if (open == Nudges.OPEN_IMPORT) { if (GuidePlace.read(prefs.openGuide)?.guide == BANK) running = BANK else start(BANK) }
+            if (open == Nudges.OPEN_IMPORT) fetch()
             open = null
         }
 
@@ -749,6 +766,14 @@ class MainActivity : ComponentActivity() {
                 offer(WHERE)
                 tab = Tab.GOALS
             }
+            !prefs.demo && money.data.plan.ready && money.data.hasEntries && !nudges && !offeredLately(money.data.offered, REMIND, today, 30) -> HomeAction("May the app remind you?", "Of a card that has to be paid, and payday. In your colours and with its own sound, so it stands out.", "Yes") {
+                offer(REMIND)
+                scope.launch { nudges = askForNudges(); if (!nudges) pages = listOf(Page.SETTINGS, Page.REMINDERS) }
+            }
+            !prefs.demo && money.data.plan.ready && money.data.hasEntries && !widget && NumberWidget.canAdd(this@MainActivity) && !offeredLately(money.data.offered, ON_HOME, today, 45) -> HomeAction("Want your number on your home screen?", "You'd see it without opening the app, and when something is due. Your phone asks once, then puts it there.", "Put it there") {
+                offer(ON_HOME)
+                NumberWidget.add(this@MainActivity)
+            }
             sights > 0 -> HomeAction(if (sights == 1) "One thing to double-check" else "$sights things to double-check", "ChatGPT spotted ${if (sights == 1) "it" else "them"}. You decide.", "Look") { pages = listOf(Page.SECOND) }
             !prefs.demo && money.data.plan.ready && money.data.hasEntries && !app.second.on && !offeredLately(money.data.offered, SECOND_LOOK, today, 30) -> HomeAction("Want a more exact number?", "ChatGPT can double-check your transactions. Personal names and account numbers stay on your phone.", "See how") {
                 offer(SECOND_LOOK)
@@ -776,11 +801,12 @@ class MainActivity : ComponentActivity() {
             else -> null
         }
 
-        val importing = left?.first?.id == BANK
+        // A visit from days ago isn't carried on, but started again.
+        val importing = left?.first?.id == BANK && (!app.money.data.plan.ready || Visit.step != null)
         val bank = BankCard(
             has = app.money.data.hasEntries,
             started = importing,
-            onImport = { if (importing) running = BANK else start(BANK) },
+            onImport = ::fetch,
         )
         fun openCard(id: String) {
             card = id
@@ -912,7 +938,7 @@ class MainActivity : ComponentActivity() {
                         Page.CARD -> CardScreen(money, card, today, { clearing = card; start(CLEAR) }) { pages = pages.dropLast(1) }
                         Page.BACKUP -> BackupScreen(app.backups, { start(BACKUP) }, { start(FIND_CODE) }, { start(RESTORE) }) { !phoneHasLock(this@MainActivity) || confirmItsYou(this@MainActivity, "Show your recovery code") }
                         Page.RENEWS -> SubscriptionsScreen(money.data, figures.found, today, ::openRegular)
-                        Page.WIDGET -> WidgetScreen(widgetWords(app.money.data, today, prefs.lock && !prefs.widgetShows), widget, NumberWidget.canAdd(this@MainActivity), prefs.lock, prefs.widgetShows, { NumberWidget.add(this@MainActivity) }) { prefs.widgetShows = it; NumberWidget.refresh(this@MainActivity) }
+                        Page.WIDGET -> WidgetScreen(widgetWords(app.money.data, today, prefs.lock && !prefs.widgetShows, prefs.reminders()), widget, NumberWidget.canAdd(this@MainActivity), prefs.lock, prefs.widgetShows, { NumberWidget.add(this@MainActivity) }) { prefs.widgetShows = it; NumberWidget.refresh(this@MainActivity) }
                         Page.FLOOR -> FloorScreen(money, today)
                         Page.DATA -> DataScreen(app.money.data.hasEntries, kept, DataActions(
                             { saveAs(keepPage, "My money ${today}.html") }, { saveAs(keepSheet, "My transactions ${today}.csv") }, { pages = pages + Page.FIND }, { pages = pages + Page.NOTES }, { pages = pages + Page.ERASE },
@@ -934,7 +960,7 @@ class MainActivity : ComponentActivity() {
                         Page.FIT -> figures.outlook?.let { FitScreen(money.data, it, remember(money.data, today) { money.data.toSpare(today) }, today) }
                         Page.ADD -> AddGoalScreen(money.data.goals.any { it.isTfsa }, money.data.goals.any { it.resp != null }) { sort, tfsa -> newGoal(sort = sort, tfsa = tfsa) }
                         Page.GOAL -> GoalScreen(money, goal, today, { money.change { d -> d.copy(draft = d.goals.find { it.id == goal }) }; start(GOAL) }, { pages = pages.dropLast(1) })
-                        Page.REMINDERS -> RemindersScreen(prefs, nudges) { scope.launch { nudges = askForNudges(); if (!nudges) openNudgeSetting() } }
+                        Page.REMINDERS -> RemindersScreen(prefs, nudges, { scope.launch { nudges = askForNudges(); if (!nudges) openNudgeSetting() } }, { Morning.plan(this@MainActivity, ExistingWorkPolicy.REPLACE) }) { Nudges.example(this@MainActivity) }
                         null -> when (tab) {
                             Tab.HOME -> HomeScreen(prefs.demo, today, action, bank, figures.outlook?.takeIf { money.data.plan.ready && money.data.hasEntries }, money.data.goals.isNotEmpty(), NumberActions(usual, { pages = listOf(Page.TAPS) }, money.data.cardsDue(today), ::openCard, ::openRegular, { tab = Tab.AFFORD }, { tab = Tab.GOALS },
                                 money.data.accounts.filter { it.plans && it.aside >= 5_00 }.map { CardDue(it.id, it.called, today, it.toPay()) }, { clearing = it; start(CLEAR) },
@@ -999,6 +1025,8 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val SECOND_LOOK = "second"
         const val MONTH = "month "
+        const val REMIND = "remind"
+        const val ON_HOME = "widget"
         const val RUNNING = "running"
         const val LATE_BILL = "late "
         const val MAYBE = "maybe "

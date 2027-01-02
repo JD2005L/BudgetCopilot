@@ -44,4 +44,19 @@
         android:text="@string/widget_under"
         android:textColor="#FFFFFF"
         android:textSize="13sp" />
+
+    <!-- Only there when something is waiting. -->
+    <TextView
+        android:id="@+id/widget_todo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/note_block"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="7dp"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 </LinearLayout>
